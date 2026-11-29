@@ -1,0 +1,11 @@
+/* 덕질역 서비스 워커: 화면 뼈대는 캐시해 두고, 글·댓글 같은 데이터는 항상 서버에서 가져와요. */
+const VER = 'deokjil-v1';
+const SHELL = ['main.html', 'index.html', 'offline.html', 'css/theme.css', 'js/config.js', 'js/api.js', 'js/common.js', 'js/app.js', 'js/photos.js', 'js/showcase.js', 'js/game3d.js', 'js/admin_games.js', 'images/logo.png', 'images/icon-192.png', 'manifest.webmanifest'];
+self.addEventListener('install', e => { e.waitUntil(caches.open(VER).then(c => Promise.allSettled(SHELL.map(u => c.add(u)))).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VER).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('fetch', e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== 'GET' || u.origin !== location.origin) return;   // 서버(Supabase)·외부 요청은 건드리지 않아요
+  e.respondWith(fetch(r).then(res => { if (res.ok) { const cp = res.clone(); caches.open(VER).then(c => c.put(r, cp)); } return res; })
+    .catch(() => caches.match(r).then(m => m || (r.mode === 'navigate' ? caches.match('offline.html') : Response.error()))));
+});

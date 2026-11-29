@@ -164,6 +164,7 @@ footer { padding: 34px 0 50px; text-align: center; color: var(--ink3); font-size
 @media (max-width: 760px) { .nav-links .hide-m { display: none; } .statement, .numbers, .features { padding: 100px 0; } .final { padding: 140px 0 140px; } }
 @media (prefers-reduced-motion: reduce) { .rv, .split span { opacity: 1 !important; transform: none !important; transition: none !important; } .marquee .track, .hero-logo, .scroll-hint, .final .train-line::before { animation: none !important; } }
 </style>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="images/logo-180.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="덕질역">
 </head>
 <body>
 <div class="progress" id="bar"></div>
@@ -353,5 +354,6 @@ footer { padding: 34px 0 50px; text-align: center; color: var(--ink3); font-size
   addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onScroll); onScroll();
 })();
 </script>
+<script>if("serviceWorker"in navigator&&location.protocol.startsWith("http"))addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});</script>
 </body>
 </html>
