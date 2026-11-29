@@ -43,7 +43,7 @@
       + groupedBoards().map(g => (g.cat ? `<div class="ti-cat">${esc(g.cat.name)}</div>` : '') + g.boards.map(bl).join('')).join('')
       + '<div class="ti-sep" role="separator"></div>'
       + [{ h: '#/photos', i: '📷', t: '사진 모아보기', k: 'photos' }, { h: '#/showcase', i: '📸', t: '출사 사진 갤러리', k: 'showcase' }, 
-        { h: '#/links', i: '🌐', t: '링크 모음', k: 'links' }, { h: '#/about', i: 'ℹ️', t: '덕질역 소개', k: 'about' }].map(link).join('');
+        { h: '#/games', i: '🎮', t: '미니게임', k: 'games' }, { h: '#/links', i: '🌐', t: '링크 모음', k: 'links' }, { h: '#/about', i: 'ℹ️', t: '덕질역 소개', k: 'about' }].map(link).join('');
   }
 
   /* ---------- 글 목록 표 ---------- */
@@ -309,6 +309,7 @@
   async function route() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } });
     const [p, a, b] = parts;
+    if (window.AdminGames) window.AdminGames.stop();
     content.innerHTML = '<div class="loading">⏳ 열차 들어오는 중…</div>';
     try {
       if (!p || p === 'home') { buildTree('home'); await viewHome(); if (window.Photos) window.Photos.homeStrip(document.getElementById('phStrip')); }
@@ -319,6 +320,12 @@
       else if (p === 'tag') { buildTree(''); await viewSearch(a, 'tag'); }
       else if (p === 'photos') { buildTree('photos'); setAddr('', '사진 모아보기'); await window.Photos.route(a, C); }
       else if (p === 'showcase') { buildTree('showcase'); setAddr('', '출사 사진 갤러리'); await window.Showcase.route(); }
+      else if (p === 'games') {
+        buildTree('games'); setAddr('', '미니게임');
+        if (a === 'subway') { content.innerHTML = '<a class="btn" href="#/games">← 미니게임 목록</a><div id="gmHost"></div>'; window.AdminGames.subway(document.getElementById('gmHost')); }
+        else content.innerHTML = `<h2 class="page-title">🎮 미니게임</h2><p class="hint">덕질역 승강장에서 잠깐 쉬어 가요. 기록은 랭킹에 올라가고, 닉네임은 댓글과 똑같이 <b>익명 ○○○○</b>로 표시돼요.</p>
+          <div class="gm-cards"><a class="gm-card" href="#/games/subway"><span class="gm-ic">🚇</span><b>지하철 운전 시뮬레이터</b><small>3호선 양재→수서 · ATC·DSD·PSD까지 실제처럼! 일시정지(P)·랭킹 지원</small></a></div>`;
+      }
       else if (p === 'links') { buildTree('links'); viewLinks(); }
       else if (p === 'about') { buildTree('about'); viewAbout(); }
       else { buildTree(''); notFound(); }

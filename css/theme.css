@@ -470,3 +470,10 @@ img.emo, .post-body img.emo, .cmt-b img.emo, .preview img.emo { display: inline 
 #swGame:fullscreen .gm-canvas,#swGame.sw-fs .gm-canvas{width:min(100vw - 12px,(100vh - 110px) * 760 / 470);height:auto;border:0}
 #swGame:fullscreen .gm-btns,#swGame.sw-fs .gm-btns{margin:0;justify-content:center}
 #swGame:fullscreen .btn,#swGame.sw-fs .btn{padding:4px 8px;font-size:12px}
+
+/* 미니게임 목록 · 랭킹 */
+.gm-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:14px 0}
+.gm-card{display:flex;flex-direction:column;gap:6px;padding:16px;border:2px solid var(--line,#ccd);border-radius:12px;background:var(--panel,#fff);color:inherit;text-decoration:none}
+.gm-card:hover{border-color:#3182f6}.gm-card .gm-ic{font-size:34px}.gm-card small{opacity:.7}
+.sw-rank{margin:16px 0;padding:12px;border:1px solid var(--line,#ccd);border-radius:10px}
+.sw-rank h3{margin:0 0 8px}.sw-rt{width:100%}.sw-rt tr.me td{background:rgba(49,130,246,.18);font-weight:bold}

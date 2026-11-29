@@ -32,10 +32,14 @@
         <p class="hint">배속: <select id="swSpd" class="input" style="width:auto"><option value="1">×1 (실제 속도)</option><option value="2">×2</option><option value="4">×4 (연습용)</option></select></p>
         <p class="hint">열차 종류: <label><input type="radio" name="swType" value="one" checked> 원핸들 (가속·제동 한 손잡이)</label> &nbsp; <label><input type="radio" name="swType" value="two"> 투핸들 (마스콘 + 제동핸들)</label></p>
         <ul class="sw-how"><li><b>Space</b> DSD (일정 시간마다 눌러 줘야 해요. 안 누르면 경보 후 비상제동)</li><li><b>원핸들</b> — <b>Q</b> 한 단계 올림(가속) · <b>A</b> 중립까지 역행/제동 풀기 · <b>Z</b> 한 칸씩 내림(감속). <b>, .</b> 키는 쓰지 않아요.</li><li><b>투핸들</b> — <b>A</b> P 한 단계 올림 · <b>Z</b> P 한 단계 내림 (제동은 조작 안 됨) · <b>.</b> B 한 단계 올림 · <b>,</b> B 한 단계 내림 (역행은 조작 안 됨)</li><li><b>← / →</b> 좌우 시점 돌리기 (누르고 있는 동안, 떼면 정면으로) — 승강장 쪽을 살펴보세요</li><li><b>↑ / ↓</b> 전후진 제어기 (후진·중립·전진 — 출발하려면 <b>전진</b>)</li><li>🔊 모터음·제동음·바람·레일 소리·스크린도어 경고음이 나와요 (<b>M</b>으로 끄기)</li><li><b>O</b> 출입문 열기/닫기 · <b>Backspace</b> 비상제동(EB)</li><li>제한속도를 넘으면 <b>ATC가 자동 제동</b>해요. 급제동·정차 충격은 승차감 감점!</li></ul></div>
+      <div class="sw-rank" id="swRank"><h3>🏆 랭킹</h3>
+        <div class="gm-btns"><select id="swRC" class="input" style="width:auto">${Object.keys(COURSES).map(k => `<option value="${k}">${COURSES[k].name}</option>`).join('')}</select>
+        <select id="swRT" class="input" style="width:auto"><option value="one">원핸들</option><option value="two">투핸들</option></select></div>
+        <div id="swRL" class="hint">불러오는 중…</div></div>
       <div id="swGame" hidden><canvas id="swC" width="${W}" height="${H}" class="gm-canvas"></canvas>
         <div class="gm-btns"><button class="btn" id="swQ">Q 올림(원핸들)</button><button class="btn" id="swA">A 중립까지 풀기(원) / P 올림(투)</button><button class="btn" id="swZ">Z 내림 / P 내림(투)</button><button class="btn" id="swRl">, B 내림(투)</button><button class="btn" id="swBk">. B 올림(투)</button></div>
-        <div class="gm-btns"><button class="btn" id="swLl">◀ 좌측 시점</button><button class="btn" id="swLr">우측 시점 ▶</button><button class="btn" id="swRu">↑ 전진</button><button class="btn" id="swRd">↓ 후진</button><button class="btn" id="swDsd">Space DSD</button><button class="btn primary" id="swD">🚪 문 열기/닫기</button><button class="btn danger" id="swE">🛑 EB</button><button class="btn" id="swMute">🔊 소리 (M)</button><button class="btn" id="swFs">⛶ 전체화면 (F)</button></div></div>`;
-    let s = null, raf = 0, last = performance.now();
+        <div class="gm-btns"><button class="btn" id="swLl">◀ 좌측 시점</button><button class="btn" id="swLr">우측 시점 ▶</button><button class="btn" id="swRu">↑ 전진</button><button class="btn" id="swRd">↓ 후진</button><button class="btn" id="swDsd">Space DSD</button><button class="btn primary" id="swD">🚪 문 열기/닫기</button><button class="btn danger" id="swE">🛑 EB</button><button class="btn" id="swP">⏸ 일시정지 (P)</button><button class="btn" id="swMute">🔊 소리 (M)</button><button class="btn" id="swFs">⛶ 전체화면 (F)</button></div></div>`;
+    let s = null, raf = 0, last = performance.now(), paused = false;
     const spd = () => +($('#swSpd') || { value: 1 }).value;
     const say = (t, bad) => { s.msg = t; s.msgT = 5; s.bad = !!bad; };
     /* ---- 소리 엔진 (Web Audio로 직접 합성) ---- */
@@ -94,9 +98,13 @@
       const c = COURSES[k];
       s = { course: k, idx: c.from, end: c.to, x: 0, v: 0, a: 0, notch: 0, type: (main.querySelector('input[name=swType]:checked') || { value: 'one' }).value, L: -2, pn: 0, bn: 4, rev: 0, dsd: 0, wo: 0, arrErr: 0, look: 0, hyS: null, eb: false, atc: false, doors: 0, doorCmd: 0, phase: 'dwell', first: true, t: 0, dwellT: 99, openT: 0, onboard: 120,
         score: 0, comfort: 100, log: [], msg: '', msgT: 0, bad: false, lastA: 0, over: false, ann: -1, pax: [], atcN: 0, ebN: 0, lastNotchT: 0 };
-      sync(); genPax(); $('#swMenu').hidden = true; $('#swGame').hidden = false;
+      paused = false; try { $('#swP').textContent = '⏸ 일시정지 (P)'; } catch (e) {}
+      sync(); genPax(); $('#swMenu').hidden = true; $('#swRank').hidden = true; $('#swGame').hidden = false;
       say(`${LINE[s.idx].n}역 출발 준비 — 전후진 제어기를 전진(↑)으로, 브레이크를 풀고 가속하세요. 주행 중에는 DSD(Space)를 눌러 주세요.`);
     }
+    const rankHtml = (list, mine) => list.length ? `<table class="tbl sw-rt"><thead><tr><th>순위</th><th>닉네임</th><th>점수</th></tr></thead><tbody>${list.map((x, i) => `<tr${mine && x.id === mine ? ' class="me"' : ''}><td class="c">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td>${Common.esc(x.nick)}</td><td class="c">${x.score}</td></tr>`).join('')}</tbody></table>` : '<p class="hint">아직 기록이 없어요. 첫 기록의 주인공이 되어 보세요!</p>';
+    const loadRank = async () => { const el = $('#swRL'); if (!el) return; const c = $('#swRC').value, tp = $('#swRT').value; try { const l = await API.listScores(c, tp, 20); if ($('#swRL')) $('#swRL').innerHTML = rankHtml(l); } catch (e) { if ($('#swRL')) $('#swRL').textContent = '랭킹을 불러오지 못했어요.'; } };
+    $('#swRC').onchange = loadRank; $('#swRT').onchange = loadRank; loadRank();
     function genPax() { s.pax = Array.from({ length: 46 }, (_, i) => ({ o: Math.random(), x: 1.9 + Math.random() * 1.2, c: ['#e5484d', '#3182f6', '#f5a623', '#2fb344', '#9b59b6', '#ddd'][i % 6], h: 1.55 + Math.random() * .3 })); }
 
     function sim(dt) {
@@ -162,7 +170,10 @@
       $('#swGame').insertAdjacentHTML('beforeend', `<div class="gm-end" id="swEnd"><h3>운행 종료!</h3><p>총점 <b>${tot}점</b> (운전 ${base} + 승차감 ${Math.round(cm / 2)}) · ${rk}</p>
         <table class="tbl"><thead><tr><th>항목</th><th>점수</th></tr></thead><tbody>${s.log.map(l => `<tr><td>${l.k}${l.d ? `<br><small>${l.d}</small>` : ''}</td><td class="c">${l.p}</td></tr>`).join('') || '<tr><td colspan="2">기록 없음</td></tr>'}<tr><td>승차감 (급제동·충격 반영)</td><td class="c">${Math.round(cm / 2)}</td></tr></tbody></table>
         <button class="btn primary" id="swAgain">메뉴로</button></div>`);
-      $('#swAgain').onclick = () => { $('#swEnd').remove(); $('#swGame').hidden = true; $('#swMenu').hidden = false; s = null; };
+      const sc = s, box2 = $('#swEnd');
+      box2.querySelector('#swAgain').insertAdjacentHTML('beforebegin', '<div id="swEndRank" class="sw-rank"><h3>🏆 랭킹</h3><p class="hint">기록 등록 중…</p></div>');
+      (async () => { try { const me = await API.submitScore({ course: sc.course, train: sc.type, score: tot, grade: rk[0] }); const l = await API.listScores(sc.course, sc.type, 20); const pos = l.findIndex(x => x.id === me.id); const el = $('#swEndRank'); if (el) el.innerHTML = `<h3>🏆 랭킹</h3><p class="hint"><b>${Common.esc(me.nick)}</b> 님의 기록 ${tot}점${pos >= 0 ? ` — <b>${pos + 1}위</b>` : ''}</p>` + rankHtml(l, me.id); } catch (e) { const el = $('#swEndRank'); if (el) el.innerHTML = '<h3>🏆 랭킹</h3><p class="hint">기록을 올리지 못했어요. ' + Common.esc(e.message || '') + '</p>'; } })();
+      $('#swAgain').onclick = () => { $('#swEnd').remove(); $('#swGame').hidden = true; $('#swMenu').hidden = false; $('#swRank').hidden = false; s = null; loadRank(); };
     }
 
     /* ---------------- 그리기 ---------------- */
@@ -280,27 +291,28 @@
       g.fillStyle = '#05070a'; g.fillRect(0, SH + 138, W, H - SH - 138);
       g.font = "13px 'Galmuri11',sans-serif"; g.textAlign = 'left'; g.fillStyle = s.msgT > 0 ? (s.bad ? '#ff6b61' : '#6fb1ff') : '#7d8aa3'; g.fillText(s.msg || '', 12, SH + 164);
       g.fillStyle = '#556'; g.font = '11px sans-serif'; g.textAlign = 'right'; g.fillText(s.phase === 'dwell' ? (s.doors === 0 ? '정차 중 · O: 문 열기 / ↑: 출발' : s.doors === 1 ? '승객 승하차 중 · O: 문 닫기' : '') : '원핸들 Q·A·Z / 투핸들 A·Z·,· . · ←→ 시점 · ↑↓ 전후진 · Space DSD · Backspace EB', W - 10, H - 8);
+      if (paused) { g.fillStyle = 'rgba(5,7,10,.72)'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'; g.font = "bold 34px 'Galmuri11',sans-serif"; g.textAlign = 'center'; g.fillText('⏸ 일시정지', W / 2, H / 2 - 6); g.font = '14px sans-serif'; g.fillStyle = '#9ab'; g.fillText('P 키 또는 버튼으로 계속하기', W / 2, H / 2 + 24); }
       if (s.eb) { g.fillStyle = 'rgba(229,72,77,.85)'; g.fillRect(W / 2 - 80, 22, 160, 30); g.fillStyle = '#fff'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('🛑 비상제동 (EB)', W / 2, 43); }
       if (s.phase === 'dwell' && s.doors === 1) { g.fillStyle = 'rgba(30,110,230,.85)'; g.fillRect(W / 2 - 130, 22, 260, 26); g.fillStyle = '#fff'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText(`${LINE[s.idx].n}역 — 승객 승하차 중 (${Math.min(18, Math.round(s.openT))}/18초)`, W / 2, 40); }
     }
-    function loop(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; audioUpdate(dt);
+    function loop(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; if (!paused) audioUpdate(dt);
       if (s) s.look += ((held.r - held.l) - s.look) * Math.min(1, dt * 6);
-      if (s && !s.over) { const m = spd(); for (let i = 0; i < m; i++) sim(dt); } draw(); raf = requestAnimationFrame(loop); }
+      if (s && !s.over && !paused) { const m = spd(); for (let i = 0; i < m; i++) sim(dt); } draw(); raf = requestAnimationFrame(loop); }
     const held = { l: 0, r: 0 };
-    const ok = () => s && !s.over && !s.eb;
+    const ok = () => s && !s.over && !s.eb && !paused;
     const act = {
       q: () => { if (ok() && s.type === 'one') { s.L = Math.min(4, s.L + 1); sync(); } },                       // 원핸들: 한 단계 올림
       a: () => { if (!ok()) return; if (s.type === 'two') s.pn = Math.min(4, s.pn + 1); else if (s.L > 0) s.L -= 1; else if (s.L < 0) s.L += 1; sync(); },   // 투핸들: P 올림 / 원핸들: 중립까지 역행·제동 풀기
       z: () => { if (!ok()) return; if (s.type === 'one') s.L = Math.max(-7, s.L - 1); else s.pn = Math.max(0, s.pn - 1); sync(); },   // 원핸들: 한 칸 내림 / 투핸들: P 내림 (제동은 건드리지 않음)
       brk: () => { if (ok() && s.type === 'two') { s.bn = Math.min(7, s.bn + 1); sync(); } },   // 투핸들 전용: B 올림
       rel: () => { if (ok() && s.type === 'two') { s.bn = Math.max(0, s.bn - 1); sync(); } },   // 투핸들 전용: B 내림
-      fwd: () => { if (s && !s.over) s.rev = Math.min(1, s.rev + 1); },
-      bwd: () => { if (s && !s.over) { s.rev = Math.max(-1, s.rev - 1); if (s.rev === -1) say('후진 운전은 지원하지 않아요. 전진(↑)으로 놓아 주세요.', true); } },
-      dsd: () => { if (s && !s.over) { s.dsd = 0; } },
-      eb: () => { if (s && s.phase === 'run' && !s.eb) triggerEB('수동') }
+      fwd: () => { if (s && !s.over && !paused) s.rev = Math.min(1, s.rev + 1); },
+      bwd: () => { if (s && !s.over && !paused) { s.rev = Math.max(-1, s.rev - 1); if (s.rev === -1) say('후진 운전은 지원하지 않아요. 전진(↑)으로 놓아 주세요.', true); } },
+      dsd: () => { if (s && !s.over && !paused) { s.dsd = 0; } },
+      eb: () => { if (s && !paused && s.phase === 'run' && !s.eb) triggerEB('수동') }
     };
     const door = () => {
-      if (!s || s.phase !== 'dwell' || s.v > 0) return;
+      if (!s || paused || s.phase !== 'dwell' || s.v > 0) return;
       if (s.doorCmd === 0 && s.doors === 0) { s.doorCmd = 1; s.openT = 0; say('출입문을 엽니다.'); tone(880, .5, 'sine', .15); tone(660, .6, 'sine', .15, .35); }
       else if (s.doorCmd === 1 && s.doors === 1) { if (s.openT < 8) return say('승객이 타고 내리는 중이에요. 조금만 기다려 주세요.', true); s.doorCmd = 0; say('출입문을 닫습니다. 문이 닫히면 출발하세요.'); tone(660, .5, 'sine', .15); tone(880, .6, 'sine', .15, .35); }
     };
@@ -310,7 +322,7 @@
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Backspace'].includes(k)) e.preventDefault();
       if (k === 'ArrowLeft') { held.l = 1; return; } if (k === 'ArrowRight') { held.r = 1; return; }
       if (k === 'q') act.q(); else if (k === 'a') act.a(); else if (k === 'z') act.z(); else if (k === ',') act.rel(); else if (k === '.') act.brk();
-      else if (k === 'ArrowUp') act.fwd(); else if (k === 'ArrowDown') act.bwd(); else if (k === ' ') act.dsd(); else if (k === 'Backspace') act.eb(); else if (k === 'o') door(); else if (k === 'f') fs(); else if (k === 'm') toggleMute(); };
+      else if (k === 'ArrowUp') act.fwd(); else if (k === 'ArrowDown') act.bwd(); else if (k === ' ') act.dsd(); else if (k === 'Backspace') act.eb(); else if (k === 'o') door(); else if (k === 'p') togglePause(); else if (k === 'f') fs(); else if (k === 'm') toggleMute(); };
     window.addEventListener('keydown', key);
     const keyUp = e => { if (e.key === 'ArrowLeft') held.l = 0; else if (e.key === 'ArrowRight') held.r = 0; };
     window.addEventListener('keyup', keyUp);
@@ -319,6 +331,14 @@
     $('#swD').onclick = door;
     const box = () => $('#swGame');
     const isFs = () => document.fullscreenElement === box() || box().classList.contains('sw-fs');
+    const togglePause = () => {
+      if (!s || s.over) return; paused = !paused;
+      try { if (audio.ctx) paused ? audio.ctx.suspend() : audio.ctx.resume(); } catch (e) {}
+      $('#swP').textContent = paused ? '▶ 계속하기 (P)' : '⏸ 일시정지 (P)';
+    };
+    $('#swP').onclick = togglePause;
+    const hid = () => { if (document.hidden && s && !s.over && !paused) togglePause(); };
+    document.addEventListener('visibilitychange', hid);
     const toggleMute = () => { audio.mute = !audio.mute; $('#swMute').textContent = audio.mute ? '🔇 소리 꺼짐 (M)' : '🔊 소리 (M)'; };
     $('#swMute').onclick = toggleMute;
     const fs = async () => {
@@ -331,7 +351,7 @@
     window.addEventListener('keydown', esc);
     $('#swFs').onclick = fs;
     main.querySelectorAll('[data-course]').forEach(b => b.onclick = () => { beep(1, .01); start(b.dataset.course); });
-    dbg = () => s; cleanup.push(() => { cancelAnimationFrame(raf); window.removeEventListener('keydown', key); window.removeEventListener('keyup', keyUp); try { if (audio.ctx) audio.ctx.close(); } catch (e) {} window.removeEventListener('keydown', esc); if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} } dbg = null; });
+    dbg = () => s; cleanup.push(() => { cancelAnimationFrame(raf); window.removeEventListener('keydown', key); window.removeEventListener('keyup', keyUp); try { if (audio.ctx) audio.ctx.close(); } catch (e) {} window.removeEventListener('keydown', esc); document.removeEventListener('visibilitychange', hid); if (document.fullscreenElement) { try { document.exitFullscreen(); } catch (e) {} } dbg = null; });
     raf = requestAnimationFrame(loop);
   }
 

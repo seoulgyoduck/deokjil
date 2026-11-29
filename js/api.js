@@ -294,6 +294,15 @@
         db.showcase = (db.showcase || []).filter(x => x.id !== id); save();
       },
       async likeShowcase(id, on) { const r = (db.showcase || []).find(x => x.id === id); if (r) { r.likes = Math.max(0, (r.likes || 0) + (on ? 1 : -1)); save(); } },
+      async submitScore(d) {
+        db.scores = db.scores || [];
+        const isAdm = !!me && me.role === 'admin';
+        const r = { id: uid(), game: 'subway', course: d.course, train: d.train, score: Math.max(0, Math.round(d.score)), grade: String(d.grade || '').slice(0, 4), nick: isAdm ? me.nick : anonNick(), created: new Date().toISOString() };
+        db.scores.push(r); if (db.scores.length > 500) db.scores = db.scores.slice(-500); save(); return r;
+      },
+      async listScores(course, train, limit) {
+        return (db.scores || []).filter(x => x.course === course && x.train === train).sort((a, b) => b.score - a.score || new Date(a.created) - new Date(b.created)).slice(0, limit || 20);
+      },
       async setUserRole(id, role) {
         needAdmin();
         if (!['user', 'author'].includes(role)) throw new Error('지정할 수 없는 권한이에요.');
@@ -520,6 +529,16 @@
       },
       async deleteShowcase(id) { must(await sb.from('showcase_posts').delete().eq('id', id)); },
       async likeShowcase(id, on) { await sb.rpc('showcase_like', { pid: id, up: !!on }); },
+      async submitScore(d) {
+        const r = await sb.rpc('submit_score', { p_game: 'subway', p_course: d.course, p_train: d.train, p_score: Math.max(0, Math.round(d.score)), p_grade: String(d.grade || '').slice(0, 4) });
+        if (r.error) throw new Error(/너무/.test(r.error.message) ? r.error.message : '점수를 올리지 못했어요. v17_game_scores.sql을 실행했는지 확인해 주세요.');
+        const x = Array.isArray(r.data) ? r.data[0] : r.data; return { id: x.id, nick: x.nick, score: x.score, created: x.created_at };
+      },
+      async listScores(course, train, limit) {
+        const r = await sb.from('game_scores').select('id,nick,score,grade,created_at').eq('game', 'subway').eq('course', course).eq('train', train).order('score', { ascending: false }).order('created_at', { ascending: true }).limit(limit || 20);
+        if (r.error) return [];
+        return r.data.map(x => ({ id: x.id, nick: x.nick, score: x.score, grade: x.grade, created: x.created_at }));
+      },
       async backupPosts() {
         const r = await sb.rpc('backup_posts');
         if (r.error) throw new Error('백업 글을 불러오지 못했어요. SQL(백업 글 보기 부분)을 실행했는지 확인해 주세요.');
