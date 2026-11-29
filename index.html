@@ -16,12 +16,14 @@
 <title>덕질역 - 버스·철도 덕질 기록소</title>
 <link rel="icon" href="images/logo.png">
 <style>
+@font-face { font-family: 'DJ Pixel'; font-weight: 400; font-display: swap; src: local('Galmuri14 Regular'), url('https://cdn.jsdelivr.net/npm/galmuri@latest/dist/Galmuri14.woff2') format('woff2'); }
+@font-face { font-family: 'DJ Pixel'; font-weight: 700; font-display: swap; src: local('Galmuri11 Bold'), url('https://cdn.jsdelivr.net/npm/galmuri@latest/dist/Galmuri11-Bold.woff2') format('woff2'); }
 :root { --blue: #3182f6; --blue-dk: #1b64da; --blue-lt: #e8f3ff; --ink: #191f28; --ink2: #6b7684; --ink3: #8b95a1; --bg: #fff; --gray: #f2f4f6; --line: #e5e8eb; --led: #ffd21f; --red: #ff3b30; --green: #19d44a; --r: 24px; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { scroll-behavior: smooth; scroll-snap-type: y proximity; }
 .hero, .statement, .numbers, .marquee, .features, .crew, .final { scroll-snap-align: start; }
-.scene .snap { position: absolute; left: 0; width: 1px; height: 1px; scroll-snap-align: start; scroll-snap-stop: always; pointer-events: none; }
-body { font-family: 'Galmuri11', 'Pretendard', 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; word-break: keep-all; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+.snap { position: absolute; left: 0; width: 1px; height: 1px; scroll-snap-align: start; scroll-snap-stop: always; pointer-events: none; }
+body { font-family: 'DJ Pixel', 'Galmuri11', 'Pretendard', 'Malgun Gothic', sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; word-break: keep-all; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-decoration: none; }
 img { display: block; }
 .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
@@ -61,20 +63,26 @@ section { position: relative; }
 .progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; background: var(--blue); z-index: 60; }
 
 /* ---------- 1. 히어로 ---------- */
-.hero { min-height: 100vh; display: flex; align-items: center; padding: 120px 0 80px; overflow: hidden; background: radial-gradient(1200px 600px at 80% -10%, #dcebff 0, transparent 60%), #fff; }
+.hero { min-height: 78vh; display: flex; align-items: center; padding: 120px 0 40px; overflow: hidden; background: radial-gradient(1200px 600px at 80% -10%, #dcebff 0, transparent 60%), #fff; }
 .hero .wrap { position: relative; width: 100%; }
 .hero-logo { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 14px 34px rgba(49,130,246,.35); margin-bottom: 30px; animation: float 4s ease-in-out infinite; }
 @keyframes float { 50% { transform: translateY(-10px); } }
 .hero .h1 { max-width: 640px; font-size: clamp(36px, 6vw, 72px); }
 .hero .cta { margin-top: 38px; display: flex; gap: 12px; flex-wrap: wrap; }
-.scroll-hint { position: absolute; bottom: -30px; left: 24px; color: var(--ink3); font-size: 14px; animation: bob 1.8s ease-in-out infinite; }
+.scroll-hint { margin-top: 48px; color: var(--ink3); font-size: 14px; animation: bob 1.8s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(8px); } }
-.float-card { position: absolute; background: #fff; border-radius: 22px; box-shadow: 0 18px 50px rgba(25,31,40,.12); padding: 18px 20px; font-size: 14px; will-change: transform; }
-.fc1 { right: 4%; top: 6%; width: 250px; } .fc2 { right: 15%; top: 38%; width: 230px; } .fc3 { right: 2%; top: 64%; width: 220px; }
-.float-card small { color: var(--ink3); display: block; margin-bottom: 4px; }
-.float-card b { font-size: 16px; display: block; line-height: 1.4; }
-.tagp { display: inline-block; background: var(--blue-lt); color: var(--blue); padding: 2px 10px; border-radius: 999px; font-size: 12px; margin-top: 8px; }
-@media (max-width: 900px) { .float-card { display: none; } .scroll-hint { bottom: -50px; } }
+
+/* ---------- 1-1. 큰 사진 (스크롤하면 화면 가득 펼쳐짐) ---------- */
+.photo { height: 260vh; background: #fff; }
+.photo-stick { position: sticky; top: 0; height: 100vh; overflow: hidden; }
+.photo-frame { position: absolute; inset: 0; overflow: hidden; background: #191f28; clip-path: inset(var(--it, 14vh) var(--ix, 8vw) var(--it, 14vh) var(--ix, 8vw) round var(--rad, 32px)); will-change: clip-path; }
+.photo-frame img { width: 100%; height: 100%; object-fit: cover; transform: scale(var(--zs, 1.22)); transform-origin: 50% 50%; will-change: transform; }
+.photo-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.05) 30%, rgba(0,0,0,.62) 100%); opacity: var(--sh, 0); }
+.photo-copy { position: absolute; left: 0; right: 0; bottom: 12vh; color: #fff; opacity: var(--tx, 0); transform: translateY(calc((1 - var(--tx, 0)) * 40px)); }
+.photo-copy .h2 { text-shadow: 0 4px 24px rgba(0,0,0,.35); }
+.photo-copy .lead { color: rgba(255,255,255,.82); }
+.photo-cap { position: absolute; right: 24px; bottom: 24px; color: rgba(255,255,255,.85); font-size: 13px; background: rgba(0,0,0,.35); padding: 6px 12px; border-radius: 999px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: var(--tx, 0); }
+@media (max-width: 760px) { .photo-copy { bottom: 16vh; } .photo-cap { right: 12px; bottom: 12px; font-size: 12px; } }
 
 /* ---------- 2. 한 줄 소개 (글자가 스크롤에 맞춰 짙어짐) ---------- */
 .statement { padding: 160px 0; background: #fff; }
@@ -180,10 +188,20 @@ footer { padding: 34px 0 50px; text-align: center; color: var(--ink3); font-size
   <h1 class="h1 split" id="heroTitle" data-text="버스와 철도를 좋아하는 사람들의 기록소"></h1>
   <p class="lead rv" style="--d:900ms">서울교덕과 지철덕이 만드는 교통 덕후 블로그, <b>덕질역</b>.<br>탑승기도, 출사 사진도, 노선 이야기도 여기에 모아요.</p>
   <div class="cta rv" style="--d:1100ms"><a class="btn primary xl" href="main.html#/">덕질역 시작하기</a><a class="btn ghost xl" href="#scene">어떻게 쓰는데요?</a></div>
-  <a class="float-card fc1" id="fc1" data-speed=".12" href="main.html#/"><small>🚌 버스 탑사기</small><b>강남 N31번 막차 탑승기</b><span class="tagp">공감 12 · 댓글 3건</span></a>
-  <a class="float-card fc2" id="fc2" data-speed=".22" href="main.html#/"><small>📷 출사기</small><b>대모산입구역의 저녁 노을</b><span class="tagp">사진 8장</span></a>
-  <a class="float-card fc3" id="fc3" data-speed=".07" href="main.html#/"><small>🚆 철도 탑승기</small><b>3호선 3000호대 편성 정리</b><span class="tagp">새 글</span></a>
   <div class="scroll-hint">↓ 스크롤</div>
+</div></section>
+
+<!-- 1-1 큰 사진 -->
+<section class="photo" id="photo"><i class="snap" style="top:120vh"></i><div class="photo-stick">
+  <div class="photo-frame" id="photoFrame">
+    <img id="photoImg" alt="" decoding="async">
+    <div class="photo-shade"></div>
+    <div class="photo-copy"><div class="wrap">
+      <h2 class="h2">창밖으로 스쳐 가는 순간을<br>덕질역에 남겨요</h2>
+      <p class="lead">운영진이 직접 찍은 버스와 열차 사진이에요.</p>
+    </div></div>
+    <div class="photo-cap" id="photoCap"></div>
+  </div>
 </div></section>
 
 <!-- 2 한 줄 소개 -->
@@ -315,14 +333,9 @@ footer { padding: 34px 0 50px; text-align: center; color: var(--ink3); font-size
       await API.init();
       const [list, set] = await Promise.all([API.listPosts(), API.getSettings()]);
       const posts = (list || []).slice().sort((a, b) => new Date(b.created) - new Date(a.created));
-      const boards = (set && set.boards) || [], bo = id => boards.find(b => b.id === id) || { icon: '📄', name: id };
+      const boards = (set && set.boards) || [];
       if (!posts.length) return;
       const fresh = Date.now() - new Date(posts[0].created) < 864e5;
-      /* 첫 화면 카드 */
-      posts.slice(0, 3).forEach((p, i) => { const c = $('#fc' + (i + 1)), b = bo(p.board); if (!c) return;
-        c.href = 'main.html#/post/' + encodeURIComponent(p.id);
-        c.innerHTML = `<small>${esc(b.icon)} ${esc(b.name)}</small><b>${esc(p.title)}</b><span class="tagp">${i === 0 && fresh ? '새 글 · ' : ''}공감 ${p.likes || 0} · 댓글 ${p.comments || 0}건</span>`; });
-      $$('.float-card').forEach((c, i) => { if (i >= posts.length) c.style.display = 'none'; });
       /* 전광판 */
       $('#boardRows').innerHTML = posts.slice(0, 5).map((p, i) => `<div class="row${i === 0 && fresh ? ' new' : ''}" style="--d:${.1 + i * .25}s"><span>${dfmt(p.created)}</span><span>${i === 0 && fresh ? '[NEW] ' : ''}${esc(p.title)}</span><span>${p.comments || 0}건</span></div>`).join('');
       /* 글쓰기 타이핑 = 가장 최근 글 */
@@ -340,12 +353,37 @@ footer { padding: 34px 0 50px; text-align: center; color: var(--ink3); font-size
     } catch (e) { /* 예시 그대로 */ }
   })();
 
+  /* 큰 사진: 보낼 때마다 한 장을 무작위로 */
+  const PHOTOS = [
+    ['1', '📷 지하철 개찰구'], ['2', '📷 서울 401번 전기버스'], ['3', '📷 서울 3413번 전기버스'],
+    ['4', '📷 서울 4432번 CNG 버스'], ['5', '📷 서울 143번 CNG 버스'], ['6', '📷 KTX-산천']
+  ];
+  const [pid, pcap] = PHOTOS[Math.floor(Math.random() * PHOTOS.length)];
+  const pImg = $('#photoImg');
+  pImg.srcset = `images/photo/${pid}-s.jpg 1200w, images/photo/${pid}.jpg 2400w`; pImg.sizes = '100vw';
+  pImg.src = `images/photo/${pid}.jpg`; pImg.alt = pcap.replace('📷 ', ''); $('#photoCap').textContent = pcap;
+  const photo = $('#photo'), frame = $('#photoFrame');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clamp = v => Math.min(1, Math.max(0, v)), ease = t => 1 - Math.pow(1 - t, 3);
+  function photoScroll() {
+    const r = photo.getBoundingClientRect(), vh = innerHeight, vw = innerWidth, range = r.height - vh;
+    if (r.bottom < 0 || r.top > vh) return;
+    /* 섹션이 화면 아래에서 올라올 때부터 고정 구간 45%까지 펼쳐지고, 그 뒤 글자가 떠올라요 */
+    const g = still ? 1 : ease(clamp((vh - r.top) / (vh + range * .45)));
+    const t = still ? 1 : clamp((-r.top / range - .5) / .25);
+    const ix = Math.max(24, (vw - 1080) / 2 + 24, vw * .06), it = vh * .14;
+    const s = frame.style;
+    s.setProperty('--ix', (ix * (1 - g)).toFixed(1) + 'px'); s.setProperty('--it', (it * (1 - g)).toFixed(1) + 'px');
+    s.setProperty('--rad', (32 * (1 - g)).toFixed(1) + 'px'); s.setProperty('--zs', (1 + .22 * (1 - g)).toFixed(4));
+    s.setProperty('--sh', (g * .4 + t * .6).toFixed(3)); s.setProperty('--tx', t.toFixed(3));
+  }
+
   /* 스크롤 연동 */
-  const bar = $('#bar'), nav = $('#nav'), cards = $$('.float-card');
+  const bar = $('#bar'), nav = $('#nav');
   function onScroll() {
     const y = scrollY, h = document.documentElement.scrollHeight - innerHeight;
     bar.style.width = (y / h * 100) + '%'; nav.classList.toggle('solid', y > 30);
-    cards.forEach(c => c.style.transform = `translateY(${-y * c.dataset.speed}px)`);
+    photoScroll();
     const r = st.getBoundingClientRect(), p = Math.min(1, Math.max(0, (innerHeight * .85 - r.top) / (r.height + innerHeight * .3)));
     const on = Math.floor(p * ws.length * 1.15); ws.forEach((w, i) => w.classList.toggle('on', i < on));
     const sr = scene.getBoundingClientRect(), sp = Math.min(.999, Math.max(0, -sr.top / (sr.height - innerHeight)));

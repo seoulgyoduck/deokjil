@@ -2,10 +2,13 @@
    style.css — 덕질역 8비트 블로그 스타일 (공개 사이트 + 관리자 공용)
    ========================================================== */
 @import url('https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css');
+/* 글꼴: 보통 굵기는 획이 살짝 얇은 Galmuri14, 굵게는 Galmuri11 Bold */
+@font-face { font-family: 'DJ Pixel'; font-weight: 400; font-display: swap; src: local('Galmuri14 Regular'), url('https://cdn.jsdelivr.net/npm/galmuri@latest/dist/Galmuri14.woff2') format('woff2'); }
+@font-face { font-family: 'DJ Pixel'; font-weight: 700; font-display: swap; src: local('Galmuri11 Bold'), url('https://cdn.jsdelivr.net/npm/galmuri@latest/dist/Galmuri11-Bold.woff2') format('woff2'); }
 
 :root {
   --face: #c0c0c0; --hi: #fff; --lo: #808080; --dk: #000; --navy: #000080; --blue: #1084d0;
-  --font: 'Galmuri11', 'Galmuri9', 'Dotum', '돋움', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  --font: 'DJ Pixel', 'Galmuri11', 'Galmuri9', 'Dotum', '돋움', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }

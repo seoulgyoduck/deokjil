@@ -3,8 +3,8 @@
    index.html에서만 불러와요. 지우면 theme.css 모양으로 돌아가요.
    ========================================================== */
 :root {
-  --font: 'Galmuri11', 'Galmuri9', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
-  --pixel: 'Galmuri11', 'Galmuri9', 'Malgun Gothic', monospace;
+  --font: 'DJ Pixel', 'Galmuri11', 'Galmuri9', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  --pixel: 'DJ Pixel', 'Galmuri11', 'Galmuri9', 'Malgun Gothic', monospace;
   --blue: #3182f6; --blue-dk: #1b64da; --blue-lt: #e8f3ff;
   --bg: #f2f4f6; --face: #fff; --ink: #191f28; --ink2: #6b7684; --line: #e5e8eb; --line2: #f2f4f6;
   --brand: #3182f6; --brand-dk: #191f28; --brand-lt: #e8f3ff; --sky: #3182f6;
