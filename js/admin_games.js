@@ -37,8 +37,11 @@
         <select id="swRT" class="input" style="width:auto"><option value="one">원핸들</option><option value="two">투핸들</option></select></div>
         <div id="swRL" class="hint">불러오는 중…</div></div>
       <div id="swGame" hidden><canvas id="swC" width="${W}" height="${H}" class="gm-canvas"></canvas>
+        <div class="gm-btns" id="swViews">${[1, 2, 3, 4, 5, 6].map(n => `<button class="btn${n === 1 ? ' primary' : ''}" data-view="${n}">${n} ${['', '운전실', '승강장', '열차 앞', '옆 창가', '단면 조감', '객실 안'][n]}</button>`).join('')}</div>
         <div class="gm-btns"><button class="btn" id="swQ">Q 올림(원핸들)</button><button class="btn" id="swA">A 중립까지 풀기(원) / P 올림(투)</button><button class="btn" id="swZ">Z 내림 / P 내림(투)</button><button class="btn" id="swRl">, B 내림(투)</button><button class="btn" id="swBk">. B 올림(투)</button></div>
         <div class="gm-btns"><button class="btn" id="swLl">◀ 좌측 시점</button><button class="btn" id="swLr">우측 시점 ▶</button><button class="btn" id="swRu">↑ 전진</button><button class="btn" id="swRd">↓ 후진</button><button class="btn" id="swDsd">Space DSD</button><button class="btn primary" id="swD">🚪 문 열기/닫기</button><button class="btn danger" id="swE">🛑 EB</button><button class="btn" id="swP">⏸ 일시정지 (P)</button><button class="btn" id="swMute">🔊 소리 (M)</button><button class="btn" id="swFs">⛶ 전체화면 (F)</button></div></div>`;
+    let R3 = null; try { R3 = window.Game3D ? Game3D.create(W, SH, 2) : null; } catch (e) { R3 = null; }
+    let view = 1; const VIEWS = ['', '운전실', '승강장', '열차 앞', '옆 창가', '단면 조감', '객실 안'];
     let s = null, raf = 0, last = performance.now(), paused = false;
     const spd = () => +($('#swSpd') || { value: 1 }).value;
     const say = (t, bad) => { s.msg = t; s.msgT = 5; s.bad = !!bad; };
@@ -118,7 +121,7 @@
         if (s.notch > 0 && s.rev !== 1) { say('전후진 제어기를 전진(↑)으로 놓아야 출발해요!', true); cutPower(); }
         else if (s.notch > 0) { if (s.doors > 0 || s.doorCmd > 0) { say('출입문이 열려 있어 출발할 수 없어요! (O로 닫기)', true); cutPower(); }
           else { if (!s.first && s.dwellT < 18) { const p = Math.round(18 - s.dwellT); s.score -= p; s.log.push({ k: '조기출발', p: -p }); say(`조기 출발 ${p}초 (−${p}점)`, true); }
-            s.phase = 'run'; s.dsd = 0; genPax(); s.first = false; s.t = 0; s.x = 0; s.ann = -1; s.lastStop = false; say(`${LINE[s.idx].n} → ${LINE[s.idx + 1].n}  출발! 제시 ${Math.round(sec.len / 13)}초`); } }
+            s.prev = { w: s.x + s.arrErr, side: LINE[s.idx].side, n: LINE[s.idx].n }; s.phase = 'run'; s.dsd = 0; genPax(); s.first = false; s.t = 0; s.x = 0; s.ann = -1; s.lastStop = false; say(`${LINE[s.idx].n} → ${LINE[s.idx + 1].n}  출발! 제시 ${Math.round(sec.len / 13)}초`); } }
         else cutPower();
         s.dsd = 0;
         s.v = 0; s.a = 0; return;
@@ -191,6 +194,10 @@
       const quad = (a, c) => { g.fillStyle = c; g.beginPath(); a.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fill(); };
       const box = (x1, x2, y1, y2, z1, z2, c, face) => { const zz1 = Math.max(.9, z1), zz2 = Math.max(.9, z2); if (zz2 <= .9) return;
         if (face === 'x') quad([Pt(x1, y1, zz1), Pt(x1, y2, zz1), Pt(x1, y2, zz2), Pt(x1, y1, zz2)], c); else quad([Pt(x1, y1, zz1), Pt(x2, y1, zz1), Pt(x2, y1, zz2), Pt(x1, y1, zz2)], c); };
+      if (s.prev && s.x - s.prev.w > 320) s.prev = null;
+      if (R3) { try { R3.render({ view, look: s.look, x: s.x, phase: s.phase, side, stopW, e: s.phase === 'dwell' ? s.arrErr : sec.len - s.x, stName: stName, doorsV: s.phase === 'dwell' ? s.doors : 0, blink: Math.floor(performance.now() / 350) % 2, wo: s.wo, curves: sec.curves, len: sec.len, pax: s.pax, prev: s.prev, curveYaw: -(vxOf() - W / 2) / F, pitch: (hy - 132) / F });
+        g.drawImage(R3.canvas, 0, 0, W, SH); } catch (e) { console.warn('3D 오류', e); R3 = null; view = 1; } }
+      if (!R3) {
       g.save(); g.beginPath(); g.rect(0, 0, W, SH); g.clip();
       g.fillStyle = '#05070b'; g.fillRect(0, 0, W, SH);
       const Z = 500, stZ1 = Math.max(.9, zOf(stopW - 200)), stZ2 = zOf(stopW + 25), inSt = stZ2 > .9 && stZ1 < Z;
@@ -252,9 +259,10 @@
         if (zs > .95) { quad([Pt(-1.15, .03, zs), Pt(1.15, .03, zs), Pt(1.15, .03, zs + .25), Pt(-1.15, .03, zs + .25)], '#ffd400');
           const [bx, by] = Pt(a * 1.75, 1.1, zs), sc = F / zs; g.fillStyle = '#ff8a00'; g.fillRect(bx - .08 * sc, by - 1.5 * sc, .16 * sc, 1.5 * sc); g.fillStyle = '#fff'; g.fillRect(bx - .45 * sc, by - 1.9 * sc, .9 * sc, .45 * sc); g.fillStyle = '#d33'; g.font = `bold ${Math.max(7, .3 * sc)}px sans-serif`; g.textAlign = 'center'; g.fillText('정위치', bx, by - 1.55 * sc); }
       }
-      g.restore();
+      g.restore(); }
       /* 운전실 틀 */
-      g.fillStyle = '#090b0f'; g.beginPath(); g.moveTo(0, 0); g.lineTo(78, 0); g.lineTo(26, SH); g.lineTo(0, SH); g.fill(); g.beginPath(); g.moveTo(W, 0); g.lineTo(W - 78, 0); g.lineTo(W - 26, SH); g.lineTo(W, SH); g.fill(); g.fillRect(0, 0, W, 14);
+      if (view === 1) { g.fillStyle = '#090b0f'; g.beginPath(); g.moveTo(0, 0); g.lineTo(78, 0); g.lineTo(26, SH); g.lineTo(0, SH); g.fill(); g.beginPath(); g.moveTo(W, 0); g.lineTo(W - 78, 0); g.lineTo(W - 26, SH); g.lineTo(W, SH); g.fill(); g.fillRect(0, 0, W, 14); }
+      if (R3) { g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(8, 8, 190, 22); g.fillStyle = '#fff'; g.font = "12px 'Galmuri11',sans-serif"; g.textAlign = 'left'; g.fillText(`시점 ${view}: ${VIEWS[view]}  (숫자키 1~6)`, 14, 23); }
       /* 계기반 */
       const dg = g.createLinearGradient(0, SH, 0, H); dg.addColorStop(0, '#242a35'); dg.addColorStop(1, '#10131a'); g.fillStyle = dg; g.fillRect(0, SH, W, H - SH); g.fillStyle = '#3a4252'; g.fillRect(0, SH, W, 3);
       const kmh = s.v * 3.6, lim = s.phase === 'dwell' ? 0 : atcLimit(s.x);
@@ -322,7 +330,7 @@
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Backspace'].includes(k)) e.preventDefault();
       if (k === 'ArrowLeft') { held.l = 1; return; } if (k === 'ArrowRight') { held.r = 1; return; }
       if (k === 'q') act.q(); else if (k === 'a') act.a(); else if (k === 'z') act.z(); else if (k === ',') act.rel(); else if (k === '.') act.brk();
-      else if (k === 'ArrowUp') act.fwd(); else if (k === 'ArrowDown') act.bwd(); else if (k === ' ') act.dsd(); else if (k === 'Backspace') act.eb(); else if (k === 'o') door(); else if (k === 'p') togglePause(); else if (k === 'f') fs(); else if (k === 'm') toggleMute(); };
+      else if (k === 'ArrowUp') act.fwd(); else if (k === 'ArrowDown') act.bwd(); else if (k === ' ') act.dsd(); else if (k === 'Backspace') act.eb(); else if (k === 'o') door(); else if (/^[1-6]$/.test(k) && R3) setView(+k); else if (k === 'p') togglePause(); else if (k === 'f') fs(); else if (k === 'm') toggleMute(); };
     window.addEventListener('keydown', key);
     const keyUp = e => { if (e.key === 'ArrowLeft') held.l = 0; else if (e.key === 'ArrowRight') held.r = 0; };
     window.addEventListener('keyup', keyUp);
@@ -331,12 +339,14 @@
     $('#swD').onclick = door;
     const box = () => $('#swGame');
     const isFs = () => document.fullscreenElement === box() || box().classList.contains('sw-fs');
+    const setView = n => { view = n; main.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('primary', +b.dataset.view === n)); };
     const togglePause = () => {
       if (!s || s.over) return; paused = !paused;
       try { if (audio.ctx) paused ? audio.ctx.suspend() : audio.ctx.resume(); } catch (e) {}
       $('#swP').textContent = paused ? '▶ 계속하기 (P)' : '⏸ 일시정지 (P)';
     };
     $('#swP').onclick = togglePause;
+    main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(+b.dataset.view)); if (!R3) { const vb = $('#swViews'); if (vb) vb.hidden = true; }
     const hid = () => { if (document.hidden && s && !s.over && !paused) togglePause(); };
     document.addEventListener('visibilitychange', hid);
     const toggleMute = () => { audio.mute = !audio.mute; $('#swMute').textContent = audio.mute ? '🔇 소리 꺼짐 (M)' : '🔊 소리 (M)'; };
