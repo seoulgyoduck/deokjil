@@ -39,7 +39,7 @@
       <div id="swGame" hidden><canvas id="swC" width="${W}" height="${H}" class="gm-canvas"></canvas>
         <div class="gm-btns" id="swViews">${[1, 2, 3, 4, 5, 6].map(n => `<button class="btn${n === 1 ? ' primary' : ''}" data-view="${n}">${n} ${['', '운전실', '승강장', '열차 앞', '옆 창가', '단면 조감', '객실 안'][n]}</button>`).join('')}</div>
         <div class="gm-btns"><button class="btn" id="swQ">Q 올림(원핸들)</button><button class="btn" id="swA">A 중립까지 풀기(원) / P 올림(투)</button><button class="btn" id="swZ">Z 내림 / P 내림(투)</button><button class="btn" id="swRl">, B 내림(투)</button><button class="btn" id="swBk">. B 올림(투)</button></div>
-        <div class="gm-btns"><button class="btn" id="swLl">◀ 좌측 시점</button><button class="btn" id="swLr">우측 시점 ▶</button><button class="btn" id="swRu">↑ 전진</button><button class="btn" id="swRd">↓ 후진</button><button class="btn" id="swDsd">Space DSD</button><button class="btn primary" id="swD">🚪 문 열기/닫기</button><button class="btn danger" id="swE">🛑 EB</button><button class="btn" id="swP">⏸ 일시정지 (P)</button><button class="btn" id="swMute">🔊 소리 (M)</button><button class="btn" id="swFs">⛶ 전체화면 (F)</button></div></div>`;
+        <div class="gm-btns"><button class="btn" id="swLl">◀ 좌측 시점</button><button class="btn" id="swLr">우측 시점 ▶</button><button class="btn" id="swRu">↑ 전진</button><button class="btn" id="swRd">↓ 후진</button><button class="btn" id="swDsd">Space DSD</button><button class="btn primary" id="swD">🚪 문 열기/닫기</button><button class="btn danger" id="swE">🛑 EB</button><button class="btn" id="swAuto">🤖 자동운전 (T)</button><button class="btn" id="swP">⏸ 일시정지 (P)</button><button class="btn" id="swMute">🔊 소리 (M)</button><button class="btn" id="swFs">⛶ 전체화면 (F)</button></div></div>`;
     let R3 = null; try { R3 = window.Game3D ? Game3D.create(W, SH, 2) : null; } catch (e) { R3 = null; }
     let view = 1; const VIEWS = ['', '운전실', '승강장', '열차 앞', '옆 창가', '단면 조감', '객실 안'];
     let s = null, raf = 0, last = performance.now(), paused = false;
@@ -101,7 +101,8 @@
       const c = COURSES[k];
       s = { course: k, idx: c.from, end: c.to, x: 0, v: 0, a: 0, notch: 0, type: (main.querySelector('input[name=swType]:checked') || { value: 'one' }).value, L: -2, pn: 0, bn: 4, rev: 0, dsd: 0, wo: 0, arrErr: 0, look: 0, hyS: null, eb: false, atc: false, doors: 0, doorCmd: 0, phase: 'dwell', first: true, t: 0, dwellT: 99, openT: 0, onboard: 120,
         score: 0, comfort: 100, log: [], msg: '', msgT: 0, bad: false, lastA: 0, over: false, ann: -1, pax: [], atcN: 0, ebN: 0, lastNotchT: 0 };
-      paused = false; try { $('#swP').textContent = '⏸ 일시정지 (P)'; } catch (e) {}
+      paused = false; try { $('#swAuto').textContent = '🤖 자동운전 (T)'; $('#swAuto').classList.remove('primary'); } catch (e) {}
+      try { $('#swP').textContent = '⏸ 일시정지 (P)'; } catch (e) {}
       sync(); genPax(); $('#swMenu').hidden = true; $('#swRank').hidden = true; $('#swGame').hidden = false;
       say(`${LINE[s.idx].n}역 출발 준비 — 전후진 제어기를 전진(↑)으로, 브레이크를 풀고 가속하세요. 주행 중에는 DSD(Space)를 눌러 주세요.`);
     }
@@ -110,9 +111,41 @@
     $('#swRC').onchange = loadRank; $('#swRT').onchange = loadRank; loadRank();
     function genPax() { s.pax = Array.from({ length: 46 }, (_, i) => ({ o: Math.random(), x: 1.9 + Math.random() * 1.2, c: ['#e5484d', '#3182f6', '#f5a623', '#2fb344', '#9b59b6', '#ddd'][i % 6], h: 1.55 + Math.random() * .3 })); }
 
+    /* AI 자동운전: 출입문·출발·ATC 속도·정위치 정차까지 알아서 운전해요 */
+    const setNotch = n => { if (s.type === 'one') s.L = n; else if (n > 0) { s.pn = n; s.bn = 0; } else { s.pn = 0; s.bn = -n; } sync(); };
+    function autoDrive(dt) {
+      if (s.eb || s.over) return;
+      s.autoT = (s.autoT || 0) - dt; s.rev = 1;
+      if (s.phase === 'dwell') {
+        if (s.v > 0) return;
+        if (s.first) { if (s.autoT <= 0) { setNotch(2); } return; }
+        if (s.doors === 0 && s.doorCmd === 0 && s.dwellT > 1.5 && s.dwellT < 8) { door(); }
+        else if (s.doors === 1 && s.doorCmd === 1 && s.openT >= 10) door();
+        else if (s.doors === 0 && s.doorCmd === 0 && s.dwellT >= 19.5 && s.autoT <= 0) setNotch(2);
+        return;
+      }
+      if (s.dsd > 8) s.dsd = 0;
+      if (s.autoT > 0) return; s.autoT = .35;
+      const rem = secOf().len - s.x, kmh = s.v * 3.6, lim = atcLimit(s.x);
+      const stopV = Math.sqrt(2 * .5 * Math.max(rem - 1.5, 0)) * 3.6;       // 정위치(약 1m 앞)에 서기 위한 제동 곡선
+      const tv = Math.max(0, Math.min(lim - 6, stopV * .92));
+      const diff = kmh - tv;
+      let n;
+      if (rem < 60 && kmh < 14) n = kmh > 3 ? -2 : rem > 2.5 ? -1 : -2;
+      else if (diff < -6) n = s.notch > 0 ? Math.min(4, s.notch) : 3;
+      else if (diff < -2) n = 1;
+      else if (diff < 2) n = 0;
+      else if (diff < 6) n = -2;
+      else if (diff < 12) n = -4;
+      else n = -6;
+      if (kmh < 1 && rem < 60) n = -4;
+      if (s.phase === 'run' && s.t < 2 && s.v < .5) n = 3;
+      setNotch(n);
+    }
     function sim(dt) {
       const sec = secOf(), rem = sec.len - s.x;
       s.t += dt; s.msgT -= dt;
+      if (s.auto) autoDrive(dt);
       /* 문 동작 */
       if (s.doors !== s.doorCmd) { s.doors += Math.sign(s.doorCmd - s.doors) * dt / 3; if (Math.abs(s.doors - s.doorCmd) < .02) s.doors = s.doorCmd; }
       if (s.phase === 'dwell') {
@@ -175,7 +208,7 @@
         <button class="btn primary" id="swAgain">메뉴로</button></div>`);
       const sc = s, box2 = $('#swEnd');
       box2.querySelector('#swAgain').insertAdjacentHTML('beforebegin', '<div id="swEndRank" class="sw-rank"><h3>🏆 랭킹</h3><p class="hint">기록 등록 중…</p></div>');
-      (async () => { try { const me = await API.submitScore({ course: sc.course, train: sc.type, score: tot, grade: rk[0] }); const l = await API.listScores(sc.course, sc.type, 20); const pos = l.findIndex(x => x.id === me.id); const el = $('#swEndRank'); if (el) el.innerHTML = `<h3>🏆 랭킹</h3><p class="hint"><b>${Common.esc(me.nick)}</b> 님의 기록 ${tot}점${pos >= 0 ? ` — <b>${pos + 1}위</b>` : ''}</p>` + rankHtml(l, me.id); } catch (e) { const el = $('#swEndRank'); if (el) el.innerHTML = '<h3>🏆 랭킹</h3><p class="hint">기록을 올리지 못했어요. ' + Common.esc(e.message || '') + '</p>'; } })();
+      if (sc.autoUsed) { const el0 = $('#swEndRank'); if (el0) el0.innerHTML = '<h3>🏆 랭킹</h3><p class="hint">🤖 자동운전을 사용해서 랭킹에는 올리지 않았어요.</p>'; } else (async () => { try { const me = await API.submitScore({ course: sc.course, train: sc.type, score: tot, grade: rk[0] }); const l = await API.listScores(sc.course, sc.type, 20); const pos = l.findIndex(x => x.id === me.id); const el = $('#swEndRank'); if (el) el.innerHTML = `<h3>🏆 랭킹</h3><p class="hint"><b>${Common.esc(me.nick)}</b> 님의 기록 ${tot}점${pos >= 0 ? ` — <b>${pos + 1}위</b>` : ''}</p>` + rankHtml(l, me.id); } catch (e) { const el = $('#swEndRank'); if (el) el.innerHTML = '<h3>🏆 랭킹</h3><p class="hint">기록을 올리지 못했어요. ' + Common.esc(e.message || '') + '</p>'; } })();
       $('#swAgain').onclick = () => { $('#swEnd').remove(); $('#swGame').hidden = true; $('#swMenu').hidden = false; $('#swRank').hidden = false; s = null; loadRank(); };
     }
 
@@ -307,7 +340,7 @@
       if (s) s.look += ((held.r - held.l) - s.look) * Math.min(1, dt * 6);
       if (s && !s.over && !paused) { const m = spd(); for (let i = 0; i < m; i++) sim(dt); } draw(); raf = requestAnimationFrame(loop); }
     const held = { l: 0, r: 0 };
-    const ok = () => s && !s.over && !s.eb && !paused;
+    const ok = () => s && !s.over && !s.eb && !paused && !s.auto;
     const act = {
       q: () => { if (ok() && s.type === 'one') { s.L = Math.min(4, s.L + 1); sync(); } },                       // 원핸들: 한 단계 올림
       a: () => { if (!ok()) return; if (s.type === 'two') s.pn = Math.min(4, s.pn + 1); else if (s.L > 0) s.L -= 1; else if (s.L < 0) s.L += 1; sync(); },   // 투핸들: P 올림 / 원핸들: 중립까지 역행·제동 풀기
@@ -330,7 +363,7 @@
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Backspace'].includes(k)) e.preventDefault();
       if (k === 'ArrowLeft') { held.l = 1; return; } if (k === 'ArrowRight') { held.r = 1; return; }
       if (k === 'q') act.q(); else if (k === 'a') act.a(); else if (k === 'z') act.z(); else if (k === ',') act.rel(); else if (k === '.') act.brk();
-      else if (k === 'ArrowUp') act.fwd(); else if (k === 'ArrowDown') act.bwd(); else if (k === ' ') act.dsd(); else if (k === 'Backspace') act.eb(); else if (k === 'o') door(); else if (/^[1-6]$/.test(k) && R3) setView(+k); else if (k === 'p') togglePause(); else if (k === 'f') fs(); else if (k === 'm') toggleMute(); };
+      else if (k === 'ArrowUp') act.fwd(); else if (k === 'ArrowDown') act.bwd(); else if (k === ' ') act.dsd(); else if (k === 'Backspace') act.eb(); else if (k === 'o') door(); else if (/^[1-6]$/.test(k) && R3) setView(+k); else if (k === 'p') togglePause(); else if (k === 't') toggleAuto(); else if (k === 'f') fs(); else if (k === 'm') toggleMute(); };
     window.addEventListener('keydown', key);
     const keyUp = e => { if (e.key === 'ArrowLeft') held.l = 0; else if (e.key === 'ArrowRight') held.r = 0; };
     window.addEventListener('keyup', keyUp);
@@ -340,12 +373,18 @@
     const box = () => $('#swGame');
     const isFs = () => document.fullscreenElement === box() || box().classList.contains('sw-fs');
     const setView = n => { view = n; main.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('primary', +b.dataset.view === n)); };
+    const toggleAuto = () => {
+      if (!s || s.over || paused) return; s.auto = !s.auto;
+      if (s.auto) { s.autoUsed = true; s.autoT = 0; say('🤖 AI 자동운전을 켰어요. (T로 끄고 직접 운전) 자동운전을 쓴 기록은 랭킹에 올라가지 않아요.'); }
+      else { say('자동운전을 껐어요. 직접 운전하세요!'); }
+      $('#swAuto').textContent = s.auto ? '🤖 자동운전 중 (T)' : '🤖 자동운전 (T)'; $('#swAuto').classList.toggle('primary', !!s.auto);
+    };
     const togglePause = () => {
       if (!s || s.over) return; paused = !paused;
       try { if (audio.ctx) paused ? audio.ctx.suspend() : audio.ctx.resume(); } catch (e) {}
       $('#swP').textContent = paused ? '▶ 계속하기 (P)' : '⏸ 일시정지 (P)';
     };
-    $('#swP').onclick = togglePause;
+    $('#swP').onclick = togglePause; $('#swAuto').onclick = toggleAuto;
     main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(+b.dataset.view)); if (!R3) { const vb = $('#swViews'); if (vb) vb.hidden = true; }
     const hid = () => { if (document.hidden && s && !s.over && !paused) togglePause(); };
     document.addEventListener('visibilitychange', hid);

@@ -10,16 +10,35 @@ void main(){ vec4 v = V*vec4(p,1.); gl_Position = P*v; vc=col; vuv=uv; vem=em; w
   const FS = `#version 300 es
 precision highp float;
 in vec4 vc; in vec2 vuv; in float vem; in vec3 wp; in float vd;
-uniform sampler2D tx; uniform float lamp; uniform vec3 fogc; uniform float fogd;
+uniform sampler2D tx; uniform float lamp; uniform vec3 fogc; uniform float fogd, head, ceilOn; uniform vec3 eyep; uniform vec4 stn; uniform vec2 trn;
 out vec4 o;
+float hs(vec3 q){ return fract(sin(dot(q, vec3(12.9898,78.233,37.719)))*43758.5453); }
 void main(){
   vec4 t = texture(tx, vuv) * vc; if (t.a < .02) discard;
+  vec3 al = pow(t.rgb, vec3(2.2));
   vec3 n = normalize(cross(dFdx(wp), dFdy(wp)));
-  float sh = .6 + .4*abs(dot(n, normalize(vec3(.25,1.,-.3))));
-  float md = .82 + .18*cos((wp.z + lamp)*.31416);
-  vec3 c = mix(t.rgb*sh*md, t.rgb, vem);
-  float f = clamp((vd-30.)/fogd, 0., 1.);
-  o = vec4(mix(c, fogc, f*f), t.a);
+  vec3 vdir = normalize(eyep - wp); if (dot(n, vdir) < 0.) n = -n;
+  float inSt = max(step(stn.x, wp.z)*step(wp.z, stn.y), step(stn.z, wp.z)*step(wp.z, stn.w));
+  float inTr = step(trn.x, wp.z)*step(wp.z, trn.y)*step(abs(wp.x), 1.38)*step(1.0, wp.y)*step(wp.y, 3.45);
+  // 터널 등 (20m 간격 점광원)
+  float dz = mod(wp.z + lamp + 10., 20.) - 10.;
+  float d2 = wp.x*wp.x + (wp.y-4.2)*(wp.y-4.2) + dz*dz;
+  float L = ceilOn * 3.2/(d2 + 5.) * (.55 + .45*max(dot(n, normalize(vec3(-wp.x, 4.2-wp.y, -dz))), 0.));
+  L = max(L, inSt*.5); L = max(L, inTr*.42);
+  // 전조등 (운전실 시점)
+  vec3 hv = eyep - wp; float hd = length(hv);
+  L += head * 2.2/(1. + hd*hd/150.) * max(dot(n, hv/hd), 0.) * smoothstep(0., 8., hd);
+  L += .06 + .05*abs(n.y);
+  float ao = .72 + .28*smoothstep(0., .7, wp.y) * (1. - .25*smoothstep(3.6, 4.4, wp.y));
+  float g = vem < .5 ? .96 + .08*hs(floor(wp*14.)) : 1.;
+  vec3 c = al * L * ao * g;
+  // 유리: 프레넬 반사
+  if (t.a < .9) c += pow(1. - max(dot(n, vdir), 0.), 3.) * vec3(.25,.3,.38) * (.4 + L);
+  c = mix(c, al*1.6, vem);
+  float f = clamp((vd-30.)/fogd, 0., 1.); f = f*f;
+  c = mix(c, pow(fogc, vec3(2.2)), f);
+  c = c/(c + .65)*1.65;                 // 톤매핑
+  o = vec4(pow(c, vec3(1./2.2)), t.a);
 }`;
 
   const hexCache = {};
@@ -50,7 +69,7 @@ void main(){
     try { prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog)); } catch (e) { console.warn('3D 셰이더 실패', e); return null; }
     gl.useProgram(prog);
     const U = n => gl.getUniformLocation(prog, n);
-    const uV = U('V'), uP = U('P'), uLamp = U('lamp'), uFog = U('fogc'), uFd = U('fogd');
+    const uV = U('V'), uP = U('P'), uLamp = U('lamp'), uFog = U('fogc'), uFd = U('fogd'), uHead = U('head'), uCeil = U('ceilOn'), uEye = U('eyep'), uStn = U('stn'), uTrn = U('trn');
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
     const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
     [['p', 3, 0], ['col', 4, 3], ['uv', 2, 7], ['em', 1, 9]].forEach(([n, sz, off]) => { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, sz, gl.FLOAT, false, 40, off * 4); });
@@ -193,11 +212,14 @@ void main(){
       WX(-WALL + .01, 2.5, 2.7, z0, z1, '#0c1018'); WX(WALL - .01, 2.5, 2.7, z0, z1, '#0c1018');
       // 세그먼트 이음매
       for (let z = Math.ceil(z0 / 6) * 6; z < z1; z += 6) { WX(-WALL + .01, 0, CEIL, z, z + .06, '#0d121b'); WX(WALL - .01, 0, CEIL, z, z + .06, '#0a0f17'); }
+      // 가공 전차선(강체)과 지지대, 케이블 트레이
+      if (!st.noCeil) { BX(-.04, .04, 3.72, 3.84, z0, z1, '#2b2f36'); for (let z = Math.ceil((z0 - st.wo) / 6) * 6 + st.wo; z < z1; z += 6) { BX(-.03, .03, 3.84, CEIL, z, z + .06, '#555c68'); BX(-.5, .5, 3.7, 3.74, z, z + .06, '#555c68'); } }
+      WX(-WALL + .02, 2.2, 2.32, z0, z1, '#111418'); WX(-WALL + .02, 1.95, 2.05, z0, z1, '#4a1612'); WX(WALL - .02, 2.2, 2.3, z0, z1, '#0f1216'); WX(WALL - .02, 1.1, 1.18, z0, z1, '#7b828d');
       // 도상(침목·레일)
       Q([-1.3, .01, z0], [1.3, .01, z0], [1.3, .01, z1], [-1.3, .01, z1], '#33302b');
       const sa = Math.max(z0, st.cz - 80), sb = Math.min(z1, st.cz + 160);
       for (let z = Math.ceil((sa - st.wo) / .7) * .7 + st.wo; z < sb; z += .7) Q([-1.15, .03, z], [1.15, .03, z], [1.15, .03, z + .22], [-1.15, .03, z + .22], '#4a4136');
-      [-.72, .72].forEach(x => { BX(x - .045, x + .045, 0, .16, z0, z1, '#b4bccb'); });
+      [-.72, .72].forEach(x => { BX(x - .03, x + .03, .06, .16, z0, z1, '#d2d8e2'); BX(x - .07, x + .07, 0, .06, z0, z1, '#6d7480'); });
       // 터널 등 (20m 간격)
       if (!st.noCeil) for (let z = Math.ceil((z0 - st.wo) / 20) * 20 + st.wo; z < z1; z += 20) BX(-.9, .9, CEIL - .06, CEIL - .01, z, z + 1.4, '#fff6c8', 1);
       // 비상 유도등
@@ -245,7 +267,8 @@ void main(){
       gl.uniformMatrix4fv(uV, false, mat([[r[0], r[1], r[2], -d(r, e)], [u[0], u[1], u[2], -d(u, e)], [f[0], f[1], f[2], -d(f, e)], [0, 0, 0, 1]]));
       const fo = 1 / Math.tan(cam.fov * Math.PI / 360), asp = W / H, n = .2, fa = 700;
       gl.uniformMatrix4fv(uP, false, mat([[fo / asp, 0, 0, 0], [0, fo, 0, 0], [0, 0, (fa + n) / (fa - n), -2 * fa * n / (fa - n)], [0, 0, 1, 0]]));
-      gl.uniform1f(uLamp, -st.wo); gl.uniform3f(uFog, .02, .03, .045); gl.uniform1f(uFd, st.view === 5 ? 600 : 330);
+      gl.uniform1f(uLamp, -st.wo); gl.uniform1f(uHead, st.view === 1 ? 1 : 0); gl.uniform1f(uCeil, cam.noCeil ? 0 : 1); gl.uniform3f(uEye, e[0], e[1], e[2]);
+      gl.uniform4f(uStn, st.stopW - 200, st.stopW + 25, st.prev ? st.prev.w - 200 : 1e9, st.prev ? st.prev.w + 25 : 1e9); gl.uniform2f(uTrn, st.x - CARL * CARS, st.x); gl.uniform3f(uFog, .02, .03, .045); gl.uniform1f(uFd, st.view === 5 ? 600 : 330);
       gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
       const draw = (bf, tex) => { if (!bf.n) return; gl.bindTexture(gl.TEXTURE_2D, tex); gl.bufferData(gl.ARRAY_BUFFER, bf.a.subarray(0, bf.n), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES, 0, bf.n / 10); };
       gl.disable(gl.BLEND); gl.depthMask(true);
