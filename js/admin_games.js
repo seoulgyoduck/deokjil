@@ -31,9 +31,9 @@
         <div class="gm-btns">${Object.keys(COURSES).map(k => `<button class="btn primary" data-course="${k}">${COURSES[k].name}</button>`).join('')}</div>
         <p class="hint">배속: <select id="swSpd" class="input" style="width:auto"><option value="1">×1 (실제 속도)</option><option value="2">×2</option><option value="4">×4 (연습용)</option></select></p>
         <p class="hint">열차 종류: <label><input type="radio" name="swType" value="one" checked> 원핸들 (가속·제동 한 손잡이)</label> &nbsp; <label><input type="radio" name="swType" value="two"> 투핸들 (마스콘 + 제동핸들)</label></p>
-        <ul class="sw-how"><li><b>Space</b> DSD (일정 시간마다 눌러 줘야 해요. 안 누르면 경보 후 비상제동)</li><li><b>Q</b> 가속 (원핸들) · <b>A</b> 가속 (투핸들) / 중립까지 제동·역행 풀기 (원핸들) · <b>Z</b> 감속 (모든 열차)</li><li><b>.</b> 브레이크 한 단계 체결 · <b>,</b> 한 단계 완해</li><li><b>← / →</b> 좌우 시점 돌리기 (누르고 있는 동안, 떼면 정면으로) — 승강장 쪽을 살펴보세요</li><li><b>↑ / ↓</b> 전후진 제어기 (후진·중립·전진 — 출발하려면 <b>전진</b>)</li><li>🔊 모터음·제동음·바람·레일 소리·스크린도어 경고음이 나와요 (<b>M</b>으로 끄기)</li><li><b>O</b> 출입문 열기/닫기 · <b>Backspace</b> 비상제동(EB)</li><li>제한속도를 넘으면 <b>ATC가 자동 제동</b>해요. 급제동·정차 충격은 승차감 감점!</li></ul></div>
+        <ul class="sw-how"><li><b>Space</b> DSD (일정 시간마다 눌러 줘야 해요. 안 누르면 경보 후 비상제동)</li><li><b>원핸들</b> — <b>Q</b> 한 단계 올림(가속) · <b>A</b> 중립까지 역행/제동 풀기 · <b>Z</b> 한 칸씩 내림(감속). <b>, .</b> 키는 쓰지 않아요.</li><li><b>투핸들</b> — <b>A</b> P 한 단계 올림 · <b>Z</b> P 한 단계 내림 (제동은 조작 안 됨) · <b>.</b> B 한 단계 올림 · <b>,</b> B 한 단계 내림 (역행은 조작 안 됨)</li><li><b>← / →</b> 좌우 시점 돌리기 (누르고 있는 동안, 떼면 정면으로) — 승강장 쪽을 살펴보세요</li><li><b>↑ / ↓</b> 전후진 제어기 (후진·중립·전진 — 출발하려면 <b>전진</b>)</li><li>🔊 모터음·제동음·바람·레일 소리·스크린도어 경고음이 나와요 (<b>M</b>으로 끄기)</li><li><b>O</b> 출입문 열기/닫기 · <b>Backspace</b> 비상제동(EB)</li><li>제한속도를 넘으면 <b>ATC가 자동 제동</b>해요. 급제동·정차 충격은 승차감 감점!</li></ul></div>
       <div id="swGame" hidden><canvas id="swC" width="${W}" height="${H}" class="gm-canvas"></canvas>
-        <div class="gm-btns"><button class="btn" id="swQ">Q 가속</button><button class="btn" id="swA">A 가속(투핸들) / 중립까지 풀기(원핸들)</button><button class="btn" id="swZ">Z 감속</button><button class="btn" id="swRl">, 완해</button><button class="btn" id="swBk">. 제동</button></div>
+        <div class="gm-btns"><button class="btn" id="swQ">Q 올림(원핸들)</button><button class="btn" id="swA">A 중립까지 풀기(원) / P 올림(투)</button><button class="btn" id="swZ">Z 내림 / P 내림(투)</button><button class="btn" id="swRl">, B 내림(투)</button><button class="btn" id="swBk">. B 올림(투)</button></div>
         <div class="gm-btns"><button class="btn" id="swLl">◀ 좌측 시점</button><button class="btn" id="swLr">우측 시점 ▶</button><button class="btn" id="swRu">↑ 전진</button><button class="btn" id="swRd">↓ 후진</button><button class="btn" id="swDsd">Space DSD</button><button class="btn primary" id="swD">🚪 문 열기/닫기</button><button class="btn danger" id="swE">🛑 EB</button><button class="btn" id="swMute">🔊 소리 (M)</button><button class="btn" id="swFs">⛶ 전체화면 (F)</button></div></div>`;
     let s = null, raf = 0, last = performance.now();
     const spd = () => +($('#swSpd') || { value: 1 }).value;
@@ -279,7 +279,7 @@
       /* 하단 메시지 */
       g.fillStyle = '#05070a'; g.fillRect(0, SH + 138, W, H - SH - 138);
       g.font = "13px 'Galmuri11',sans-serif"; g.textAlign = 'left'; g.fillStyle = s.msgT > 0 ? (s.bad ? '#ff6b61' : '#6fb1ff') : '#7d8aa3'; g.fillText(s.msg || '', 12, SH + 164);
-      g.fillStyle = '#556'; g.font = '11px sans-serif'; g.textAlign = 'right'; g.fillText(s.phase === 'dwell' ? (s.doors === 0 ? '정차 중 · O: 문 열기 / ↑: 출발' : s.doors === 1 ? '승객 승하차 중 · O: 문 닫기' : '') : 'Q/A/Z 가감속 · , 완해 · . 제동 · ←→ 시점 · ↑↓ 전후진 · Space DSD · Backspace EB', W - 10, H - 8);
+      g.fillStyle = '#556'; g.font = '11px sans-serif'; g.textAlign = 'right'; g.fillText(s.phase === 'dwell' ? (s.doors === 0 ? '정차 중 · O: 문 열기 / ↑: 출발' : s.doors === 1 ? '승객 승하차 중 · O: 문 닫기' : '') : '원핸들 Q·A·Z / 투핸들 A·Z·,· . · ←→ 시점 · ↑↓ 전후진 · Space DSD · Backspace EB', W - 10, H - 8);
       if (s.eb) { g.fillStyle = 'rgba(229,72,77,.85)'; g.fillRect(W / 2 - 80, 22, 160, 30); g.fillStyle = '#fff'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('🛑 비상제동 (EB)', W / 2, 43); }
       if (s.phase === 'dwell' && s.doors === 1) { g.fillStyle = 'rgba(30,110,230,.85)'; g.fillRect(W / 2 - 130, 22, 260, 26); g.fillStyle = '#fff'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText(`${LINE[s.idx].n}역 — 승객 승하차 중 (${Math.min(18, Math.round(s.openT))}/18초)`, W / 2, 40); }
     }
@@ -289,11 +289,11 @@
     const held = { l: 0, r: 0 };
     const ok = () => s && !s.over && !s.eb;
     const act = {
-      q: () => { if (ok() && s.type === 'one') { s.L = Math.min(4, s.L + 1); sync(); } },
-      a: () => { if (!ok()) return; if (s.type === 'two') { s.pn = Math.min(4, s.pn + 1); } else if (s.L > 0) s.L -= 1; else if (s.L < 0) s.L += 1; sync(); },
-      z: () => { if (!ok()) return; if (s.type === 'one') s.L = Math.max(-7, s.L - 1); else if (s.pn > 0) s.pn -= 1; else s.bn = Math.min(7, s.bn + 1); sync(); },
-      brk: () => { if (!ok()) return; if (s.type === 'one') s.L = s.L > 0 ? 0 : Math.max(-7, s.L - 1); else { s.bn = Math.min(7, s.bn + 1); } sync(); },
-      rel: () => { if (!ok()) return; if (s.type === 'one') { if (s.L < 0) s.L += 1; } else s.bn = Math.max(0, s.bn - 1); sync(); },
+      q: () => { if (ok() && s.type === 'one') { s.L = Math.min(4, s.L + 1); sync(); } },                       // 원핸들: 한 단계 올림
+      a: () => { if (!ok()) return; if (s.type === 'two') s.pn = Math.min(4, s.pn + 1); else if (s.L > 0) s.L -= 1; else if (s.L < 0) s.L += 1; sync(); },   // 투핸들: P 올림 / 원핸들: 중립까지 역행·제동 풀기
+      z: () => { if (!ok()) return; if (s.type === 'one') s.L = Math.max(-7, s.L - 1); else s.pn = Math.max(0, s.pn - 1); sync(); },   // 원핸들: 한 칸 내림 / 투핸들: P 내림 (제동은 건드리지 않음)
+      brk: () => { if (ok() && s.type === 'two') { s.bn = Math.min(7, s.bn + 1); sync(); } },   // 투핸들 전용: B 올림
+      rel: () => { if (ok() && s.type === 'two') { s.bn = Math.max(0, s.bn - 1); sync(); } },   // 투핸들 전용: B 내림
       fwd: () => { if (s && !s.over) s.rev = Math.min(1, s.rev + 1); },
       bwd: () => { if (s && !s.over) { s.rev = Math.max(-1, s.rev - 1); if (s.rev === -1) say('후진 운전은 지원하지 않아요. 전진(↑)으로 놓아 주세요.', true); } },
       dsd: () => { if (s && !s.over) { s.dsd = 0; } },
