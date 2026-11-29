@@ -208,10 +208,10 @@
     el.innerHTML = `<h2 class="page-title">👤 내 정보</h2>
       <div class="panel raised mb-info"><div><small>닉네임</small><b>${staff ? '👑 ' : ''}${esc(me.nick)}</b></div><div><small>이메일</small><b>${esc(acc.email || '-')}</b></div><div><small>구분</small><b>${me.role === 'admin' ? '운영진' : me.role === 'author' ? '글쓴이' : '회원'}</b></div></div>
       ${staff ? '<p><a class="btn" href="admin.html">🛠 관리자 센터</a></p>' : ''}
-      ${acc.email ? `<div class="sub-title"><span>🔗 로그인 연동</span></div>
+      <div class="sub-title"><span>🔗 로그인 연동</span></div>
       <div class="mb-links">${ON.map(p => `<div class="mb-link">${PROV[p][1]}<b>${PROV[p][0]}</b>${acc.providers.includes(p) ? '<span class="mb-on">✓ 연결됨</span>' : `<button class="btn sm" type="button" data-link="${p}">연동하기</button>`}</div>`).join('')}</div>
-      <div class="hint">연동하면 다음부터 그 버튼만 눌러서 로그인할 수 있어요. 가입한 이메일과 같은 이메일의 계정은 처음 로그인할 때 자동으로 연결돼요.</div>
-      <div class="sub-title"><span>🔑 비밀번호 바꾸기</span></div>
+      <div class="hint">연동하면 다음부터 그 버튼만 눌러서 로그인할 수 있어요.${acc.email ? ' 가입한 이메일과 같은 이메일의 계정은 처음 로그인할 때 자동으로 연결돼요.' : ''}</div>
+      ${acc.email ? `<div class="sub-title"><span>🔑 비밀번호 바꾸기</span></div>
       <form class="mb-form mb-pwform" id="mbPw">${acc.hasPassword ? '<div class="field"><label for="mb-old">현재 비밀번호</label><input id="mb-old" class="input" type="password" name="old" autocomplete="current-password" required></div>' : ''}
         <div class="field"><label for="mb-pw">새 비밀번호 <small>(6글자 이상)</small></label><input id="mb-pw" class="input" type="password" name="pw" autocomplete="new-password" required></div>
         <div class="field"><label for="mb-pw2">새 비밀번호 확인</label><input id="mb-pw2" class="input" type="password" name="pw2" autocomplete="new-password" required></div>
