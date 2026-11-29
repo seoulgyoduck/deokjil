@@ -12,16 +12,17 @@
   const G_SVG = '<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
   const GH_SVG = '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
   const PROV = { google: ['Google', G_SVG], github: ['GitHub', GH_SVG] };
+  const ON = ['github']; // 켜 둔 로그인만 버튼으로 보여 줘요. Google은 Supabase에서 켠 뒤 'google'을 앞에 추가
 
   const CONSENT = `<details class="mb-terms"><summary>개인정보 수집·이용 안내 보기</summary>
     <ul><li><b>수집 항목</b>: 이메일 주소, 비밀번호(복원할 수 없게 암호화해서 저장)</li>
     <li><b>수집 목적</b>: 회원 확인과 로그인, 가입·비밀번호 찾기 인증 메일 보내기</li>
     <li><b>보관 기간</b>: 회원 탈퇴 때까지 (탈퇴하면 바로 지워요)</li>
-    <li>Google·GitHub로 가입하면 그 계정이 알려 주는 이메일과 이름·프로필 사진 주소가 함께 저장될 수 있어요.</li>
+    <li>GitHub로 가입하면 그 계정이 알려 주는 이메일과 이름·프로필 사진 주소가 함께 저장될 수 있어요.</li>
     <li>닉네임은 댓글·랭킹·사진에 공개돼요.</li>
     <li>동의하지 않으면 가입할 수 없어요. 가입하지 않아도 글 읽기·댓글·공감은 할 수 있어요.</li></ul></details>`;
 
-  const oauthBtns = verb => `<div class="mb-oauth">${Object.keys(PROV).map(p => `<button class="btn mb-${p}" type="button" data-oauth="${p}">${PROV[p][1]}<span>${PROV[p][0]}로 ${verb}</span></button>`).join('')}</div>`;
+  const oauthBtns = verb => `<div class="mb-oauth">${ON.map(p => `<button class="btn mb-${p}" type="button" data-oauth="${p}">${PROV[p][1]}<span>${PROV[p][0]}로 ${verb}</span></button>`).join('')}</div>`;
   const pwFields = `<div class="field"><label for="mb-pw">비밀번호 <small>(6글자 이상)</small></label><input id="mb-pw" class="input" type="password" name="pw" autocomplete="new-password" minlength="6" maxlength="72" required></div>
     <div class="field"><label for="mb-pw2">비밀번호 확인</label><input id="mb-pw2" class="input" type="password" name="pw2" autocomplete="new-password" required></div>`;
   const nickField = `<div class="field"><label for="mb-nick">닉네임 <small>(한글·영문·숫자·_ 2~10글자)</small></label>
@@ -208,7 +209,7 @@
       <div class="panel raised mb-info"><div><small>닉네임</small><b>${staff ? '👑 ' : ''}${esc(me.nick)}</b></div><div><small>이메일</small><b>${esc(acc.email || '-')}</b></div><div><small>구분</small><b>${me.role === 'admin' ? '운영진' : me.role === 'author' ? '글쓴이' : '회원'}</b></div></div>
       ${staff ? '<p><a class="btn" href="admin.html">🛠 관리자 센터</a></p>' : ''}
       ${acc.email ? `<div class="sub-title"><span>🔗 로그인 연동</span></div>
-      <div class="mb-links">${Object.keys(PROV).map(p => `<div class="mb-link">${PROV[p][1]}<b>${PROV[p][0]}</b>${acc.providers.includes(p) ? '<span class="mb-on">✓ 연결됨</span>' : `<button class="btn sm" type="button" data-link="${p}">연동하기</button>`}</div>`).join('')}</div>
+      <div class="mb-links">${ON.map(p => `<div class="mb-link">${PROV[p][1]}<b>${PROV[p][0]}</b>${acc.providers.includes(p) ? '<span class="mb-on">✓ 연결됨</span>' : `<button class="btn sm" type="button" data-link="${p}">연동하기</button>`}</div>`).join('')}</div>
       <div class="hint">연동하면 다음부터 그 버튼만 눌러서 로그인할 수 있어요. 가입한 이메일과 같은 이메일의 계정은 처음 로그인할 때 자동으로 연결돼요.</div>
       <div class="sub-title"><span>🔑 비밀번호 바꾸기</span></div>
       <form class="mb-form mb-pwform" id="mbPw">${acc.hasPassword ? '<div class="field"><label for="mb-old">현재 비밀번호</label><input id="mb-old" class="input" type="password" name="old" autocomplete="current-password" required></div>' : ''}
