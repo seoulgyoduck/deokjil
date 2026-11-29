@@ -12,12 +12,15 @@
 ## 구조
 - `index.html` 첫 화면(랜딩) · `main.html` 실제 사이트(SPA, 해시 라우팅 `#/...`) · `admin.html` 운영진 센터
 - `js/app.js` 라우터·화면 · `js/api.js` 데이터 계층(로컬 데모 `localStorage` / Supabase 두 구현, `window.API`) · `js/admin.js` 운영진 센터
+- `js/member.js` 회원 가입·로그인 창, 가입 마무리(구글·깃허브), 내 정보(`#/me`)
 - `js/photos.js` 사진 모아보기 · `js/showcase.js` 출사 사진 갤러리 · `js/admin_games.js` 지하철 운전 시뮬레이터 · `js/game3d.js` 시뮬레이터용 WebGL2 렌더러(외부 라이브러리 없음)
 - `css/theme.css` 전체 스타일 · `about/ansh/` 포트폴리오 · `sw.js`/`manifest.webmanifest`/`offline.html` PWA
-- `v15~v17_*.sql`, `restore_backup_posts.sql`: Supabase SQL Editor에서 사람이 직접 실행하는 마이그레이션 (v15 갤러리, v16 사진 보관함 권한, v17 게임 랭킹)
+- `v15~v18_*.sql`, `restore_backup_posts.sql`: Supabase SQL Editor에서 사람이 직접 실행하는 마이그레이션 (v15 갤러리, v16 사진 보관함 권한, v17 게임 랭킹, v18 회원제)
 
 ## 규칙·주의
-- 닉네임 규칙(댓글·랭킹 공통): 운영진(서울교덕·지철덕)은 프로필 닉네임, 그 외는 `익명 ` + 접속 해시 앞 4자리. 서버 RPC(`add_comment`, `submit_score`)에서 정함.
+- 닉네임 규칙(댓글·랭킹 공통): 회원(`is_member()`: 닉네임 있고 이메일 인증 완료, 또는 운영진)은 프로필 닉네임, 비회원은 `익명 ` + 접속 해시 앞 4자리. 서버 RPC(`add_comment`, `submit_score`)에서 정함.
+- 회원제(v18): 이메일 가입은 Supabase 인증번호 메일(네이버 SMTP), 구글·깃허브는 처음에 가입 양식 + 그 이메일 인증번호(`confirm_email()`이 JWT amr의 otp로 확인). 인증은 링크가 아니라 6자리 코드(해시 라우팅과 충돌 피함), OAuth는 pkce(`?code=`). 대시보드 설정은 `v18_members_setup.md`.
+- 출사 사진 갤러리: 회원도 올림, `status` pending → 관리자 센터 `#/gallery`에서 승인. 회원 사진 파일은 `post-images/m/<uid>/`.
 - 데이터 쓰기는 RLS + SECURITY DEFINER RPC로 보호. 새 테이블은 SQL 파일로 추가하고 api.js에 로컬/Supabase 양쪽 구현.
 - 게임 키: 원핸들 Q/A/Z, 투핸들 A/Z(P)·,/.(B), ↑↓ 전후진, Space DSD, Backspace EB, O 문, P 일시정지, T 자동운전, 1~6 시점, ←→ 시선, F 전체화면, M 음소거. 자동운전을 쓴 기록은 랭킹에 안 올림.
 - 테스트: `python3 -m http.server 8124` 후 Playwright로 확인. WebGL은 `--use-angle=swiftshader --enable-unsafe-swiftshader`. 외부 CDN(Supabase JS)이 막히면 로컬 데모 모드로 동작.

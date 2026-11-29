@@ -5,7 +5,9 @@
   const LK = 'deokjil_sc_likes';
   const getL = () => { try { return JSON.parse(localStorage.getItem(LK) || '[]'); } catch (e) { return []; } };
   const setL = a => { try { localStorage.setItem(LK, JSON.stringify(a)); } catch (e) {} };
-  const canPost = () => { const m = A.me(); return !!m && (m.role === 'admin' || m.role === 'author'); };
+  const isWriter = () => { const m = A.me(); return !!m && (m.role === 'admin' || m.role === 'author'); };
+  const canPost = () => isWriter() || (!!A.isMember && A.isMember());
+  const canDel = p => isWriter() || (!!A.me() && p.authorId === A.me().id);
 
   /* 사진 줄이기: 긴 변 1600px, JPEG (GIF는 그대로) */
   function shrink(file) {
@@ -25,21 +27,21 @@
 
   /* 격자 카드: 사진 비율 그대로(검은 여백 없음), 누르면 상세 */
   const tile = (p, liked) => `<button type="button" class="sc-tile" data-open="${esc(p.id)}" aria-label="${esc(p.caption || '사진')} 자세히 보기">
-    <span class="sc-ph"><img referrerpolicy="no-referrer" src="${esc(p.images[0])}" alt="">${p.images.length > 1 ? `<i class="sc-multi">▣ ${p.images.length}</i>` : ''}<i class="sc-hrt${liked ? ' on' : ''}">${liked ? '♥' : '♡'}</i></span>
+    <span class="sc-ph"><img referrerpolicy="no-referrer" src="${esc(p.images[0])}" alt="">${p.images.length > 1 ? `<i class="sc-multi">▣ ${p.images.length}</i>` : ''}${p.status === 'pending' ? '<i class="sc-wait">🕓 승인 대기</i>' : `<i class="sc-hrt${liked ? ' on' : ''}">${liked ? '♥' : '♡'}</i>`}</span>
     <span class="sc-t">${esc(p.caption ? p.caption.split('\n')[0] : (p.author || '덕질역'))}</span><span class="sc-s">${esc(p.author || '덕질역')} · ${fmtDate(p.created)}${p.likes ? ` · ♥ ${p.likes}` : ''}</span></button>`;
 
   async function view() {
     const el = document.getElementById('content');
     let list;
-    try { list = await A.listShowcase(); } catch (e) { el.innerHTML = `<h2 class="page-title">📸 출사 사진 갤러리</h2><div class="msg err">${esc(e.message)}</div>`; return; }
+    try { const me = A.me(); list = (await A.listShowcase()).filter(p => p.status !== 'pending' || (me && p.authorId === me.id)); } catch (e) { el.innerHTML = `<h2 class="page-title">📸 출사 사진 갤러리</h2><div class="msg err">${esc(e.message)}</div>`; return; }
     const mine = new Set(getL());
     el.innerHTML = `<h2 class="page-title">📸 출사 사진 갤러리</h2>
-      <p class="hint">찍은 사진을 올리는 곳이에요. (사진 ${list.length}개)</p>
+      <p class="hint">찍은 사진을 올리는 곳이에요. (사진 ${list.filter(p => p.status !== 'pending').length}개)${canPost() && !isWriter() ? ' 올린 사진은 운영진이 확인한 뒤에 공개돼요.' : ''}</p>
       ${canPost() ? `<form class="sc-up" id="scForm"><div class="sc-pick"><label class="btn primary" for="scFiles">📷 사진 고르기 (최대 10장)</label><input id="scFiles" type="file" accept="image/*" multiple hidden><span id="scInfo" class="hint"></span></div>
         <div class="sc-prev" id="scPrev"></div>
         <textarea class="input" id="scCap" rows="2" maxlength="500" placeholder="사진에 대한 한마디 (선택)"></textarea>
         <button class="btn primary" type="submit" id="scGo" disabled>올리기</button> <span id="scMsg" class="hint"></span></form>`
-        : ''}
+        : `<div class="panel raised sc-join">📷 회원이 되면 내 출사 사진도 올릴 수 있어요. <a class="btn sm primary" href="#/me">로그인 · 회원가입</a></div>`}
       <div class="sc-grid">${list.length ? list.map(p => tile(p, mine.has(p.id))).join('') : '<div class="empty">아직 올라온 사진이 없어요 📸</div>'}</div>`;
 
     /* 올리기 */
@@ -59,7 +61,8 @@
         try {
           const urls = [];
           for (let i = 0; i < files.length; i++) { msg.textContent = `올리는 중… ${i + 1}/${files.length}`; urls.push(await A.uploadImage(await shrink(files[i]))); }
-          await A.addShowcase({ caption: document.getElementById('scCap').value.trim(), images: urls });
+          const r = await A.addShowcase({ caption: document.getElementById('scCap').value.trim(), images: urls });
+          if (r && r.status === 'pending') await window.Common.alertBox('사진을 올렸어요! 운영진이 확인하면 갤러리에 공개돼요.\n그 전까지는 나에게만 보여요.', '승인 대기', '🕓');
           view();
         } catch (err) { msg.textContent = '⚠️ ' + err.message; go.disabled = false; }
       };
@@ -73,10 +76,11 @@
         <div class="sc-view"><img referrerpolicy="no-referrer" src="${esc(p.images[idx])}" alt="">${p.images.length > 1 ? `<button class="sc-nv l" type="button" aria-label="이전">‹</button><button class="sc-nv r" type="button" aria-label="다음">›</button><span class="sc-cnt">${idx + 1} / ${p.images.length}</span>` : ''}</div>
         <div class="sc-info"><div class="sc-who"><img class="emo" src="images/logo.png" alt=""><div><b>${esc(p.author || '덕질역')}</b><small>${fmtDate(p.created)}</small></div></div>
           ${p.caption ? `<p class="sc-cap">${esc(p.caption).replace(/\n/g, '<br>')}</p>` : '<p class="sc-cap" style="color:#999">한마디가 없어요</p>'}
-          <div class="sc-act"><button class="sc-like${liked ? ' on' : ''}" type="button" aria-pressed="${liked}">${liked ? '♥' : '♡'}</button><span class="sc-n">공감 <b>${p.likes}</b></span>${canPost() ? '<button class="btn sm danger sc-del" type="button">삭제</button>' : ''}</div></div></div>`;
+          <div class="sc-act"><button class="sc-like${liked ? ' on' : ''}" type="button" aria-pressed="${liked}">${liked ? '♥' : '♡'}</button>${p.status === 'pending' ? '<span class="sc-n">🕓 운영진 승인을 기다리는 중</span>' : `<span class="sc-n">공감 <b>${p.likes}</b></span>`}${canDel(p) ? '<button class="btn sm danger sc-del" type="button">삭제</button>' : ''}</div></div></div>`;
         ov.querySelector('.sc-x').onclick = close;
         const L = ov.querySelector('.sc-nv.l'), R = ov.querySelector('.sc-nv.r');
         if (L) { L.onclick = () => { idx = (idx + p.images.length - 1) % p.images.length; paint(); }; R.onclick = () => { idx = (idx + 1) % p.images.length; paint(); }; }
+        if (p.status === 'pending') ov.querySelector('.sc-like').disabled = true;
         ov.querySelector('.sc-like').onclick = async () => {
           const arr = getL(); liked = !arr.includes(id); setL(liked ? [...arr, id] : arr.filter(x => x !== id)); p.likes = Math.max(0, p.likes + (liked ? 1 : -1)); paint();
           const t = el.querySelector(`[data-open="${CSS.escape(id)}"]`); if (t) { const h = t.querySelector('.sc-hrt'); h.classList.toggle('on', liked); h.textContent = liked ? '♥' : '♡'; }

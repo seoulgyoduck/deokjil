@@ -477,3 +477,33 @@ img.emo, .post-body img.emo, .cmt-b img.emo, .preview img.emo { display: inline 
 .gm-card:hover{border-color:#3182f6}.gm-card .gm-ic{font-size:34px}.gm-card small{opacity:.7}
 .sw-rank{margin:16px 0;padding:12px;border:1px solid var(--line,#ccd);border-radius:10px}
 .sw-rank h3{margin:0 0 8px}.sw-rt{width:100%}.sw-rt tr.me td{background:rgba(49,130,246,.18);font-weight:bold}
+
+/* ---------- 회원 (member.js) ---------- */
+.mb-body { padding: 12px 14px 4px; }
+.mb-form .field { margin-bottom: 10px; }
+.mb-form .input { width: 100%; }
+.mb-lead { margin: 0 0 12px; line-height: 1.6; }
+.mb-oauth { display: grid; gap: 8px; }
+.mb-oauth .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 42px; border: 1px solid var(--line); background: var(--face, #fff); color: var(--ink); font-weight: 700; }
+.mb-oauth .mb-github { background: #24292f; border-color: #24292f; color: #fff; }
+.mb-oauth .btn:hover { filter: brightness(.96); }
+.mb-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--ink2); font-size: 12px; }
+.mb-or::before, .mb-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.mb-row { display: flex; gap: 6px; } .mb-row .input { flex: 1; min-width: 0; } .mb-row .btn { white-space: nowrap; }
+.mb-note { font-size: 12px; color: var(--ink2); margin-top: 4px; min-height: 1em; }
+.mb-note.ok { color: #1a8f3c; } .mb-note.bad { color: #d93636; }
+.mb-agree { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; cursor: pointer; margin-top: 4px; }
+.mb-agree input { margin-top: 3px; }
+.mb-terms { font-size: 12px; color: var(--ink2); margin: 6px 0 8px 22px; }
+.mb-terms summary { cursor: pointer; }
+.mb-terms ul { margin: 6px 0 0 16px; padding: 0; line-height: 1.6; }
+.mb-code { font-size: 22px; letter-spacing: 6px; text-align: center; }
+.mb-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.mb-info small { display: block; color: var(--ink2); font-size: 12px; }
+.mb-links { display: grid; gap: 8px; max-width: 420px; }
+.mb-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm, 8px); background: var(--face, #fff); }
+.mb-link b { flex: 1; }
+.mb-on { color: #1a8f3c; font-size: 13px; font-weight: 700; }
+.mb-pwform { max-width: 420px; }
+.sc-wait { position: absolute; left: 8px; bottom: 6px; font-style: normal; font-size: 12px; color: #fff; background: rgba(0,0,0,.6); padding: 2px 8px; border-radius: 99px; }
+.sc-join { margin: 0 0 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

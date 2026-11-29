@@ -102,7 +102,16 @@
     const save = () => store.set(KEY, JSON.stringify(db));
     let me = null;
     const userById = id => db.users.find(u => u.id === id);
-    const pubUser = u => u && { id: u.id, nick: u.nick, role: u.role };
+    const pubUser = u => u && { id: u.id, nick: u.nick || null, role: u.role, verified: u.verified !== false };
+    const isMem = () => !!me && !!me.nick && (me.verified || me.role === 'admin' || me.role === 'author');
+    const codes = {};   /* 데모 모드 인증번호: 메일 대신 화면에 보여 줘요 */
+    const newCode = email => (codes[email] = String(Math.floor(100000 + Math.random() * 900000)));
+    const nickProblem = nick => {
+      try { validateNick(nick); } catch (e) { return e.message; }
+      if (/^익명/.test(nick) || ['admin', '관리자', '운영자', '운영진', '덕질역'].includes(nick.toLowerCase()) || isBad(nick, db.settings.banned)) return '쓸 수 없는 닉네임이에요.';
+      if (db.users.some(u => u.nick && u.nick.toLowerCase() === nick.toLowerCase() && (!me || u.id !== me.id))) return '이미 사용 중인 닉네임이에요.';
+      return null;
+    };
     const needAdmin = () => { if (!me || me.role !== 'admin') throw new Error('관리자만 할 수 있어요.'); };
     const needStaff = needAdmin;
     const checkMemoBody = (b, max) => { b = String(b || '').trim(); if (!b) throw new Error('내용을 적어 주세요.'); if (b.length > max) throw new Error(`${max}자 이내로 적어 주세요.`); return b; };
@@ -134,6 +143,59 @@
         save();
       },
       me: () => me,
+      isMember: isMem,
+      pending: () => null,
+      account() { if (!me) return null; const u = userById(me.id) || {}; return { email: u.email || '', providers: ['email'], hasPassword: true }; },
+      async checkNick(nick) { const m = nickProblem((nick || '').trim()); if (m) throw new Error(m); return true; },
+      async signupEmail({ email, nick, pw }) {
+        email = (email || '').trim().toLowerCase(); nick = (nick || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('이메일 주소를 확인해 주세요.');
+        const m = nickProblem(nick); if (m) throw new Error(m);
+        validateNewPw(pw);
+        if (db.users.some(u => u.email === email)) throw new Error('이미 가입된 이메일이에요. 로그인하거나 비밀번호 찾기를 써 주세요.');
+        const salt = uid();
+        db.users.push({ id: uid(), nick, email, salt, hash: await sha256(salt + pw), role: 'user', verified: false, created: new Date().toISOString() }); save();
+        return { needCode: true, email, kind: 'signup', demoCode: newCode(email) };
+      },
+      async sendCode(email) {
+        email = (email || '').trim().toLowerCase();
+        if (!db.users.some(u => u.email === email)) throw new Error('가입되지 않은 이메일이에요.');
+        return { demoCode: newCode(email) };
+      },
+      async verifyCode(email, code) {
+        email = (email || '').trim().toLowerCase();
+        if (!codes[email] || codes[email] !== String(code || '').replace(/\D/g, '')) throw new Error('인증번호가 틀렸거나 시간이 지났어요. 다시 받아 주세요.');
+        delete codes[email];
+        const u = db.users.find(x => x.email === email); if (!u) throw new Error('가입되지 않은 이메일이에요.');
+        if (u.nick) u.verified = true; save();
+        store.set(SES, u.id); me = pubUser(u); return me;
+      },
+      async loginEmail(id, pw) {
+        id = (id || '').trim().toLowerCase();
+        const u = db.users.find(x => (x.email && x.email === id) || (x.nick && x.nick.toLowerCase() === id));
+        if (!u || u.hash !== await sha256(u.salt + pw)) throw new Error(id.includes('@') ? '이메일 또는 비밀번호가 맞지 않아요.' : '닉네임 또는 비밀번호가 맞지 않아요.');
+        if (u.verified === false) { const e = new Error('아직 이메일 인증을 마치지 않았어요.'); e.unconfirmed = u.email; throw e; }
+        store.set(SES, u.id); me = pubUser(u); return me;
+      },
+      async oauth() { throw new Error('데모 모드에서는 Google·GitHub 로그인을 쓸 수 없어요.'); },
+      async linkProvider() { throw new Error('데모 모드에서는 계정 연동을 쓸 수 없어요.'); },
+      async completeSignup() { throw new Error('데모 모드에서는 Google·GitHub 가입을 쓸 수 없어요.'); },
+      async resetPassword(email, code, pw) {
+        validateNewPw(pw); await api.verifyCode(email, code);
+        const u = userById(me.id); u.salt = uid(); u.hash = await sha256(u.salt + pw); save();
+      },
+      async changeMyPassword(oldPw, newPw) {
+        if (!me) throw new Error('로그인이 필요해요.');
+        const u = userById(me.id);
+        if (!u || u.hash !== await sha256(u.salt + oldPw)) throw new Error('현재 비밀번호가 맞지 않아요.');
+        validateNewPw(newPw); u.salt = uid(); u.hash = await sha256(u.salt + newPw); save();
+      },
+      async deleteMe() {
+        if (!me) throw new Error('로그인이 필요해요.');
+        if (me.role === 'admin' || me.role === 'author') throw new Error('운영진 계정은 탈퇴할 수 없어요.');
+        const id = me.id; db.users = db.users.filter(u => u.id !== id); db.comments = db.comments.filter(c => c.userId !== id); save();
+        try { localStorage.removeItem(SES); } catch (e) {} me = null;
+      },
       async signup(nick, pw) {
         nick = (nick || '').trim(); validateNick(nick); validatePw(pw);
         if (isBad(nick, db.settings.banned)) throw new Error('사용할 수 없는 닉네임이에요.');
@@ -221,9 +283,9 @@
           if (!par) throw new Error('답글을 달 댓글이 없어요.');
           if (par.parentId) parentId = par.parentId; // 대댓글은 1단계만
         }
-        const isAdm = !!me && me.role === 'admin';
+        const isAdm = !!me && me.role === 'admin', mem = isMem();
         const status = isAdm ? 'ok' : (isBad(body, db.settings.banned) ? 'pending' : 'ok');
-        const c = { id: uid(), target, parentId: parentId || null, userId: isAdm ? me.id : null, nick: isAdm ? me.nick : anonNick(), body, created: new Date().toISOString(), status };
+        const c = { id: uid(), target, parentId: parentId || null, userId: mem ? me.id : null, nick: mem ? me.nick : anonNick(), body, created: new Date().toISOString(), status };
         db.comments.push(c); save(); return cmtOut(c);
       },
       async deleteComment(id) {
@@ -274,30 +336,36 @@
       /* ---- 관리자 전용 ---- */
       async listAllComments() { needAdmin(); return [...db.comments].sort((a, b) => new Date(b.created) - new Date(a.created)).map(cmtOut); },
       async setCommentStatus(id, status) { needAdmin(); const c = db.comments.find(x => x.id === id); if (c) { c.status = status; save(); } },
-      async listUsers() { needAdmin(); return db.users.map(u => ({ id: u.id, nick: u.nick, role: u.role, created: u.created })); },
+      async listUsers() { needAdmin(); return db.users.map(u => ({ id: u.id, nick: u.nick, role: u.role, verified: u.verified !== false, created: u.created })); },
       async uploadImage(blob) {
-        if (!isWriter()) throw new Error('글쓴이만 사진을 올릴 수 있어요.');
+        if (!isWriter() && !isMem()) throw new Error('회원만 사진을 올릴 수 있어요.');
         if (blob && blob.size <= 350 * 1024) return await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('사진을 읽지 못했어요.')); r.readAsDataURL(blob); });
         throw new Error('데모 모드에서는 작은 사진(350KB 이하)만 쓸 수 있어요. Supabase를 연결하면 제한이 없어요.');
       },
       async backupPosts() { return []; },
-      async listShowcase() { return (db.showcase || []).slice().sort((a, b) => new Date(b.created) - new Date(a.created)); },
+      async listShowcase() {
+        const adm = !!me && me.role === 'admin';
+        return (db.showcase || []).map(x => ({ ...x, status: x.status || 'ok' })).filter(x => x.status === 'ok' || adm || (me && x.authorId === me.id)).sort((a, b) => new Date(b.created) - new Date(a.created));
+      },
       async addShowcase(d) {
-        if (!me || (me.role !== 'admin' && me.role !== 'author')) throw new Error('글쓴이만 올릴 수 있어요.');
+        if (!isMem()) throw new Error('회원만 사진을 올릴 수 있어요.');
         const images = (d.images || []).filter(Boolean); if (!images.length) throw new Error('사진을 한 장 이상 골라 주세요.');
         db.showcase = db.showcase || [];
-        const r = { id: uid(), author: me.nick, authorId: me.id, caption: (d.caption || '').slice(0, 500), images, likes: 0, created: new Date().toISOString() };
+        const writer = me.role === 'admin' || me.role === 'author';
+        if (!writer && db.showcase.filter(x => x.authorId === me.id && x.status === 'pending').length >= 5) throw new Error('승인을 기다리는 사진이 5개예요. 운영진이 확인한 뒤에 더 올려 주세요.');
+        const r = { id: uid(), author: me.nick, authorId: me.id, caption: (d.caption || '').slice(0, 500), images, likes: 0, status: writer ? 'ok' : 'pending', created: new Date().toISOString() };
         db.showcase.push(r); save(); return r;
       },
       async deleteShowcase(id) {
-        if (!me || (me.role !== 'admin' && me.role !== 'author')) throw new Error('글쓴이만 지울 수 있어요.');
-        db.showcase = (db.showcase || []).filter(x => x.id !== id); save();
+        const r = (db.showcase || []).find(x => x.id === id); if (!r) return;
+        if (!me || (me.role !== 'admin' && me.role !== 'author' && r.authorId !== me.id)) throw new Error('내 사진만 지울 수 있어요.');
+        db.showcase = db.showcase.filter(x => x.id !== id); save();
       },
+      async setShowcaseStatus(id, status) { needAdmin(); const r = (db.showcase || []).find(x => x.id === id); if (r) { r.status = status === 'ok' ? 'ok' : 'pending'; save(); } },
       async likeShowcase(id, on) { const r = (db.showcase || []).find(x => x.id === id); if (r) { r.likes = Math.max(0, (r.likes || 0) + (on ? 1 : -1)); save(); } },
       async submitScore(d) {
         db.scores = db.scores || [];
-        const isAdm = !!me && me.role === 'admin';
-        const r = { id: uid(), game: 'subway', course: d.course, train: d.train, score: Math.max(0, Math.round(d.score)), grade: String(d.grade || '').slice(0, 4), nick: isAdm ? me.nick : anonNick(), created: new Date().toISOString() };
+        const r = { id: uid(), game: 'subway', course: d.course, train: d.train, score: Math.max(0, Math.round(d.score)), grade: String(d.grade || '').slice(0, 4), nick: isMem() ? me.nick : anonNick(), created: new Date().toISOString() };
         db.scores.push(r); if (db.scores.length > 500) db.scores = db.scores.slice(-500); save(); return r;
       },
       async listScores(course, train, limit) {
@@ -335,16 +403,41 @@
 
   /* ====================== Supabase 모드 ====================== */
   function makeSupabase() {
-    const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey);
-    let me = null;
+    /* pkce: 구글·깃허브에서 돌아올 때 주소에 ?code= 로 와요 (#/ 해시 주소와 안 겹쳐요) */
+    const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } });
+    let me = null, authUser = null;
     const emailOf = async nick => (await sha256(nick.toLowerCase())).slice(0, 32) + '@deokjil.site';
     const must = r => { if (r.error) throw new Error(r.error.message || '서버 오류'); return r.data; };
     async function loadMe() {
       const { data: { session } } = await sb.auth.getSession();
-      if (!session) { me = null; return null; }
-      const { data } = await sb.from('profiles').select('id,nick,role').eq('id', session.user.id).maybeSingle();
-      me = data || null; return me;
+      if (!session) { me = null; authUser = null; return null; }
+      authUser = session.user;
+      const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+      me = data ? { id: data.id, nick: data.nick || null, role: data.role, verified: data.verified !== false } : null;
+      return me;
     }
+    /* 서버 오류 문구를 알아듣기 쉽게 */
+    const authMsg = m => {
+      m = String(m || '');
+      if (/[가-힣]/.test(m)) return m.replace(/^.*?ERROR:\s*/, '');
+      if (/invalid login credentials/i.test(m)) return '이메일 또는 비밀번호가 맞지 않아요.';
+      if (/email not confirmed/i.test(m)) return '아직 이메일 인증을 마치지 않았어요.';
+      if (/already registered|already been registered|exists/i.test(m)) return '이미 가입된 이메일이에요.';
+      if (/database error saving new user/i.test(m)) return '이미 사용 중인 닉네임이거나 쓸 수 없는 닉네임이에요.';
+      if (/token has expired|otp.*(expired|invalid)|invalid.*(otp|token)/i.test(m)) return '인증번호가 틀렸거나 시간이 지났어요. 다시 받아 주세요.';
+      if (/rate limit|security purposes|too many/i.test(m)) return '요청이 너무 잦아요. 1분쯤 뒤에 다시 해 주세요.';
+      if (/password should be|weak password/i.test(m)) return '비밀번호가 너무 쉬워요. 6글자 이상으로 더 길게 정해 주세요.';
+      if (/same.*password|should be different/i.test(m)) return '지금 비밀번호와 같아요.';
+      if (/manual linking|linking.*disabled/i.test(m)) return '계정 연동이 꺼져 있어요. 운영진에게 알려 주세요. (Supabase "Allow manual linking")';
+      if (/identity.*already|already linked/i.test(m)) return '그 계정은 이미 다른 덕질역 계정에 연결돼 있어요.';
+      if (/provider is not enabled|unsupported provider/i.test(m)) return '아직 준비 중인 로그인 방법이에요.';
+      if (/duplicate key|profiles_nick/i.test(m)) return '이미 사용 중인 닉네임이에요.';
+      return m || '서버 오류';
+    };
+    const fail = r => { if (r && r.error) throw new Error(authMsg(r.error.message)); return r ? r.data : null; };
+    const backTo = () => location.origin + location.pathname;
+    const remember = () => { try { sessionStorage.setItem('deokjil_back', location.hash || '#/'); } catch (e) {} };
+    const isEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s || '');
     const postOut = (r, likes, cm) => ({
       id: r.id, board: r.board, title: r.title, body: r.body, tags: r.tags || [], pinned: !!r.pinned,
       author: r.author_nick || '', authorId: r.author_id || null,
@@ -375,8 +468,120 @@
     }
     const api = {
       mode: 'supabase',
-      async init() { await loadMe(); sb.auth.onAuthStateChange(() => {}); },
+      async init() {
+        const q = new URLSearchParams(location.search);
+        const oauthErr = q.get('error_description') || q.get('error');
+        await loadMe();
+        /* 구글·깃허브에서 돌아왔으면 주소의 ?code= 를 지우고 원래 보던 화면으로 */
+        if (q.has('code') || oauthErr) {
+          let back = null; try { back = sessionStorage.getItem('deokjil_back'); sessionStorage.removeItem('deokjil_back'); } catch (e) {}
+          history.replaceState(null, '', location.pathname + (back || location.hash || ''));
+        }
+        if (oauthErr) api.authError = authMsg(oauthErr);
+        sb.auth.onAuthStateChange(() => {});
+      },
       me: () => me,
+      /* ---- 회원 ---- */
+      isMember: () => !!me && !!me.nick && (me.verified || me.role === 'admin' || me.role === 'author'),
+      /* 구글·깃허브로 들어왔지만 아직 가입 양식·인증을 안 마친 상태 */
+      pending() {
+        if (!authUser || api.isMember()) return null;
+        return { email: authUser.email || '', nick: (me && me.nick) || '', provider: (authUser.app_metadata || {}).provider || 'email' };
+      },
+      account() {
+        if (!authUser) return null;
+        const ids = (authUser.identities || []).map(i => i.provider);
+        const fake = /@deokjil\.site$/i.test(authUser.email || '');
+        return { email: fake ? '' : (authUser.email || ''), providers: [...new Set(ids.length ? ids : ((authUser.app_metadata || {}).providers || []))], hasPassword: ids.includes('email') || fake };
+      },
+      async checkNick(nick) {
+        nick = (nick || '').trim(); validateNick(nick);
+        const r = await sb.rpc('check_nick', { p_nick: nick });
+        if (r.error) throw new Error('닉네임을 확인하지 못했어요. v18_members.sql을 실행했는지 확인해 주세요.');
+        if (r.data) throw new Error(r.data);
+        return true;
+      },
+      async signupEmail({ email, nick, pw }) {
+        email = (email || '').trim().toLowerCase(); nick = (nick || '').trim();
+        if (!isEmail(email)) throw new Error('이메일 주소를 확인해 주세요.');
+        validateNick(nick); validateNewPw(pw);
+        await api.checkNick(nick);
+        const r = await sb.auth.signUp({ email, password: pw, options: { data: { nick } } });
+        fail(r);
+        /* 이미 가입된 이메일이면 Supabase가 정보를 숨기려고 빈 identities 를 돌려줘요 */
+        if (r.data && r.data.user && Array.isArray(r.data.user.identities) && !r.data.user.identities.length) throw new Error('이미 가입된 이메일이에요. 로그인하거나 비밀번호 찾기를 써 주세요.');
+        /* Supabase "Confirm email"이 꺼져 있어도 인증번호 확인은 꼭 거치게 해요 */
+        if (r.data && r.data.session) { await loadMe(); await api.sendCode(email, 'login'); return { needCode: true, email, kind: 'login' }; }
+        return { needCode: true, email, kind: 'signup' };
+      },
+      /* kind: 'signup'(이메일 가입 확인) | 'login'(구글·깃허브 가입 확인, 비밀번호 찾기) */
+      async sendCode(email, kind) {
+        email = (email || '').trim().toLowerCase();
+        if (!isEmail(email)) throw new Error('이메일 주소를 확인해 주세요.');
+        if (kind === 'signup') fail(await sb.auth.resend({ type: 'signup', email }));
+        else fail(await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } }));
+        return true;
+      },
+      async verifyCode(email, code) {
+        email = (email || '').trim().toLowerCase(); code = String(code || '').replace(/\D/g, '');
+        if (code.length < 6) throw new Error('메일로 받은 인증번호를 입력해 주세요.');
+        let r = await sb.auth.verifyOtp({ email, token: code, type: 'email' });
+        if (r.error) { const r2 = await sb.auth.verifyOtp({ email, token: code, type: 'signup' }); if (!r2.error) r = r2; }
+        fail(r);
+        await sb.rpc('confirm_email');
+        await loadMe();
+        return me;
+      },
+      async loginEmail(id, pw) {
+        id = (id || '').trim();
+        const email = id.includes('@') ? id.toLowerCase() : await emailOf(id);   // 운영진은 닉네임으로도 로그인
+        const r = await sb.auth.signInWithPassword({ email, password: pw });
+        if (r.error) {
+          if (/email not confirmed/i.test(r.error.message)) { const e = new Error('아직 이메일 인증을 마치지 않았어요.'); e.unconfirmed = email; throw e; }
+          throw new Error(id.includes('@') ? '이메일 또는 비밀번호가 맞지 않아요.' : '닉네임 또는 비밀번호가 맞지 않아요.');
+        }
+        await loadMe(); return me;
+      },
+      async oauth(provider) {
+        if (!['google', 'github'].includes(provider)) throw new Error('지원하지 않는 로그인이에요.');
+        remember();
+        fail(await sb.auth.signInWithOAuth({ provider, options: { redirectTo: backTo() } }));
+      },
+      async linkProvider(provider) {
+        if (!api.isMember()) throw new Error('로그인한 회원만 연동할 수 있어요.');
+        remember();
+        fail(await sb.auth.linkIdentity({ provider, options: { redirectTo: backTo() } }));
+      },
+      /* 구글·깃허브 가입 마무리: 닉네임·비밀번호를 정하고 그 이메일로 인증번호를 보내요 */
+      async completeSignup({ nick, pw }) {
+        if (!authUser) throw new Error('다시 로그인해 주세요.');
+        nick = (nick || '').trim(); validateNick(nick); validateNewPw(pw);
+        const email = authUser.email;
+        if (!isEmail(email)) throw new Error('이 계정에서 이메일을 가져오지 못했어요. 이메일로 가입해 주세요.');
+        const r = await sb.rpc('set_my_nick', { p_nick: nick });
+        if (r.error) throw new Error(authMsg(r.error.message));
+        fail(await sb.auth.updateUser({ password: pw }));
+        await loadMe();
+        await api.sendCode(email, 'login');
+        return { needCode: true, email, kind: 'login' };
+      },
+      async resetPassword(email, code, pw) {
+        validateNewPw(pw);
+        await api.verifyCode(email, code);
+        fail(await sb.auth.updateUser({ password: pw }));
+      },
+      async changeMyPassword(oldPw, newPw) {
+        const acc = api.account(); if (!acc || !acc.email) throw new Error('로그인이 필요해요.');
+        validateNewPw(newPw);
+        if (acc.hasPassword) { const ok = await sb.auth.signInWithPassword({ email: acc.email, password: oldPw }); if (ok.error) throw new Error('현재 비밀번호가 맞지 않아요.'); }
+        fail(await sb.auth.updateUser({ password: newPw }));
+        await loadMe();
+      },
+      async deleteMe() {
+        const r = await sb.rpc('delete_me');
+        if (r.error) throw new Error(authMsg(r.error.message));
+        await sb.auth.signOut(); me = null; authUser = null;
+      },
       async signup(nick, pw) {
         nick = (nick || '').trim(); validateNick(nick); validatePw(pw);
         const r = await sb.auth.signUp({ email: await emailOf(nick), password: pw, options: { data: { nick } } });
@@ -394,7 +599,7 @@
         if (r.error) throw new Error('닉네임 또는 비밀번호가 맞지 않아요.');
         await loadMe(); return me;
       },
-      async logout() { await sb.auth.signOut(); me = null; },
+      async logout() { await sb.auth.signOut(); me = null; authUser = null; },
       async accessToken() { const r = await sb.auth.getSession(); return (r.data && r.data.session && r.data.session.access_token) || null; },
       async changePassword(oldPw, newPw) {
         if (!me) throw new Error('로그인이 필요해요.');
@@ -457,7 +662,7 @@
         if (!body) throw new Error('내용을 입력해 주세요.');
         if (body.length > C.commentMax) throw new Error(`댓글은 ${C.commentMax}자까지 쓸 수 있어요.`);
         const r = await sb.rpc('add_comment', { p_target: String(target), p_parent: parentId || null, p_body: body });
-        if (r.error) throw new Error(/빨리|많이/.test(r.error.message) ? r.error.message.replace(/^.*?:\s*/, '') : '댓글을 달지 못했어요. SQL(익명 댓글·공감 부분)을 실행했는지 확인해 주세요.');
+        if (r.error) throw new Error(/[가-힣]/.test(r.error.message) ? r.error.message.replace(/^.*?ERROR:\s*/, '') : '댓글을 달지 못했어요. 잠시 뒤에 다시 해 주세요.');
         const row = Array.isArray(r.data) ? r.data[0] : r.data;
         return cmtOut(row, new Map(me ? [[me.id, me.role]] : []));
       },
@@ -513,19 +718,24 @@
       },
       async setCommentStatus(id, status) { must(await sb.from('comments').update({ status }).eq('id', id)); },
       async listUsers() {
-        return must(await sb.from('profiles').select('id,nick,role,created_at').order('created_at', { ascending: true }))
-          .map(u => ({ id: u.id, nick: u.nick, role: u.role, created: u.created_at }));
+        return must(await sb.from('profiles').select('*').order('created_at', { ascending: true }))
+          .map(u => ({ id: u.id, nick: u.nick, role: u.role, verified: u.verified !== false, created: u.created_at }));
       },
       async listShowcase() {
         const r = await sb.from('showcase_posts').select('*').order('created_at', { ascending: false });
         if (r.error) throw new Error('출사 사진 갤러리를 불러오지 못했어요. v15_showcase.sql을 실행했는지 확인해 주세요.');
-        return r.data.map(x => ({ id: x.id, author: x.author_nick, authorId: x.author_id, caption: x.caption, images: x.images || [], likes: x.likes || 0, created: x.created_at }));
+        return r.data.map(x => ({ id: x.id, author: x.author_nick, authorId: x.author_id, caption: x.caption, images: x.images || [], likes: x.likes || 0, status: x.status || 'ok', created: x.created_at }));
+      },
+      async setShowcaseStatus(id, status) {
+        if (!['ok', 'pending'].includes(status)) throw new Error('잘못된 상태예요.');
+        const r = await sb.from('showcase_posts').update({ status }).eq('id', id);
+        if (r.error) throw new Error('승인하지 못했어요. v18_members.sql을 실행했는지 확인해 주세요.');
       },
       async addShowcase(d) {
         const images = (d.images || []).filter(Boolean); if (!images.length) throw new Error('사진을 한 장 이상 골라 주세요.');
         const r = await sb.from('showcase_posts').insert({ caption: (d.caption || '').slice(0, 500), images }).select().single();
-        if (r.error) throw new Error(r.error.message || '올리지 못했어요.');
-        return r.data;
+        if (r.error) throw new Error(/[가-힣]/.test(r.error.message) ? r.error.message.replace(/^.*?ERROR:\s*/, '') : (/row-level security/i.test(r.error.message) ? '회원만 사진을 올릴 수 있어요.' : r.error.message || '올리지 못했어요.'));
+        return { ...r.data, status: r.data.status || 'ok' };
       },
       async deleteShowcase(id) { must(await sb.from('showcase_posts').delete().eq('id', id)); },
       async likeShowcase(id, on) { await sb.rpc('showcase_like', { pid: id, up: !!on }); },
@@ -545,15 +755,16 @@
         return Array.isArray(r.data) ? r.data : [];
       },
       async uploadImage(blob) {
-        if (!me || (me.role !== 'admin' && me.role !== 'author')) throw new Error('글쓴이만 사진을 올릴 수 있어요.');
+        const writer = !!me && (me.role === 'admin' || me.role === 'author');
+        if (!writer && !api.isMember()) throw new Error('회원만 사진을 올릴 수 있어요.');
         if (blob.size > 5 * 1024 * 1024) throw new Error('사진은 한 장에 5MB 이하만 올릴 수 있어요.');
         const ext = { 'image/gif': 'gif', 'image/png': 'png', 'image/webp': 'webp' }[blob.type] || 'jpg';
-        const path = `${me.id}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const path = `${writer ? '' : 'm/'}${me.id}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
         const r = await sb.storage.from('post-images').upload(path, blob, { contentType: blob.type || 'image/jpeg', cacheControl: '31536000', upsert: false });
         if (r.error) {
           const m = r.error.message || '';
           if (/bucket not found/i.test(m)) throw new Error('사진 보관함이 아직 없어요. supabase/storage.sql을 실행해 주세요.');
-          if (/row-level security|unauthorized|not authorized/i.test(m)) throw new Error('사진을 올릴 권한이 없어요. 글쓴이로 로그인했는지 확인해 주세요.');
+          if (/row-level security|unauthorized|not authorized/i.test(m)) throw new Error('사진을 올릴 권한이 없어요. 회원 가입·인증을 마쳤는지 확인해 주세요.');
           throw new Error(m || '업로드에 실패했어요.');
         }
         return sb.storage.from('post-images').getPublicUrl(path).data.publicUrl;

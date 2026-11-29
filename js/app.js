@@ -19,6 +19,7 @@
   }
   const sortPinned = l => [...l].sort((a, b) => (b.pinned - a.pinned) || (new Date(b.created) - new Date(a.created)));
   const isAdmin = () => !!me && me.role === 'admin';
+  const isMember = () => !!A.isMember && A.isMember();
   const canEdit = p => isAdmin() || (!!me && me.role === 'author' && p.authorId === me.id);
   const roleMark = r => r === 'admin' ? '👑 ' : r === 'author' ? '✍ ' : '';
   const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
@@ -206,7 +207,7 @@
       const item = (c, reply) => `<div class="cmt${reply ? ' reply' : ''}" data-id="${esc(c.id)}" data-nick="${esc(c.nick)}">
         <div class="cmt-h"><b class="nick${c.role && c.role !== 'user' ? ' admin' : ''}">${roleMark(c.role)}${esc(c.nick)}</b><span class="date">${fmtDate(c.created)}</span>
           ${c.status === 'pending' ? '<span class="pending-tag">🕓 검토 대기 중 (관리자에게만 보여요)</span>' : ''}
-          <span class="acts"><a data-act="reply" role="button" tabindex="0">답글</a>${isAdmin() ? '<a data-act="del" role="button" tabindex="0">삭제</a>' : ''}</span></div>
+          <span class="acts"><a data-act="reply" role="button" tabindex="0">답글</a>${isAdmin() || (me && c.userId && c.userId === me.id) ? '<a data-act="del" role="button" tabindex="0">삭제</a>' : ''}</span></div>
         <div class="cmt-b">${emoji(esc(c.body))}</div></div>`;
       box.innerHTML = `<div class="cmt-head">💬 ${word} ${visible}</div>
         ${roots.length ? roots.map(r => item(r, false) + kids(r.id).map(k => item(k, true)).join('')).join('') : `<div class="empty">첫 ${word}을 남겨 보세요!</div>`}
@@ -215,10 +216,10 @@
     }
     function formHtml(parentNick) {
       return `<form class="cmt-form raised${parentNick ? ' inline' : ''}">
-        <label for="cb-t" style="font-weight:bold">${parentNick ? '↪ ' + esc(parentNick) + '님에게 답글' : (isAdmin() ? esc(me.nick) + ' 이름으로 ' : '익명으로 ') + word + ' 쓰기'}</label>
+        <label for="cb-t" style="font-weight:bold">${parentNick ? '↪ ' + esc(parentNick) + '님에게 답글' : (isMember() ? esc(me.nick) + ' 이름으로 ' : '익명으로 ') + word + ' 쓰기'}</label>
         <textarea class="input" maxlength="${C.commentMax}" ${parentNick ? '' : 'id="cb-t"'} name="body" placeholder="${opts.guest ? '다녀가신 흔적을 남겨 주세요 :)' : '따뜻한 한마디를 남겨 주세요 :)'}" required></textarea>
         <div class="row"><small class="cnt-ind" style="color:#555">0 / ${C.commentMax}</small><span class="row">${parentNick ? '<button class="btn sm" type="button" data-cancel>취소</button>' : ''}<button class="btn primary sm" type="submit">등록</button></span></div>
-        <small style="color:#777">${isAdmin() ? '운영진 닉네임으로 등록돼요.' : '닉네임은 접속 IP로 자동 정해져요. (IP는 공개되지 않아요)'}</small><div class="err-line" role="alert"></div></form>`;
+        <small style="color:#777">${isMember() ? '가입한 닉네임으로 등록돼요.' : '닉네임은 접속 IP로 자동 정해져요. (IP는 공개되지 않아요) <a href="#/me">로그인</a>하면 내 닉네임으로 남길 수 있어요.'}</small><div class="err-line" role="alert"></div></form>`;
     }
     function bindForm(slot, parentId) {
       const f = slot.querySelector('form'); if (!f) return;
@@ -283,6 +284,7 @@
       <div class="panel sunken">
         <p>• 글은 글쓴이(운영진)만 쓸 수 있어요. 글쓴이 이름을 누르면 그 사람 글만 모아 볼 수 있어요.</p>
         <p>• 가입 없이 댓글·대댓글·공감을 쓸 수 있어요. 닉네임은 접속 IP로 만든 '익명 xxxx'로 자동 정해져요.</p>
+        <p>• 회원으로 가입하면(이메일·Google·GitHub) 댓글과 미니게임 랭킹에 내 닉네임이 표시되고, 출사 사진 갤러리에 사진을 올릴 수 있어요. 올린 사진은 운영진이 확인한 뒤에 공개돼요.</p>
         <p>• 심한 욕설이 포함된 댓글은 운영자가 확인할 때까지 보류돼요.</p>
         <p>• 글을 퍼 가실 땐 출처만 밝혀 주세요.</p>
       </div>
@@ -323,9 +325,10 @@
       else if (p === 'games') {
         buildTree('games'); setAddr('', '미니게임');
         if (a === 'subway') { content.innerHTML = '<a class="btn" href="#/games">← 미니게임 목록</a><div id="gmHost"></div>'; window.AdminGames.subway(document.getElementById('gmHost')); }
-        else content.innerHTML = `<h2 class="page-title">🎮 미니게임</h2><p class="hint">덕질역 승강장에서 잠깐 쉬어 가요. 기록은 랭킹에 올라가고, 닉네임은 댓글과 똑같이 <b>익명 ○○○○</b>로 표시돼요.</p>
+        else content.innerHTML = `<h2 class="page-title">🎮 미니게임</h2><p class="hint">덕질역 승강장에서 잠깐 쉬어 가요. 기록은 랭킹에 올라가고, 닉네임은 댓글과 똑같이 회원은 <b>가입한 닉네임</b>, 비회원은 <b>익명 ○○○○</b>로 표시돼요.</p>
           <div class="gm-cards"><a class="gm-card" href="#/games/subway"><span class="gm-ic">🚇</span><b>지하철 운전 시뮬레이터</b><small>3호선 양재→수서 · ATC·DSD·PSD까지 실제처럼! 일시정지(P)·랭킹 지원</small></a></div>`;
       }
+      else if (p === 'me') { buildTree(''); setAddr('', '내 정보'); window.Member.page(content); }
       else if (p === 'links') { buildTree('links'); viewLinks(); }
       else if (p === 'about') { buildTree('about'); viewAbout(); }
       else { buildTree(''); notFound(); }
@@ -338,19 +341,11 @@
     $('#trayVisit').textContent = `오늘 ${visit.today} / 전체 ${visit.total}`;
     const mb = $('#meBtn');
     if (mb) {
-      if (isAdmin()) {
-        mb.hidden = false; mb.textContent = '👤 ' + me.nick; mb.title = '누르면 로그아웃돼요';
-        mb.onclick = async () => {
-          if (!(await confirmBox(`${me.nick}님, 로그아웃할까요?`, '로그아웃', '로그아웃'))) return;
-          try { await A.logout(); } catch (e) {}
-          location.reload();
-        };
-      } else mb.hidden = true;
+      mb.hidden = false;
+      if (isMember()) { mb.textContent = (isAdmin() ? '👑 ' : '👤 ') + me.nick; mb.title = '내 정보'; mb.onclick = () => { location.hash = '#/me'; }; }
+      else if (A.pending && A.pending()) { mb.textContent = '✋ 가입 마무리'; mb.title = '가입을 마저 끝내요'; mb.onclick = () => window.Member.complete(); }
+      else { mb.textContent = '🔑 로그인'; mb.title = '로그인 · 회원가입'; mb.onclick = () => window.Member.open('login'); }
     }
-  }
-  async function randomPost() {
-    const l = await A.listPosts(); if (!l.length) return alertBox('아직 글이 없어요.');
-    location.hash = '#/post/' + l[Math.floor(Math.random() * l.length)].id;
   }
   async function randomPost() {
     const l = await A.listPosts(); if (!l.length) return alertBox('아직 글이 없어요.');
@@ -378,6 +373,8 @@
     refreshUser();
     window.addEventListener('hashchange', route);
     route();
+    if (A.authError) alertBox('로그인하지 못했어요: ' + A.authError, '로그인', '⚠️');
+    else if (A.pending && A.pending()) window.Member.complete();
   })();
 
   /* ---------- 사진 확대 보기 ---------- */

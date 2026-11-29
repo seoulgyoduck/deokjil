@@ -107,7 +107,7 @@
   /* ---------- 틀 ---------- */
   const NAV = [
     ['#/', '📊', '대시보드'], ['#/posts', '📝', '글 관리'], ['#/new', '✏️', '새 글 쓰기'], ['#/boards', '🗂️', '게시판'],
-    ['#/comments', '💬', '댓글 관리', 'pending'], ['#/memo', '📨', '쪽지'], ['#/design', '🎨', '디자인'], ['#/code', '🧩', '코드'], ['#/subway', '🚇', '지하철 운전'], ['#/settings', '⚙️', '설정']
+    ['#/comments', '💬', '댓글 관리', 'pending'], ['#/gallery', '📸', '사진 승인', 'photos'], ['#/members', '👥', '회원'], ['#/memo', '📨', '쪽지'], ['#/design', '🎨', '디자인'], ['#/code', '🧩', '코드'], ['#/subway', '🚇', '지하철 운전'], ['#/settings', '⚙️', '설정']
   ];
   const NAV_AUTHOR = [['#/posts', '📝', '내 글'], ['#/new', '✏️', '새 글 쓰기']];
   function buildShell() {
@@ -120,10 +120,12 @@
     memos.forEach(m => { if (m.authorId !== me.id && new Date(m.created) > seen) n++; (m.comments || []).forEach(c => { if (c.authorId !== me.id && new Date(c.created) > seen) n++; }); });
     return n;
   }
+  let photoWait = 0;
   function drawNav(active, pending, memoNew) {
     nav.innerHTML = (isAdm() ? NAV : NAV_AUTHOR).map(([h, ic, t, badge]) => {
       const key = h.replace('#/', '').split('/')[0];
-      return `<a class="ti${key === active ? ' on' : ''}" href="${h}"><span>${ic} ${t}</span>${badge && pending ? `<span class="badge">${pending}</span>` : ''}${h === '#/memo' && memoNew ? `<span class="badge">${memoNew}</span>` : ''}</a>`;
+      const n = badge === 'pending' ? pending : badge === 'photos' ? photoWait : 0;
+      return `<a class="ti${key === active ? ' on' : ''}" href="${h}"><span>${ic} ${t}</span>${n ? `<span class="badge">${n}</span>` : ''}${h === '#/memo' && memoNew ? `<span class="badge">${memoNew}</span>` : ''}</a>`;
     }).join('');
   }
 
@@ -135,7 +137,7 @@
     if (window.AdminGames) window.AdminGames.stop();
     main.innerHTML = '<div class="loading">⏳ 불러오는 중…</div>';
     let pending = 0, memoNew = 0;
-    if (isAdm()) { try { pending = (await A.stats()).pending; } catch (e) {} try { memoNew = await countNewMemos(); } catch (e) {} }
+    if (isAdm()) { try { pending = (await A.stats()).pending; } catch (e) {} try { memoNew = await countNewMemos(); } catch (e) {} try { photoWait = (await A.listShowcase()).filter(x => x.status === 'pending').length; } catch (e) {} }
     const active = p === 'edit' ? 'posts' : (p || '');
     drawNav(active, pending, memoNew);
     try {
@@ -145,6 +147,8 @@
       else if (p === 'edit') await viewEditor(a);
       else if (p === 'boards') await viewBoards();
       else if (p === 'memo') await viewMemo();
+      else if (p === 'gallery') await viewGallery();
+      else if (p === 'members') await viewUsers();
       else if (p === 'comments') await viewComments(a || (pending ? 'pending' : 'all'));
       else if (p === 'design') await window.AdminCode.viewDesign(main);
       else if (p === 'code') await window.AdminCode.viewCode(main);
@@ -531,13 +535,38 @@
   async function viewUsers() {
     const [users, cms] = await Promise.all([A.listUsers(), A.listAllComments()]);
     const cnt = {}; cms.forEach(c => { cnt[c.userId] = (cnt[c.userId] || 0) + 1; });
-    main.innerHTML = `<h2 class="page-title">👥 회원 (${users.length})</h2>
-      ${users.length ? `<table class="tbl"><thead><tr><th>닉네임</th><th>권한</th><th class="hide-m">가입일</th><th>댓글</th></tr></thead><tbody>${users.map(u => `<tr>
-        <td class="c"><b>${roleMark(u.role)}${esc(u.nick)}</b></td><td class="c">${u.role === 'admin' ? '✍ 글쓴이' : '회원'}</td>
+    const state = u => u.role === 'admin' ? '👑 운영진' : u.role === 'author' ? '✍ 글쓴이' : !u.nick ? '✋ 가입 진행 중' : u.verified ? '회원' : '📮 인증 대기';
+    const done = users.filter(u => u.nick && (u.verified || u.role !== 'user')).length;
+    main.innerHTML = `<h2 class="page-title">👥 회원 (${done})</h2>
+      ${users.length ? `<table class="tbl"><thead><tr><th>닉네임</th><th>상태</th><th class="hide-m">가입일</th><th>댓글</th></tr></thead><tbody>${users.map(u => `<tr>
+        <td class="c"><b>${roleMark(u.role)}${esc(u.nick || '(닉네임 없음)')}</b></td><td class="c">${state(u)}</td>
         <td class="c hide-m">${fmtShort(u.created)}</td><td class="c">${cnt[u.id] || 0}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">회원이 없어요.</div>'}
-      <div class="msg info">글쓴이는 <b>서울교덕</b>·<b>지철덕</b> 두 계정으로 고정돼 있어요. 다른 회원은 글을 쓸 수 없어요.</div>
-      <div class="msg info">이메일을 받지 않아서 비밀번호를 잊으면 찾을 수 없어요. 문제가 생긴 회원은 ${A.mode === 'supabase' ? 'Supabase 대시보드(Authentication)에서' : '백업을 내려받아 확인하고'} 처리해 주세요.</div>`;
+      <div class="msg info">글은 <b>서울교덕</b>·<b>지철덕</b>만 쓸 수 있어요. 회원은 댓글·랭킹에 닉네임이 표시되고 출사 사진을 올릴 수 있어요. (사진은 📸 사진 승인에서 확인)</div>
+      <div class="msg info">"가입 진행 중"·"인증 대기"는 가입 양식이나 메일 인증을 아직 안 마친 계정이에요. 이메일 주소는 ${A.mode === 'supabase' ? 'Supabase 대시보드(Authentication → Users)에서' : '백업 파일에서'} 볼 수 있어요.</div>`;
     setStatus(`${users.length}명`, '');
+  }
+
+  /* ---------- 출사 사진 승인 ---------- */
+  async function viewGallery() {
+    const all = await A.listShowcase();
+    const wait = all.filter(x => x.status === 'pending'), ok = all.filter(x => x.status !== 'pending');
+    const card = (x, pend) => `<div class="panel raised" style="margin-bottom:12px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${x.images.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="" referrerpolicy="no-referrer" style="height:120px;max-width:200px;object-fit:cover;border-radius:6px"></a>`).join('')}</div>
+      <div><b>${esc(x.author || '(알 수 없음)')}</b> · <small>${fmtDate(x.created)}</small></div>
+      ${x.caption ? `<div style="margin:4px 0;white-space:pre-wrap">${esc(x.caption)}</div>` : ''}
+      <div class="row" style="margin-top:6px">${pend ? `<button class="btn primary sm" type="button" data-ok="${esc(x.id)}">✅ 승인</button>` : `<button class="btn sm" type="button" data-hide="${esc(x.id)}">🙈 숨기기</button>`}<button class="btn danger sm" type="button" data-del="${esc(x.id)}">🗑 삭제</button></div></div>`;
+    main.innerHTML = `<h2 class="page-title">📸 출사 사진 승인</h2>
+      <div class="msg info">회원이 올린 사진은 승인해야 갤러리에 보여요. 올린 사람은 승인 전에도 자기 사진을 볼 수 있어요.</div>
+      <div class="sub-title"><span>🕓 승인 대기 (${wait.length})</span></div>
+      ${wait.length ? wait.map(x => card(x, true)).join('') : '<div class="empty">기다리는 사진이 없어요.</div>'}
+      <div class="sub-title"><span>✅ 공개 중 (${ok.length})</span></div>
+      ${ok.length ? ok.slice(0, 30).map(x => card(x, false)).join('') : '<div class="empty">아직 없어요.</div>'}`;
+    main.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { try { await A.setShowcaseStatus(b.dataset.ok, 'ok'); route(); } catch (e) { alertBox(e.message, '오류', '⚠️'); } });
+    main.querySelectorAll('[data-hide]').forEach(b => b.onclick = async () => { try { await A.setShowcaseStatus(b.dataset.hide, 'pending'); route(); } catch (e) { alertBox(e.message, '오류', '⚠️'); } });
+    main.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (!(await confirmBox('이 사진 게시물을 삭제할까요?', '삭제 확인', '삭제', '취소'))) return;
+      try { await A.deleteShowcase(b.dataset.del); route(); } catch (e) { alertBox(e.message, '오류', '⚠️'); }
+    });
   }
 
   /* ---------- 설정 ---------- */
