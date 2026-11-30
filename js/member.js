@@ -20,7 +20,8 @@
     <li><b>보관 기간</b>: 회원 탈퇴 때까지 (탈퇴하면 바로 지워요)</li>
     <li>Google·GitHub로 가입하면 그 계정이 알려 주는 이메일과 이름·프로필 사진 주소가 함께 저장될 수 있어요.</li>
     <li>닉네임은 댓글·랭킹·사진에 공개돼요.</li>
-    <li>동의하지 않으면 가입할 수 없어요. 가입하지 않아도 글 읽기·댓글·공감은 할 수 있어요.</li></ul></details>`;
+    <li>동의하지 않으면 가입할 수 없어요. 가입하지 않아도 글 읽기·댓글·공감은 할 수 있어요.</li>
+    <li><a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침 전체 보기</a></li></ul></details>`;
 
   const oauthBtns = verb => `<div class="mb-oauth">${ON.map(p => `<button class="btn mb-${p}" type="button" data-oauth="${p}">${PROV[p][1]}<span>${PROV[p][0]}로 ${verb}</span></button>`).join('')}</div>`;
   const pwFields = `<div class="field"><label for="mb-pw">비밀번호 <small>(6글자 이상)</small></label><input id="mb-pw" class="input" type="password" name="pw" autocomplete="new-password" minlength="6" maxlength="72" required></div>
