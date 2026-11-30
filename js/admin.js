@@ -537,12 +537,22 @@
     const cnt = {}; cms.forEach(c => { cnt[c.userId] = (cnt[c.userId] || 0) + 1; });
     const state = u => u.role === 'admin' ? '👑 운영진' : u.role === 'author' ? '✍ 글쓴이' : !u.nick ? '✋ 가입 진행 중' : u.verified ? '회원' : '📮 인증 대기';
     const done = users.filter(u => u.nick && (u.verified || u.role !== 'user')).length;
+    const PN = { email: '이메일', google: 'Google', github: 'GitHub' };
+    // 가입 이메일 + Google·GitHub가 알려 준 이메일(가입 이메일과 다를 때만)
+    const mails = u => {
+      const rows = u.email ? [`<div>${esc(u.email)}</div>`] : [];
+      Object.entries(u.linked || {}).forEach(([p, m]) => { if (m && m !== u.email) rows.push(`<div><small>${PN[p] || esc(p)}</small> ${esc(m)}</div>`); });
+      return rows.join('') || '-';
+    };
+    const ways = u => (u.providers || []).map(p => PN[p] || esc(p)).join(' · ') || '-';
+    const noEmails = users.length && users[0].emailsOk === false;
     main.innerHTML = `<h2 class="page-title">👥 회원 (${done})</h2>
-      ${users.length ? `<table class="tbl"><thead><tr><th>닉네임</th><th>상태</th><th class="hide-m">가입일</th><th>댓글</th></tr></thead><tbody>${users.map(u => `<tr>
-        <td class="c"><b>${roleMark(u.role)}${esc(u.nick || '(닉네임 없음)')}</b></td><td class="c">${state(u)}</td>
+      ${users.length ? `<table class="tbl"><thead><tr><th>닉네임</th><th>이메일</th><th class="hide-m">로그인</th><th>상태</th><th class="hide-m">가입일</th><th>댓글</th></tr></thead><tbody>${users.map(u => `<tr>
+        <td class="c"><b>${roleMark(u.role)}${esc(u.nick || '(닉네임 없음)')}</b></td><td style="word-break:break-all;font-size:13px">${mails(u)}</td><td class="c hide-m">${ways(u)}</td><td class="c">${state(u)}</td>
         <td class="c hide-m">${fmtShort(u.created)}</td><td class="c">${cnt[u.id] || 0}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">회원이 없어요.</div>'}
+      ${noEmails ? '<div class="msg err">이메일을 보려면 Supabase SQL Editor에서 <b>v19_member_emails.sql</b>을 실행해 주세요.</div>' : ''}
       <div class="msg info">글은 <b>서울교덕</b>·<b>지철덕</b>만 쓸 수 있어요. 회원은 댓글·랭킹에 닉네임이 표시되고 출사 사진을 올릴 수 있어요. (사진은 📸 사진 승인에서 확인)</div>
-      <div class="msg info">"가입 진행 중"·"인증 대기"는 가입 양식이나 메일 인증을 아직 안 마친 계정이에요. 이메일 주소는 ${A.mode === 'supabase' ? 'Supabase 대시보드(Authentication → Users)에서' : '백업 파일에서'} 볼 수 있어요.</div>`;
+      <div class="msg info">"가입 진행 중"·"인증 대기"는 가입 양식이나 메일 인증을 아직 안 마친 계정이에요. 이메일은 운영진만 볼 수 있어요.</div>`;
     setStatus(`${users.length}명`, '');
   }
 

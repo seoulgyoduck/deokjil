@@ -504,6 +504,7 @@ img.emo, .post-body img.emo, .cmt-b img.emo, .preview img.emo { display: inline 
 .mb-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm, 8px); background: var(--face, #fff); }
 .mb-link b { flex: 1; }
 .mb-on { color: #1a8f3c; font-size: 13px; font-weight: 700; }
+.mb-mail { display: block; font-weight: 400; font-size: 12px; color: var(--ink2); word-break: break-all; }
 .mb-pwform { max-width: 420px; }
 .sc-wait { position: absolute; left: 8px; bottom: 6px; font-style: normal; font-size: 12px; color: #fff; background: rgba(0,0,0,.6); padding: 2px 8px; border-radius: 99px; }
 .sc-join { margin: 0 0 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

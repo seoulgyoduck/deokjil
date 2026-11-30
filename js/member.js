@@ -204,13 +204,16 @@
       el.querySelector('[data-signup]').onclick = () => (A.pending() ? complete() : open('signup'));
       return;
     }
-    const acc = A.account() || { email: '', providers: [] };
+    const acc = A.account() || { email: '', providers: [], linked: {} };
+    const linked = acc.linked || {};
     const staff = me.role === 'admin' || me.role === 'author';
+    // 운영진처럼 가입 이메일이 없으면 연동한 계정의 이메일을 보여 줘요
+    const shownEmail = acc.email || Object.values(linked)[0] || '-';
     el.innerHTML = `<h2 class="page-title">👤 내 정보</h2>
-      <div class="panel raised mb-info"><div><small>닉네임</small><b>${staff ? '👑 ' : ''}${esc(me.nick)}</b></div><div><small>이메일</small><b>${esc(acc.email || '-')}</b></div><div><small>구분</small><b>${me.role === 'admin' ? '운영진' : me.role === 'author' ? '글쓴이' : '회원'}</b></div></div>
+      <div class="panel raised mb-info"><div><small>닉네임</small><b>${staff ? '👑 ' : ''}${esc(me.nick)}</b></div><div><small>이메일</small><b>${esc(shownEmail)}</b></div><div><small>구분</small><b>${me.role === 'admin' ? '운영진' : me.role === 'author' ? '글쓴이' : '회원'}</b></div></div>
       ${staff ? '<p><a class="btn" href="admin.html">🛠 관리자 센터</a></p>' : ''}
       <div class="sub-title"><span>🔗 로그인 연동</span></div>
-      <div class="mb-links">${ON.map(p => `<div class="mb-link">${PROV[p][1]}<b>${PROV[p][0]}</b>${acc.providers.includes(p) ? '<span class="mb-on">✓ 연결됨</span>' : `<button class="btn sm" type="button" data-link="${p}">연동하기</button>`}</div>`).join('')}</div>
+      <div class="mb-links">${ON.map(p => `<div class="mb-link">${PROV[p][1]}<b>${PROV[p][0]}${linked[p] ? `<small class="mb-mail">${esc(linked[p])}</small>` : ''}</b>${acc.providers.includes(p) ? '<span class="mb-on">✓ 연결됨</span>' : `<button class="btn sm" type="button" data-link="${p}">연동하기</button>`}</div>`).join('')}</div>
       <div class="hint">연동하면 다음부터 그 버튼만 눌러서 로그인할 수 있어요.${acc.email ? ' 가입한 이메일과 같은 이메일의 계정은 처음 로그인할 때 자동으로 연결돼요.' : ''}</div>
       ${acc.email ? `<div class="sub-title"><span>🔑 비밀번호 바꾸기</span></div>
       <form class="mb-form mb-pwform" id="mbPw">${acc.hasPassword ? '<div class="field"><label for="mb-old">현재 비밀번호</label><input id="mb-old" class="input" type="password" name="old" autocomplete="current-password" required></div>' : ''}

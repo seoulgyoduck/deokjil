@@ -145,7 +145,7 @@
       me: () => me,
       isMember: isMem,
       pending: () => null,
-      account() { if (!me) return null; const u = userById(me.id) || {}; return { email: u.email || '', providers: ['email'], hasPassword: true }; },
+      account() { if (!me) return null; const u = userById(me.id) || {}; return { email: u.email || '', linked: {}, providers: ['email'], hasPassword: true }; },
       async checkNick(nick) { const m = nickProblem((nick || '').trim()); if (m) throw new Error(m); return true; },
       async signupEmail({ email, nick, pw }) {
         email = (email || '').trim().toLowerCase(); nick = (nick || '').trim();
@@ -336,7 +336,7 @@
       /* ---- 관리자 전용 ---- */
       async listAllComments() { needAdmin(); return [...db.comments].sort((a, b) => new Date(b.created) - new Date(a.created)).map(cmtOut); },
       async setCommentStatus(id, status) { needAdmin(); const c = db.comments.find(x => x.id === id); if (c) { c.status = status; save(); } },
-      async listUsers() { needAdmin(); return db.users.map(u => ({ id: u.id, nick: u.nick, role: u.role, verified: u.verified !== false, created: u.created })); },
+      async listUsers() { needAdmin(); return db.users.map(u => ({ id: u.id, nick: u.nick, role: u.role, verified: u.verified !== false, created: u.created, email: u.email || '', providers: ['email'], linked: {}, emailsOk: true })); },
       async uploadImage(blob) {
         if (!isWriter() && !isMem()) throw new Error('회원만 사진을 올릴 수 있어요.');
         if (blob && blob.size <= 350 * 1024) return await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('사진을 읽지 못했어요.')); r.readAsDataURL(blob); });
@@ -492,7 +492,8 @@
         if (!authUser) return null;
         const ids = (authUser.identities || []).map(i => i.provider);
         const fake = /@deokjil\.site$/i.test(authUser.email || '');
-        return { email: fake ? '' : (authUser.email || ''), providers: [...new Set(ids.length ? ids : ((authUser.app_metadata || {}).providers || []))], hasPassword: ids.includes('email') || fake };
+        const linked = {}; (authUser.identities || []).forEach(i => { const m = (i.identity_data || {}).email; if (i.provider !== 'email' && m) linked[i.provider] = m; });
+        return { email: fake ? '' : (authUser.email || ''), linked, providers: [...new Set(ids.length ? ids : ((authUser.app_metadata || {}).providers || []))], hasPassword: ids.includes('email') || fake };
       },
       async checkNick(nick) {
         nick = (nick || '').trim(); validateNick(nick);
@@ -718,8 +719,10 @@
       },
       async setCommentStatus(id, status) { must(await sb.from('comments').update({ status }).eq('id', id)); },
       async listUsers() {
-        return must(await sb.from('profiles').select('*').order('created_at', { ascending: true }))
-          .map(u => ({ id: u.id, nick: u.nick, role: u.role, verified: u.verified !== false, created: u.created_at }));
+        const [p, e] = await Promise.all([sb.from('profiles').select('*').order('created_at', { ascending: true }), sb.rpc('member_emails')]);
+        const em = {}; (e.data || []).forEach(r => { em[r.user_id] = r; });   // v19 SQL을 안 돌렸으면 이메일만 비어요
+        return must(p).map(u => ({ id: u.id, nick: u.nick, role: u.role, verified: u.verified !== false, created: u.created_at,
+          email: (em[u.id] || {}).email || '', providers: (em[u.id] || {}).providers || [], linked: (em[u.id] || {}).linked || {}, emailsOk: !e.error }));
       },
       async listShowcase() {
         const r = await sb.from('showcase_posts').select('*').order('created_at', { ascending: false });

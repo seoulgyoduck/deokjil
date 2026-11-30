@@ -15,7 +15,8 @@
 - `js/member.js` 회원 가입·로그인 창, 가입 마무리(구글·깃허브), 내 정보(`#/me`)
 - `js/photos.js` 사진 모아보기 · `js/showcase.js` 출사 사진 갤러리 · `js/admin_games.js` 지하철 운전 시뮬레이터 · `js/game3d.js` 시뮬레이터용 WebGL2 렌더러(외부 라이브러리 없음)
 - `css/theme.css` 전체 스타일 · `about/ansh/` 포트폴리오 · `sw.js`/`manifest.webmanifest`/`offline.html` PWA
-- `v15~v18_*.sql`, `restore_backup_posts.sql`: Supabase SQL Editor에서 사람이 직접 실행하는 마이그레이션 (v15 갤러리, v16 사진 보관함 권한, v17 게임 랭킹, v18 회원제)
+- `v15~v19_*.sql`, `restore_backup_posts.sql`: Supabase SQL Editor에서 사람이 직접 실행하는 마이그레이션 (v15 갤러리, v16 사진 보관함 권한, v17 게임 랭킹, v18 회원제, v19 운영진용 회원 이메일 조회 `member_emails()`)
+- `privacy.html` 개인정보처리방침 (Google OAuth 동의 화면에 등록한 주소)
 
 ## 규칙·주의
 - 닉네임 규칙(댓글·랭킹 공통): 회원(`is_member()`: 닉네임 있고 이메일 인증 완료, 또는 운영진)은 프로필 닉네임, 비회원은 `익명 ` + 접속 해시 앞 4자리. 서버 RPC(`add_comment`, `submit_score`)에서 정함.
