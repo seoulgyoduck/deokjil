@@ -239,14 +239,14 @@
       p = await A.getPost(id, false);
       if (!p) { main.innerHTML = '<div class="msg err">글을 찾을 수 없어요.</div>'; return; }
       if (!isAdm() && p.authorId !== me.id) { main.innerHTML = '<div class="msg err">내가 쓴 글만 고칠 수 있어요.</div>'; return; }
-    } else if (!isAdm() && p.board === 'notice') { p.board = (C.boards.find(b => b.id !== 'notice') || C.boards[0]).id; }
+    } else if (!isAdm() && (boardOf(p.board) || {}).staff && me.role !== 'author') { p.board = (C.boards.find(b => !b.staff) || C.boards[0]).id; }
     const draftKey = 'deokjil_draft_' + (id || 'new');
     if (!id) { try { const d = JSON.parse(localStorage.getItem(draftKey) || 'null'); if (d && (d.title || d.body)) p = Object.assign(p, d); } catch (e) {} }
     main.innerHTML = `
       <h2 class="page-title">${id ? '✏️ 글 수정' : '✏️ 새 글 쓰기'}</h2>
       <form id="ef">
         <div class="row" style="align-items:flex-end">
-          <div class="field" style="flex:1;min-width:150px"><label for="eb">게시판</label><select class="input" id="eb" name="board">${C.boards.filter(b => isAdm() || b.id !== 'notice').map(b => `<option value="${b.id}"${b.id === p.board ? ' selected' : ''}>${b.icon} ${esc(b.name)}</option>`).join('')}</select></div>
+          <div class="field" style="flex:1;min-width:150px"><label for="eb">게시판</label><select class="input" id="eb" name="board">${C.boards.filter(b => isAdm() || me.role === 'author' || !b.staff).map(b => `<option value="${b.id}"${b.id === p.board ? ' selected' : ''}>${b.icon} ${esc(b.name)}</option>`).join('')}</select></div>
           <div class="field"><label for="ep">⏰ 예약 발행 <small>(비우면 바로 공개)</small></label><input class="input" type="datetime-local" id="ep" name="publishAt" value="${p.publishAt ? toLocalInput(p.publishAt) : ''}"></div>
           ${isAdm() ? `<div class="field"><label class="check"><input type="checkbox" name="pinned"${p.pinned ? ' checked' : ''}> 📌 상단 고정</label></div>` : ''}
         </div>
@@ -395,6 +395,7 @@
           <div class="field"><label>이름 (14자 이내)</label><input class="input" name="bname" maxlength="14" value="${esc(board ? board.name : '')}" autocomplete="off"></div>
           <div class="field"><label>설명 (40자 이내)</label><input class="input" name="bdesc" maxlength="40" value="${esc(board ? board.desc : '')}" autocomplete="off"></div>
           <div class="field"><label>카테고리</label><select class="input" name="bcat"><option value="">(없음)</option>${cats.map(c => `<option value="${esc(c.id)}"${board && board.cat === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+          <div class="field"><label class="check"><input type="checkbox" name="bstaff"${board && (board.staff || board.id === 'notice') ? ' checked' : ''}${board && board.id === 'notice' ? ' disabled' : ''}> 🔒 운영진만 글쓰기</label></div>
           <div class="err-line" id="bdErr"></div>
           <div class="dlg-btns"><button class="btn primary" type="submit">저장</button><button class="btn" type="button" data-c>취소</button></div></form>`
       });
@@ -405,7 +406,7 @@
         e.preventDefault();
         const name = E.bname.value.trim();
         if (!name) { w.el.querySelector('#bdErr').textContent = '⚠ 이름을 적어 주세요.'; return; }
-        out = { icon: E.bicon.value.trim() || '📄', name, desc: E.bdesc.value.trim(), cat: E.bcat.value };
+        out = { icon: E.bicon.value.trim() || '📄', name, desc: E.bdesc.value.trim(), cat: E.bcat.value, staff: E.bstaff.checked || !!(board && board.id === 'notice') };
         w.close();
       };
     });
@@ -429,11 +430,12 @@
      // 메모 · 빈 줄은 무시. 적은 순서가 사이트 순서예요. */
   const BOARD_ID = /^[a-z0-9_-]{1,20}$/;
   function boardsToText(boards, cats) {
-    const line = b => `  ${b.id} ${b.icon} ${b.name}${b.desc ? ' : ' + b.desc : ''}`;
+    const line = b => `  ${b.id} ${b.icon} ${b.name}${b.desc ? ' : ' + b.desc : ''}${b.staff ? ' [운영진]' : ''}`;
     const none = boards.filter(b => !cats.some(c => c.id === b.cat));
     return [
       '// 📁 카테고리 아래에 "id 아이콘 이름 : 설명" 을 한 줄씩 적어요. 적은 순서대로 보여요.',
       '// 게시판을 지우려면 그 줄을 빼요. 글이 있는 게시판은 "- 지울id > 옮길id" 로 글을 옮길 곳을 적어요.',
+      '// 줄 끝에 [운영진] 을 달면 운영진만 글을 쓸 수 있어요. (공지사항은 항상 운영진만)',
       ...(none.length ? ['📂 카테고리 없음', ...none.map(line)] : []),
       ...cats.flatMap(c => ['', '📁 ' + c.name, ...boards.filter(b => b.cat === c.id).map(line)])
     ].join('\n');
@@ -443,7 +445,9 @@
     let cur = '';
     const isIcon = t => !!t && !/[0-9A-Za-z가-힣ㄱ-ㅎ]/.test(t) && [...t].length <= 4;
     String(text || '').split('\n').forEach((raw, n) => {
-      const ln = n + 1, s = raw.trim();
+      const ln = n + 1;
+      let s = raw.trim();
+      const staff = /\[\s*운영진(?:\s*전용)?\s*\]/.test(s); s = s.replace(/\s*\[\s*운영진(?:\s*전용)?\s*\]\s*/g, ' ').trim();
       if (!s || s.startsWith('//')) return;
       let m;
       if ((m = s.match(/^(?:📂|📁|#+)\s*(.*)$/))) {
@@ -467,7 +471,7 @@
       if (name.length > 14) errors.push(`${ln}번째 줄: 게시판 이름은 14자 이내예요. (${name})`);
       if (desc.length > 40) errors.push(`${ln}번째 줄: 설명은 40자 이내예요. (${id})`);
       if (boards.some(b => b.id === id)) { errors.push(`${ln}번째 줄: 게시판 id "${id}"가 두 번 나와요.`); return; }
-      boards.push({ id, icon, name, desc, cat: cur });
+      boards.push({ id, icon, name, desc, cat: cur, staff: staff || id === 'notice' });
     });
     if (!boards.length) errors.push('게시판이 최소 1개는 있어야 해요.');
     const has = id => boards.some(b => b.id === id);
@@ -488,11 +492,12 @@
     oldCats.filter(o => !cats.some(c => c.id === o.id)).forEach(o => changes.push(`🗑 카테고리 지움: ${o.name}`));
     boards.forEach(b => {
       const o = oldBoards.find(x => x.id === b.id);
-      if (!o) { changes.push(`➕ 새 게시판: ${b.icon} ${b.name} (${b.id}) → ${catName(b.cat)}`); return; }
+      if (!o) { changes.push(`➕ 새 게시판: ${b.icon} ${b.name} (${b.id}) → ${catName(b.cat)}${b.staff ? ' 🔒 운영진 전용' : ''}`); return; }
       const d = [];
       if (o.name !== b.name) d.push(`이름 ${o.name} → ${b.name}`);
       if (o.icon !== b.icon) d.push(`아이콘 ${o.icon} → ${b.icon}`);
       if ((o.desc || '') !== b.desc) d.push('설명');
+      if (!!o.staff !== !!b.staff) d.push(b.staff ? '🔒 운영진 전용으로' : '🔓 회원 누구나 쓰게');
       if ((o.cat || '') !== b.cat && catName(o.cat) !== catName(b.cat)) d.push(`카테고리 ${catName(o.cat).replace(/^카테고리 /, '')} → ${catName(b.cat).replace(/^카테고리 /, '')}`);
       if (d.length) changes.push(`✏️ ${b.id}: ${d.join(', ')}`);
     });
@@ -518,13 +523,14 @@
             <button class="btn sm" type="button" data-cup="${esc(g.cat.id)}" aria-label="위로">▲</button><button class="btn sm" type="button" data-cdn="${esc(g.cat.id)}" aria-label="아래로">▼</button>
             <button class="btn sm" type="button" data-cren="${esc(g.cat.id)}">이름 변경</button> <button class="btn sm danger" type="button" data-cdel="${esc(g.cat.id)}">삭제</button></span>` : ''}</div>
           ${g.items.length ? g.items.map(({ b, i }, k) => `<div class="bt-row"><span class="bt-ord"><button class="btn sm" type="button" data-up="${i}"${k === 0 ? ' disabled' : ''} aria-label="위로">▲</button><button class="btn sm" type="button" data-dn="${i}"${k === g.items.length - 1 ? ' disabled' : ''} aria-label="아래로">▼</button></span>
-            <span class="bt-name"><b>${esc(b.icon)} ${esc(b.name)}</b><small>${esc(b.desc)}</small></span><span class="bt-n">글 ${cnt[b.id] || 0}</span>
+            <span class="bt-name"><b>${esc(b.icon)} ${esc(b.name)}${b.staff ? ' 🔒' : ''}</b><small>${esc(b.desc)}</small></span><span class="bt-n">글 ${cnt[b.id] || 0}</span>
             <span class="bt-btn"><button class="btn sm" type="button" data-bed="${i}">수정</button> <button class="btn sm danger" type="button" data-bdel="${i}">삭제</button></span></div>`).join('') : '<div class="bt-row bt-empty">게시판이 없어요</div>'}
         </div>`).join('')}</div>
       <div class="sub-title"><span>⌨️ 텍스트로 한 번에 바꾸기</span></div>
       <div class="hint">아래 글자를 고치고 <b>미리보기</b> → <b>적용</b>을 누르면 카테고리·게시판을 한 번에 만들고 고쳐요.<br>
         <code>📁 카테고리 이름</code> 아래에 <code>id 아이콘 이름 : 설명</code>을 한 줄씩 적어요. 적은 순서가 사이트 순서예요. id는 영어 소문자·숫자로 쓰고, 이미 있는 id를 쓰면 그 게시판이 고쳐져요(글은 그대로).<br>
-        게시판을 지우려면 그 줄을 빼요. 글이 있으면 <code>- 지울id &gt; 옮길id</code> 줄을 더해 글을 옮길 곳을 적어요.</div>
+        게시판을 지우려면 그 줄을 빼요. 글이 있으면 <code>- 지울id &gt; 옮길id</code> 줄을 더해 글을 옮길 곳을 적어요.<br>
+        줄 끝에 <code>[운영진]</code>을 달면 그 게시판은 운영진만 글을 쓸 수 있어요. (공지사항은 항상 운영진만)</div>
       <textarea class="input" id="bdText" spellcheck="false" style="min-height:300px;font-family:monospace;white-space:pre">${esc(boardsToText(boards, cats))}</textarea>
       <div class="row" style="margin-top:8px"><button class="btn" type="button" id="bdPrev">👁 미리보기</button><button class="btn primary" type="button" id="bdApply" disabled>✅ 적용</button><button class="btn" type="button" id="bdReset">되돌리기</button></div>
       <div id="bdOut" style="margin-top:8px"></div>`;

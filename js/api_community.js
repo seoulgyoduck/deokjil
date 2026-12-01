@@ -45,7 +45,7 @@
     const _save = A.savePost, _add = A.addComment;
     A.savePost = async d => {
       const m = act();
-      if (!d.id && d.board === 'notice' && !(m.role === 'admin' || m.role === 'author')) throw new Error('공지사항은 운영진만 쓸 수 있어요.');
+      if ((C.boards.find(b => b.id === d.board) || {}).staff && !(m.role === 'admin' || m.role === 'author')) throw new Error('운영진만 글을 쓸 수 있는 게시판이에요.');
       if (!d.id && X.isBad(d.title + ' ' + d.body) && m.role === 'user') throw new Error('쓸 수 없는 표현이 들어 있어요. 고쳐서 다시 올려 주세요.');
       if (d.id) { const p = X.db().posts.find(x => x.id === d.id); if (!p || (m.role !== 'admin' && p.authorId !== m.id)) throw new Error('내 글만 고칠 수 있어요.'); }
       if (m.role === 'user') { d.pinned = false; d.publishAt = null; }

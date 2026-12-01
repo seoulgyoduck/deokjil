@@ -18,12 +18,13 @@
 - `js/market.js` 중고거래(`#/market`) · `js/mymap.js` 나의 노선도(`#/mymap`, 지도 자료 `js/stations.js`·`korea-geo.js`·`rails.js`·`railroute.js`는 '내 지도'에서만 불러옴, Leaflet은 cdnjs) · `js/mymap_config.js` 노선·열차·장터 설정 · `js/tools.js` 덕후 도구(퀴즈·탑승 통계·역 페이지) · `js/extras.js` 단축키·최근 본 글 · `js/admin_community.js` 관리자 센터 신고·문의·장터·회원 관리 · `css/community.css`
 - `js/photos.js` 사진 모아보기 · `js/showcase.js` 출사 사진 갤러리 · `js/admin_games.js` 지하철 운전 시뮬레이터 · `js/game3d.js` 시뮬레이터용 WebGL2 렌더러(외부 라이브러리 없음)
 - `css/theme.css` 전체 스타일 · `about/ansh/` 포트폴리오 · `sw.js`/`manifest.webmanifest`/`offline.html` PWA
-- `v15~v23_*.sql`, `restore_backup_posts.sql`: Supabase SQL Editor에서 사람이 직접 실행하는 마이그레이션 (v15 갤러리, v16 사진 보관함 권한, v17 게임 랭킹, v18 회원제, v19 운영진용 회원 이메일 조회 `member_emails()`, v20 로그인 주소 찾기 `login_email()`, v21 예전 닉네임 계정의 로그인 주소를 연동 이메일로 `adopt_linked_email()`+트리거, v22 커뮤니티(회원 전용 활동·글쓰기 권한·포인트·알림·쪽지 등), v23 장터·노선도)
+- `v15~v24_*.sql`, `restore_backup_posts.sql`: Supabase SQL Editor에서 사람이 직접 실행하는 마이그레이션 (v15 갤러리, v16 사진 보관함 권한, v17 게임 랭킹, v18 회원제, v19 운영진용 회원 이메일 조회 `member_emails()`, v20 로그인 주소 찾기 `login_email()`, v21 예전 닉네임 계정의 로그인 주소를 연동 이메일로 `adopt_linked_email()`+트리거, v22 커뮤니티(회원 전용 활동·글쓰기 권한·포인트·알림·쪽지 등), v23 장터·노선도, v24 게시판별 운영진 전용 `board_staff_only()`)
 - `privacy.html` 개인정보처리방침 (Google OAuth 동의 화면에 등록한 주소)
 
 ## 규칙·주의
 - 활동(글·댓글·공감·사진 공감·랭킹·쪽지·장터)은 `need_act()`: 회원(`is_member()`)이고 정지(`profiles.suspended_until`) 중이 아님. 익명 방식은 v22에서 없앰(예전 익명 댓글 데이터는 남아 있음).
-- 글 권한: `posts_guard`(security invoker, `current_user`로 사이트 요청인지 구분) — 공지사항(notice)은 운영진만, 회원은 고정·예약 발행 불가, 글쓴이·조회수는 서버가 정함. v22가 posts의 예전 정책·트리거를 모두 걷어 내고 새로 만듦.
+- 게시판 설정은 `site_settings.data.boards`(관리자 센터 > 게시판, 트리 텍스트로 한 번에 편집 가능). `staff: true`(텍스트에선 `[운영진]`)면 운영진만 새 글, 공지사항(notice)은 항상 staff.
+- 글 권한: `posts_guard`(security invoker, `current_user`로 사이트 요청인지 구분) — 운영진 전용 게시판(v24 `board_staff_only`)은 운영진만, 회원은 고정·예약 발행 불가, 글쓴이·조회수는 서버가 정함. v22가 posts의 예전 정책·트리거를 모두 걷어 내고 새로 만듦.
 - 포인트: `add_points()`만 바꿈(`profiles_guard`가 막음). `points`=쓸 수 있는 포인트, `exp`=누적(상점에서 써도 안 줄어듦, 등급 기준 `config.grades`). 글 +10(하루 5), 댓글 +2(하루 20), 출석 5~.
 - 알림은 서버 트리거·RPC가 `notify()`로 넣음(댓글·답글·쪽지·문의 답변·장터·정지). `toggle_like`는 v22가 기존 함수를 `toggle_like_base`로 이름 바꾸고 회원 확인 래퍼를 씌움.
 - 회원제(v18): 이메일 가입은 Supabase 인증번호 메일(네이버 SMTP), 구글·깃허브는 처음에 가입 양식 + 그 이메일 인증번호(`confirm_email()`이 JWT amr의 otp로 확인). 인증은 링크가 아니라 6자리 코드(해시 라우팅과 충돌 피함), OAuth는 pkce(`?code=`). 로그인 칸은 가입 이메일·연동 이메일·닉네임 모두 받음: `login_email(id, pw)`가 비밀번호 맞을 때만 실제 auth 이메일을 돌려줌(예전 닉네임 계정은 `…@deokjil.site` 가짜 주소였고, v21이 연동한 Google·GitHub 이메일로 바꿈. 비밀번호 로그인은 모두 `loginAddr()`를 거침). 내 정보의 이메일 바꾸기는 `updateUser({email})` + `verifyOtp(type:'email_change')`. 대시보드 설정은 `v18_members_setup.md`.

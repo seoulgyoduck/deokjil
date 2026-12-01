@@ -55,7 +55,7 @@
     if (pw === '123456') throw new Error('초기 비밀번호(123456)는 다시 쓸 수 없어요. 다른 비밀번호를 정해 주세요.');
   }
 
-  const DEFAULT_BOARDS = C.boards.map(b => ({ id: b.id, icon: b.icon, name: b.name, desc: b.desc, cat: '' }));
+  const DEFAULT_BOARDS = C.boards.map(b => ({ id: b.id, icon: b.icon, name: b.name, desc: b.desc, cat: '', staff: !!b.staff || b.id === 'notice' }));
   const defaultSettings = () => ({
     marquee: '덕질역에 오신 것을 환영합니다 ★ 이번 열차는 신나는 덕질 방면 급행입니다 ★ 안전선 밖으로 한 걸음 물러나 주세요 ★',
     intro: '버스와 철도를 좋아하는 교통 덕후들의 공동 기록장입니다.\n일상, 버스 탑사기, 출사기 같은 이야기를 천천히 모아 두고 있어요.',
@@ -68,7 +68,7 @@
     s = s || {};
     const okB = b => b && typeof b.id === 'string' && b.id && typeof b.name === 'string' && b.name;
     const bl = Array.isArray(s.boards) ? s.boards.filter(okB) : [];
-    const boards = bl.length ? bl.map(b => ({ id: String(b.id), icon: String(b.icon || '📄'), name: String(b.name), desc: String(b.desc || ''), cat: String(b.cat || '') })) : d.boards;
+    const boards = bl.length ? bl.map(b => ({ id: String(b.id), icon: String(b.icon || '📄'), name: String(b.name), desc: String(b.desc || ''), cat: String(b.cat || ''), staff: !!b.staff || String(b.id) === 'notice' })) : d.boards;
     const categories = Array.isArray(s.categories) ? s.categories.filter(c => c && c.id && c.name).map(c => ({ id: String(c.id), name: String(c.name) })) : [];
     return Object.assign(d, s, { links: Object.assign(d.links, s.links || {}), banned: Array.isArray(s.banned) ? s.banned : d.banned, boards, categories });
   };
@@ -260,7 +260,7 @@
         const adm = me.role === 'admin';
         const title = (d.title || '').trim(), body = (d.body || '').trim();
         if (!title || !body) throw new Error('제목과 내용을 입력해 주세요.');
-        if (d.board === 'notice' && !isWriter()) throw new Error('공지사항은 운영진만 쓸 수 있어요.');
+        if ((db.settings.boards.find(b => b.id === d.board) || {}).staff && !isWriter()) throw new Error('운영진만 글을 쓸 수 있는 게시판이에요.');
         let p = d.id && db.posts.find(x => x.id === d.id);
         if (p) {
           if (!adm && p.authorId !== me.id) throw new Error('내 글만 고칠 수 있어요.');

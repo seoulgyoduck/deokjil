@@ -12,9 +12,10 @@ window.SITE_CONFIG = {
   supabaseUrl: 'https://hwkcgmressjfwlxbrkpk.supabase.co',
   supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh3a2NnbXJlc3NqZndseGJya3BrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTEwMjQwMjksImV4cCI6MjEwNjYwMDAyOX0.7x_NSweQISPI_tqVLufPSbdLO7Jy5FdK3Myew2jC-U0',
 
-  /* 게시판 목록 (회원 누구나 글을 쓸 수 있어요. 공지사항(notice)은 운영진만) */
+  /* 게시판 목록 (회원 누구나 글을 쓸 수 있어요. staff: true 인 게시판은 운영진만 — 공지사항(notice)은 항상 운영진만)
+     실제 목록은 관리자 센터 > 게시판에서 바꾸고, 이건 처음 기본값이에요. */
   boards: [
-    { id: 'notice', name: '공지사항',   icon: '📢', desc: '덕질역 운영 소식' },
+    { id: 'notice', name: '공지사항',   icon: '📢', desc: '덕질역 운영 소식', staff: true },
     { id: 'daily',  name: '일상글',     icon: '📓', desc: '오늘 있었던 일, 잡담' },
     { id: 'bus',    name: '버스 탑사기', icon: '🚌', desc: '노선버스를 타 본 이야기' },
     { id: 'rail',   name: '철도 탑승기', icon: '🚆', desc: '열차·지하철 탑승 후기' },

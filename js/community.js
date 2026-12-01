@@ -20,7 +20,7 @@
   const isAdmin = () => { const m = me(); return !!m && m.role === 'admin'; };
   const content = () => X.content;
   const boardOf = id => C.boards.find(b => b.id === id);
-  const canWriteBoard = b => !!b && (b.id !== 'notice' || isStaff());
+  const canWriteBoard = b => !!b && (!(b.staff || b.id === 'notice') || isStaff());
   const busy = async (btn, fn) => { if (btn) btn.disabled = true; try { return await fn(); } finally { if (btn) btn.disabled = false; } };
   const errLine = (el, e) => { const l = el.querySelector('.err-line'); if (l) l.textContent = '⚠ ' + (e && e.message || e); else alertBox(e.message || e, '오류', '⚠️'); };
   const REASON = { post: '글쓰기', comment: '댓글', checkin: '출석체크', shop: '상점', staff: '운영진', market: '장터' };
@@ -82,7 +82,7 @@
       content().innerHTML = `<div class="msg err">⛔ 이용이 정지된 계정이에요. (${fmtDate(m.suspendedUntil)}까지)${m.suspendReason ? '<br>이유: ' + esc(m.suspendReason) : ''}</div>`; return;
     }
     const boards = C.boards.filter(canWriteBoard);
-    let p = { board: canWriteBoard(boardOf(board)) ? board : (boards.find(b => b.id !== 'notice') || boards[0]).id, title: '', body: '', tags: [], pinned: false };
+    let p = { board: canWriteBoard(boardOf(board)) ? board : (boards.find(b => !b.staff) || boards[0]).id, title: '', body: '', tags: [], pinned: false };
     if (editId) {
       p = await A.getPost(editId, false);
       if (!p) return X.notFound();
