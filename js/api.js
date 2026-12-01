@@ -172,8 +172,8 @@
       },
       async loginEmail(id, pw) {
         id = (id || '').trim().toLowerCase();
-        const u = db.users.find(x => (x.email && x.email === id) || (x.nick && x.nick.toLowerCase() === id));
-        if (!u || u.hash !== await sha256(u.salt + pw)) throw new Error(id.includes('@') ? '이메일 또는 비밀번호가 맞지 않아요.' : '닉네임 또는 비밀번호가 맞지 않아요.');
+        const u = db.users.find(x => (x.email && x.email.toLowerCase() === id) || (x.nick && x.nick.toLowerCase() === id));
+        if (!u || u.hash !== await sha256(u.salt + pw)) throw new Error('이메일(또는 닉네임)이나 비밀번호가 맞지 않아요.');
         if (u.verified === false) { const e = new Error('아직 이메일 인증을 마치지 않았어요.'); e.unconfirmed = u.email; throw e; }
         store.set(SES, u.id); me = pubUser(u); return me;
       },
@@ -535,11 +535,17 @@
       },
       async loginEmail(id, pw) {
         id = (id || '').trim();
-        const email = id.includes('@') ? id.toLowerCase() : await emailOf(id);   // 운영진은 닉네임으로도 로그인
+        if (!id || !pw) throw new Error('이메일과 비밀번호를 입력해 주세요.');
+        /* 가입 이메일·연동한 Google/GitHub 이메일·닉네임 중 무엇이든 실제 로그인 주소로 바꿔요 (v20) */
+        let email = null;
+        const look = await sb.rpc('login_email', { p_id: id, p_pw: pw });
+        if (look.error) { if (/[가-힣]/.test(look.error.message || '')) throw new Error(authMsg(look.error.message)); }
+        else email = look.data || null;
+        if (!email) email = id.includes('@') ? id.toLowerCase() : await emailOf(id);   // v20 전이거나 못 찾으면 예전 방식
         const r = await sb.auth.signInWithPassword({ email, password: pw });
         if (r.error) {
           if (/email not confirmed/i.test(r.error.message)) { const e = new Error('아직 이메일 인증을 마치지 않았어요.'); e.unconfirmed = email; throw e; }
-          throw new Error(id.includes('@') ? '이메일 또는 비밀번호가 맞지 않아요.' : '닉네임 또는 비밀번호가 맞지 않아요.');
+          throw new Error('이메일(또는 닉네임)이나 비밀번호가 맞지 않아요.');
         }
         await loadMe(); return me;
       },

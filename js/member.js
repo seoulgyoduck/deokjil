@@ -88,7 +88,7 @@
       if (m === 'login') {
         box.innerHTML = `${oauthBtns('로그인')}<div class="mb-or"><span>또는 이메일로</span></div>
           <form class="mb-form" autocomplete="on">
-            <div class="field"><label for="mb-id">이메일</label><input id="mb-id" class="input" name="id" autocomplete="username" placeholder="you@example.com" required></div>
+            <div class="field"><label for="mb-id">이메일 <small>(가입·Google·GitHub 이메일 또는 닉네임)</small></label><input id="mb-id" class="input" name="id" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="you@example.com" required></div>
             <div class="field"><label for="mb-lpw">비밀번호</label><input id="mb-lpw" class="input" type="password" name="pw" autocomplete="current-password" required></div>
             <div class="err-line" role="alert"></div>
             <div class="dlg-btns"><button class="btn primary" type="submit">로그인</button><button class="btn" type="button" data-forgot>비밀번호 찾기</button></div></form>`;
