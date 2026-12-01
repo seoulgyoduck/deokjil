@@ -194,6 +194,27 @@
     f.nick.focus();
   }
 
+  /* 이메일 바꾸기 인증번호 단계. addr: 번호를 받은 주소, target: 바꿀 새 이메일 */
+  function mailCode(form, addr, target, demoCode, old) {
+    form.innerHTML = `<p class="mb-lead">📮 <b>${esc(addr)}</b>(으)로 인증번호를 보냈어요.${old ? '<br>보안을 위해 지금 이메일로 온 번호도 한 번 더 확인해요.' : ''}</p>
+      ${demoCode ? `<div class="msg info">데모 모드 인증번호: <b>${esc(demoCode)}</b></div>` : ''}
+      <div class="field"><label for="mb-mc">인증번호</label><input id="mb-mc" class="input mb-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></div>
+      <div class="mb-note">메일이 안 보이면 스팸함도 확인해 주세요.</div>
+      <div class="err-line" role="alert"></div>
+      <div class="row"><button class="btn primary" type="submit">확인</button> <button class="btn" type="button" data-again>처음부터</button></div>`;
+    const err = form.querySelector('.err-line'); form.code.focus();
+    form.querySelector('[data-again]').onclick = () => location.reload();
+    form.onsubmit = e => { e.preventDefault(); busy(form.querySelector('[type=submit]'), async () => {
+      err.textContent = '';
+      try {
+        const r = await A.confirmEmailChange(addr, form.code.value, target);
+        if (r.done) { await alertBox(`이메일을 ${target}(으)로 바꿨어요.\n이제 이 이메일로 로그인하고 비밀번호를 찾을 수 있어요.`, '완료', '✅'); location.reload(); return; }
+        if (r.needOld && !/@deokjil\.site$/i.test(r.needOld)) return mailCode(form, r.needOld, target, null, true);
+        err.textContent = '⚠ 이메일이 아직 안 바뀌었어요. 운영진에게 알려 주세요. (Supabase "Secure email change"를 꺼야 해요)';
+      } catch (x) { err.textContent = '⚠ ' + x.message; }
+    }); };
+  }
+
   /* ---------- 내 정보 (#/me) ---------- */
   function page(el) {
     const me = A.me();
@@ -208,14 +229,19 @@
     const acc = A.account() || { email: '', providers: [], linked: {} };
     const linked = acc.linked || {};
     const staff = me.role === 'admin' || me.role === 'author';
-    // 운영진처럼 가입 이메일이 없으면 연동한 계정의 이메일을 보여 줘요
-    const shownEmail = acc.email || Object.values(linked)[0] || '-';
+    // 로그인 이메일이 없으면(예전 닉네임 계정) 연동한 계정의 이메일을 참고로 보여 줘요
+    const shownEmail = acc.email || (Object.values(linked)[0] ? Object.values(linked)[0] + ' (연동)' : '-');
     el.innerHTML = `<h2 class="page-title">👤 내 정보</h2>
       <div class="panel raised mb-info"><div><small>닉네임</small><b>${staff ? '👑 ' : ''}${esc(me.nick)}</b></div><div><small>이메일</small><b>${esc(shownEmail)}</b></div><div><small>구분</small><b>${me.role === 'admin' ? '운영진' : me.role === 'author' ? '글쓴이' : '회원'}</b></div></div>
       ${staff ? '<p><a class="btn" href="admin.html">🛠 관리자 센터</a></p>' : ''}
       <div class="sub-title"><span>🔗 로그인 연동</span></div>
       <div class="mb-links">${ON.map(p => `<div class="mb-link">${PROV[p][1]}<b>${PROV[p][0]}${linked[p] ? `<small class="mb-mail">${esc(linked[p])}</small>` : ''}</b>${acc.providers.includes(p) ? '<span class="mb-on">✓ 연결됨</span>' : `<button class="btn sm" type="button" data-link="${p}">연동하기</button>`}</div>`).join('')}</div>
       <div class="hint">연동하면 다음부터 그 버튼만 눌러서 로그인할 수 있어요.${acc.email ? ' 가입한 이메일과 같은 이메일의 계정은 처음 로그인할 때 자동으로 연결돼요.' : ''}</div>
+      <div class="sub-title"><span>📧 이메일 바꾸기</span></div>
+      <form class="mb-form mb-pwform" id="mbMail">
+        <div class="hint">로그인·비밀번호 찾기에 쓰는 이메일이에요. 지금: <b>${esc(acc.email || '없음 (닉네임 계정)')}</b></div>
+        <div class="field"><label for="mb-nm">새 이메일</label><input id="mb-nm" class="input" type="email" name="email" autocomplete="email" placeholder="you@example.com" required></div>
+        <div class="err-line" role="alert"></div><button class="btn" type="submit">인증번호 받기</button></form>
       ${acc.email ? `<div class="sub-title"><span>🔑 비밀번호 바꾸기</span></div>
       <form class="mb-form mb-pwform" id="mbPw">${acc.hasPassword ? '<div class="field"><label for="mb-old">현재 비밀번호</label><input id="mb-old" class="input" type="password" name="old" autocomplete="current-password" required></div>' : ''}
         <div class="field"><label for="mb-pw">새 비밀번호 <small>(6글자 이상)</small></label><input id="mb-pw" class="input" type="password" name="pw" autocomplete="new-password" required></div>
@@ -224,6 +250,12 @@
       <div class="sub-title"><span>🚪 계정</span></div>
       <div class="row"><button class="btn" type="button" data-logout>로그아웃</button>${staff ? '' : ' <button class="btn danger" type="button" data-leave>회원 탈퇴</button>'}</div>`;
     el.querySelectorAll('[data-link]').forEach(b => b.onclick = () => busy(b, async () => { try { await A.linkProvider(b.dataset.link); } catch (x) { alertBox(x.message, '연동 실패', '⚠️'); } }));
+    const mf = el.querySelector('#mbMail');
+    mf.onsubmit = e => { e.preventDefault(); busy(mf.querySelector('[type=submit]'), async () => {
+      const err = mf.querySelector('.err-line'); err.textContent = '';
+      try { const r = await A.changeEmail(mf.email.value); mailCode(mf, r.email, r.email, r.demoCode); }
+      catch (x) { err.textContent = '⚠ ' + x.message; }
+    }); };
     const pf = el.querySelector('#mbPw');
     if (pf) pf.onsubmit = e => { e.preventDefault(); busy(pf.querySelector('[type=submit]'), async () => {
       const err = pf.querySelector('.err-line'); err.textContent = '';

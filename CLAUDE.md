@@ -20,7 +20,7 @@
 
 ## 규칙·주의
 - 닉네임 규칙(댓글·랭킹 공통): 회원(`is_member()`: 닉네임 있고 이메일 인증 완료, 또는 운영진)은 프로필 닉네임, 비회원은 `익명 ` + 접속 해시 앞 4자리. 서버 RPC(`add_comment`, `submit_score`)에서 정함.
-- 회원제(v18): 이메일 가입은 Supabase 인증번호 메일(네이버 SMTP), 구글·깃허브는 처음에 가입 양식 + 그 이메일 인증번호(`confirm_email()`이 JWT amr의 otp로 확인). 인증은 링크가 아니라 6자리 코드(해시 라우팅과 충돌 피함), OAuth는 pkce(`?code=`). 로그인 칸은 가입 이메일·연동 이메일·닉네임 모두 받음: `login_email(id, pw)`가 비밀번호 맞을 때만 실제 auth 이메일을 돌려줌(예전 닉네임 계정은 `…@deokjil.site` 가짜 주소였고, v21이 연동한 Google·GitHub 이메일로 바꿈. 비밀번호 로그인은 모두 `loginAddr()`를 거침). 대시보드 설정은 `v18_members_setup.md`.
+- 회원제(v18): 이메일 가입은 Supabase 인증번호 메일(네이버 SMTP), 구글·깃허브는 처음에 가입 양식 + 그 이메일 인증번호(`confirm_email()`이 JWT amr의 otp로 확인). 인증은 링크가 아니라 6자리 코드(해시 라우팅과 충돌 피함), OAuth는 pkce(`?code=`). 로그인 칸은 가입 이메일·연동 이메일·닉네임 모두 받음: `login_email(id, pw)`가 비밀번호 맞을 때만 실제 auth 이메일을 돌려줌(예전 닉네임 계정은 `…@deokjil.site` 가짜 주소였고, v21이 연동한 Google·GitHub 이메일로 바꿈. 비밀번호 로그인은 모두 `loginAddr()`를 거침). 내 정보의 이메일 바꾸기는 `updateUser({email})` + `verifyOtp(type:'email_change')`. 대시보드 설정은 `v18_members_setup.md`.
 - 출사 사진 갤러리: 회원도 올림, `status` pending → 관리자 센터 `#/gallery`에서 승인. 회원 사진 파일은 `post-images/m/<uid>/`.
 - 데이터 쓰기는 RLS + SECURITY DEFINER RPC로 보호. 새 테이블은 SQL 파일로 추가하고 api.js에 로컬/Supabase 양쪽 구현.
 - 게임 키: 원핸들 Q/A/Z, 투핸들 A/Z(P)·,/.(B), ↑↓ 전후진, Space DSD, Backspace EB, O 문, P 일시정지, T 자동운전, 1~6 시점, ←→ 시선, F 전체화면, M 음소거. 자동운전을 쓴 기록은 랭킹에 안 올림.

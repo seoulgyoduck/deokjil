@@ -177,6 +177,23 @@
         if (u.verified === false) { const e = new Error('아직 이메일 인증을 마치지 않았어요.'); e.unconfirmed = u.email; throw e; }
         store.set(SES, u.id); me = pubUser(u); return me;
       },
+      /* 이메일 바꾸기: 새 이메일로 인증번호를 보내고, 맞으면 바꿔요 */
+      async changeEmail(email) {
+        if (!me) throw new Error('로그인이 필요해요.');
+        email = (email || '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('이메일 주소를 확인해 주세요.');
+        const u = userById(me.id);
+        if ((u.email || '') === email) throw new Error('지금 쓰는 이메일과 같아요.');
+        if (db.users.some(x => x.email === email)) throw new Error('이미 가입된 이메일이에요.');
+        return { email, demoCode: newCode(email) };
+      },
+      async confirmEmailChange(email, code) {
+        email = (email || '').trim().toLowerCase();
+        if (!codes[email] || codes[email] !== String(code || '').replace(/\D/g, '')) throw new Error('인증번호가 틀렸거나 시간이 지났어요. 다시 받아 주세요.');
+        delete codes[email];
+        userById(me.id).email = email; save();
+        return { done: true };
+      },
       async oauth() { throw new Error('데모 모드에서는 Google·GitHub 로그인을 쓸 수 없어요.'); },
       async linkProvider() { throw new Error('데모 모드에서는 계정 연동을 쓸 수 없어요.'); },
       async completeSignup() { throw new Error('데모 모드에서는 Google·GitHub 가입을 쓸 수 없어요.'); },
@@ -558,6 +575,28 @@
           throw new Error('이메일(또는 닉네임)이나 비밀번호가 맞지 않아요.');
         }
         await loadMe(); return me;
+      },
+      /* 이메일 바꾸기 (Supabase "Change Email Address" 메일 양식에 {{ .Token }} 필요) */
+      async changeEmail(email) {
+        if (!api.isMember() || !authUser) throw new Error('로그인이 필요해요.');
+        email = (email || '').trim().toLowerCase();
+        if (!isEmail(email)) throw new Error('이메일 주소를 확인해 주세요.');
+        if (/@deokjil\.site$/i.test(email)) throw new Error('쓸 수 없는 이메일이에요.');
+        if ((authUser.email || '').toLowerCase() === email) throw new Error('지금 쓰는 이메일과 같아요.');
+        fail(await sb.auth.updateUser({ email }));
+        return { email };
+      },
+      /* addr: 인증번호를 받은 주소. "Secure email change"가 켜져 있으면 지금 이메일로 온 번호도 한 번 더 받아요 */
+      async confirmEmailChange(addr, code, target) {
+        addr = (addr || '').trim().toLowerCase(); target = (target || addr).trim().toLowerCase();
+        code = String(code || '').replace(/\D/g, '');
+        if (code.length < 6) throw new Error('메일로 받은 인증번호를 입력해 주세요.');
+        const old = (authUser && authUser.email) || '';
+        fail(await sb.auth.verifyOtp({ email: addr, token: code, type: 'email_change' }));
+        await sb.auth.refreshSession(); await loadMe();
+        const u = await sb.auth.getUser(); if (u.data && u.data.user) authUser = u.data.user;
+        if ((authUser.email || '').toLowerCase() === target) return { done: true };
+        return { needOld: old };
       },
       async oauth(provider) {
         if (!['google', 'github'].includes(provider)) throw new Error('지원하지 않는 로그인이에요.');

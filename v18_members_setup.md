@@ -90,3 +90,14 @@ Supabase가 메일을 보내다 실패했다는 뜻이에요. 사이트 코드�
    - `rate limit` / `554` / `spam` → 네이버 발송 한도. 잠시 뒤 다시 하거나 Rate Limits를 확인.
 2. 가입 인증 메일(Confirm signup)은 오는데 Magic Link만 실패하면 거의 항상 **Magic Link 양식** 문제예요.
 3. 고친 뒤에는 사이트 가입 화면의 **인증번호 다시 받기**를 누르면 이어서 가입할 수 있어요.
+
+## 이메일 바꾸기 (내 정보 → 📧 이메일 바꾸기)
+1. **Authentication → Emails → Templates → Change Email Address** — Subject: `[덕질역] 이메일 변경 인증번호`
+```html
+<h2>덕질역 이메일 변경 인증번호</h2>
+<p>아래 인증번호를 내 정보 화면에 입력하면 로그인 이메일이 {{ .NewEmail }}(으)로 바뀌어요.</p>
+<p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
+<p>요청한 적이 없다면 이 메일은 무시해 주세요.</p>
+```
+2. **Authentication → Sign In / Providers → Email → Secure email change**: **끔** 을 추천해요.
+   - 켜 두면 지금 이메일로도 번호가 가서 두 번 확인해요. 예전 닉네임 계정(…@deokjil.site)은 지금 이메일로 메일을 받을 수 없어서 바꿀 수 없어요.
