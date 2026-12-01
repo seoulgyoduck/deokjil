@@ -407,6 +407,14 @@
     const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } });
     let me = null, authUser = null;
     const emailOf = async nick => (await sha256(nick.toLowerCase())).slice(0, 32) + '@deokjil.site';
+    /* 가입 이메일·연동 이메일·닉네임 → 실제 로그인 주소 (v20 login_email, 비밀번호가 맞을 때만 돌려줘요) */
+    async function loginAddr(id, pw) {
+      id = (id || '').trim();
+      const look = await sb.rpc('login_email', { p_id: id, p_pw: pw });
+      if (look.error) { if (/[가-힣]/.test(look.error.message || '')) throw new Error(authMsg(look.error.message)); }
+      else if (look.data) return look.data;
+      return id.includes('@') ? id.toLowerCase() : await emailOf(id);   // v20 전이거나 못 찾으면 예전 방식
+    }
     const must = r => { if (r.error) throw new Error(r.error.message || '서버 오류'); return r.data; };
     async function loadMe() {
       const { data: { session } } = await sb.auth.getSession();
@@ -426,6 +434,7 @@
       if (/database error saving new user/i.test(m)) return '이미 사용 중인 닉네임이거나 쓸 수 없는 닉네임이에요.';
       if (/token has expired|otp.*(expired|invalid)|invalid.*(otp|token)/i.test(m)) return '인증번호가 틀렸거나 시간이 지났어요. 다시 받아 주세요.';
       if (/error sending .*email|smtp|mail.*(fail|error)/i.test(m)) return '인증 메일을 보내지 못했어요. 잠시 뒤 "인증번호 다시 받기"를 눌러 주세요. 계속 안 되면 운영진에게 알려 주세요.';
+      if (/signups not allowed|user not found/i.test(m)) return '가입된 이메일이 아니에요. 가입할 때 쓴 이메일이나 연동한 Google·GitHub 이메일을 넣어 주세요.';
       if (/rate limit|security purposes|too many/i.test(m)) return '요청이 너무 잦아요. 1분쯤 뒤에 다시 해 주세요.';
       if (/password should be|weak password/i.test(m)) return '비밀번호가 너무 쉬워요. 6글자 이상으로 더 길게 정해 주세요.';
       if (/same.*password|should be different/i.test(m)) return '지금 비밀번호와 같아요.';
@@ -542,12 +551,7 @@
       async loginEmail(id, pw) {
         id = (id || '').trim();
         if (!id || !pw) throw new Error('이메일과 비밀번호를 입력해 주세요.');
-        /* 가입 이메일·연동한 Google/GitHub 이메일·닉네임 중 무엇이든 실제 로그인 주소로 바꿔요 (v20) */
-        let email = null;
-        const look = await sb.rpc('login_email', { p_id: id, p_pw: pw });
-        if (look.error) { if (/[가-힣]/.test(look.error.message || '')) throw new Error(authMsg(look.error.message)); }
-        else email = look.data || null;
-        if (!email) email = id.includes('@') ? id.toLowerCase() : await emailOf(id);   // v20 전이거나 못 찾으면 예전 방식
+        const email = await loginAddr(id, pw);
         const r = await sb.auth.signInWithPassword({ email, password: pw });
         if (r.error) {
           if (/email not confirmed/i.test(r.error.message)) { const e = new Error('아직 이메일 인증을 마치지 않았어요.'); e.unconfirmed = email; throw e; }
@@ -607,7 +611,7 @@
         return me;
       },
       async login(nick, pw) {
-        const r = await sb.auth.signInWithPassword({ email: await emailOf((nick || '').trim()), password: pw });
+        const r = await sb.auth.signInWithPassword({ email: await loginAddr(nick, pw), password: pw });
         if (r.error) throw new Error('닉네임 또는 비밀번호가 맞지 않아요.');
         await loadMe(); return me;
       },
@@ -616,13 +620,19 @@
       async changePassword(oldPw, newPw) {
         if (!me) throw new Error('로그인이 필요해요.');
         const nick = me.nick;
-        const ok = await sb.auth.signInWithPassword({ email: await emailOf(nick), password: oldPw });
+        const mine = (authUser && authUser.email) || await emailOf(nick);
+        const ok = await sb.auth.signInWithPassword({ email: mine, password: oldPw });
         if (ok.error) throw new Error('현재 비밀번호가 맞지 않아요.');
         validateNewPw(newPw);
-        const other = await sb.auth.signInWithPassword({ email: await emailOf(OTHER_WRITER(nick)), password: newPw });
-        const back = await sb.auth.signInWithPassword({ email: await emailOf(nick), password: oldPw });
-        if (back.error) throw new Error('다시 로그인하지 못했어요. 잠시 뒤에 다시 해 주세요.');
-        if (!other.error) throw new Error('다른 운영진이 이미 쓰고 있는 비밀번호예요. 다른 걸로 정해 주세요.');
+        /* 운영진 두 사람은 비밀번호로 누군지 가려요: 같은 비밀번호는 못 쓰게 */
+        const other = await sb.rpc('login_email', { p_id: OTHER_WRITER(nick), p_pw: newPw });
+        let same = !other.error && !!other.data;
+        if (other.error) {   // v20 전: 예전처럼 직접 로그인해 보고 돌아와요
+          same = !(await sb.auth.signInWithPassword({ email: await emailOf(OTHER_WRITER(nick)), password: newPw })).error;
+          const back = await sb.auth.signInWithPassword({ email: mine, password: oldPw });
+          if (back.error) throw new Error('다시 로그인하지 못했어요. 잠시 뒤에 다시 해 주세요.');
+        }
+        if (same) throw new Error('다른 운영진이 이미 쓰고 있는 비밀번호예요. 다른 걸로 정해 주세요.');
         const r = await sb.auth.updateUser({ password: newPw });
         if (r.error) throw new Error(/same/i.test(r.error.message) ? '지금 비밀번호와 같아요.' : r.error.message);
         await loadMe();
