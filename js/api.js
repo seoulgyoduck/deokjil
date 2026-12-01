@@ -102,7 +102,8 @@
     const save = () => store.set(KEY, JSON.stringify(db));
     let me = null;
     const userById = id => db.users.find(u => u.id === id);
-    const pubUser = u => u && { id: u.id, nick: u.nick || null, role: u.role, verified: u.verified !== false };
+    const pubUser = u => u && { id: u.id, nick: u.nick || null, role: u.role, verified: u.verified !== false,
+      points: u.points || 0, title: u.title || '', nameColor: u.nameColor || '', avatar: u.avatar || '', suspendedUntil: u.suspendedUntil || null };
     const isMem = () => !!me && !!me.nick && (me.verified || me.role === 'admin' || me.role === 'author');
     const codes = {};   /* 데모 모드 인증번호: 메일 대신 화면에 보여 줘요 */
     const newCode = email => (codes[email] = String(Math.floor(100000 + Math.random() * 900000)));
@@ -117,14 +118,12 @@
     const checkMemoBody = (b, max) => { b = String(b || '').trim(); if (!b) throw new Error('내용을 적어 주세요.'); if (b.length > max) throw new Error(`${max}자 이내로 적어 주세요.`); return b; };
     const isWriter = () => !!me && (me.role === 'admin' || me.role === 'author');
 
-    const anonId = () => { let v = null; try { v = localStorage.getItem('deokjil_anon'); if (!v) { v = uid() + uid(); localStorage.setItem('deokjil_anon', v); } } catch (e) {} return v || 'anon0000'; };
-    const anonNick = () => '익명 ' + anonId().replace(/[^0-9a-z]/g, '').slice(0, 4);
     const postOut = p => ({
       id: p.id, board: p.board, title: p.title, body: p.body, tags: p.tags || [], pinned: !!p.pinned,
       author: p.author || '', authorId: p.authorId || null,
       views: p.views || 0, created: p.created, updated: p.updated,
       publishAt: p.publishAt || null, scheduled: !!p.publishAt && new Date(p.publishAt) > new Date(),
-      likes: p.likes.length, liked: p.likes.includes(anonId()),
+      likes: p.likes.length, liked: !!me && p.likes.includes(me.id),
       comments: db.comments.filter(c => c.target === p.id && c.status === 'ok').length
     });
     const cmtOut = c => {
@@ -136,6 +135,8 @@
 
     const api = {
       mode: 'local',
+      /* api_community.js 가 쓰는 내부 도구 */
+      _x: { db: () => db, save, uid, me: () => me, setMe: u => { me = pubUser(u); }, userById, isMem, pubUser, isBad: t => isBad(t, db.settings.banned) },
       async init() {
         const id = store.get(SES);
         const u = id && userById(id);
@@ -255,11 +256,11 @@
         return o.scheduled && !isWriter() ? null : o;
       },
       async savePost(d) {
-        if (!isWriter()) throw new Error('글쓴이만 글을 쓸 수 있어요.');
+        if (!isMem()) throw new Error('로그인한 회원만 글을 쓸 수 있어요.');
         const adm = me.role === 'admin';
         const title = (d.title || '').trim(), body = (d.body || '').trim();
         if (!title || !body) throw new Error('제목과 내용을 입력해 주세요.');
-        if (d.board === 'notice' && !adm) throw new Error('공지사항은 관리자만 쓸 수 있어요.');
+        if (d.board === 'notice' && !isWriter()) throw new Error('공지사항은 운영진만 쓸 수 있어요.');
         let p = d.id && db.posts.find(x => x.id === d.id);
         if (p) {
           if (!adm && p.authorId !== me.id) throw new Error('내 글만 고칠 수 있어요.');
@@ -275,13 +276,14 @@
       },
       async deletePost(id) {
         const p = db.posts.find(x => x.id === id); if (!p) return;
-        if (!isWriter() || (me.role !== 'admin' && p.authorId !== me.id)) throw new Error('내 글만 지울 수 있어요.');
+        if (!me || (me.role !== 'admin' && p.authorId !== me.id)) throw new Error('내 글만 지울 수 있어요.');
         db.posts = db.posts.filter(x => x.id !== id);
         db.comments = db.comments.filter(c => c.target !== id); save();
       },
       async toggleLike(id) {
+        if (!isMem()) throw new Error('로그인한 회원만 공감할 수 있어요.');
         const p = db.posts.find(x => x.id === id); if (!p) return null;
-        const k = anonId(), i = p.likes.indexOf(k);
+        const k = me.id, i = p.likes.indexOf(k);
         if (i >= 0) p.likes.splice(i, 1); else p.likes.push(k);
         save(); return postOut(p);
       },
@@ -292,6 +294,7 @@
           .sort((a, b) => new Date(a.created) - new Date(b.created)).map(cmtOut);
       },
       async addComment(target, parentId, body) {
+        if (!isMem()) throw new Error('로그인한 회원만 댓글을 쓸 수 있어요.');
         body = (body || '').trim();
         if (!body) throw new Error('내용을 입력해 주세요.');
         if (body.length > C.commentMax) throw new Error(`댓글은 ${C.commentMax}자까지 쓸 수 있어요.`);
@@ -302,7 +305,7 @@
         }
         const isAdm = !!me && me.role === 'admin', mem = isMem();
         const status = isAdm ? 'ok' : (isBad(body, db.settings.banned) ? 'pending' : 'ok');
-        const c = { id: uid(), target, parentId: parentId || null, userId: mem ? me.id : null, nick: mem ? me.nick : anonNick(), body, created: new Date().toISOString(), status };
+        const c = { id: uid(), target, parentId: parentId || null, userId: me.id, nick: me.nick, body, created: new Date().toISOString(), status };
         db.comments.push(c); save(); return cmtOut(c);
       },
       async deleteComment(id) {
@@ -379,10 +382,11 @@
         db.showcase = db.showcase.filter(x => x.id !== id); save();
       },
       async setShowcaseStatus(id, status) { needAdmin(); const r = (db.showcase || []).find(x => x.id === id); if (r) { r.status = status === 'ok' ? 'ok' : 'pending'; save(); } },
-      async likeShowcase(id, on) { const r = (db.showcase || []).find(x => x.id === id); if (r) { r.likes = Math.max(0, (r.likes || 0) + (on ? 1 : -1)); save(); } },
+      async likeShowcase(id, on) { if (!isMem()) throw new Error('로그인한 회원만 공감할 수 있어요.'); const r = (db.showcase || []).find(x => x.id === id); if (r) { r.likes = Math.max(0, (r.likes || 0) + (on ? 1 : -1)); save(); } },
       async submitScore(d) {
+        if (!isMem()) throw new Error('로그인한 회원만 랭킹에 올릴 수 있어요.');
         db.scores = db.scores || [];
-        const r = { id: uid(), game: 'subway', course: d.course, train: d.train, score: Math.max(0, Math.round(d.score)), grade: String(d.grade || '').slice(0, 4), nick: isMem() ? me.nick : anonNick(), created: new Date().toISOString() };
+        const r = { id: uid(), game: 'subway', course: d.course, train: d.train, score: Math.max(0, Math.round(d.score)), grade: String(d.grade || '').slice(0, 4), nick: me.nick, created: new Date().toISOString() };
         db.scores.push(r); if (db.scores.length > 500) db.scores = db.scores.slice(-500); save(); return r;
       },
       async listScores(course, train, limit) {
@@ -438,7 +442,9 @@
       if (!session) { me = null; authUser = null; return null; }
       authUser = session.user;
       const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
-      me = data ? { id: data.id, nick: data.nick || null, role: data.role, verified: data.verified !== false } : null;
+      me = data ? { id: data.id, nick: data.nick || null, role: data.role, verified: data.verified !== false,
+        points: data.points || 0, title: data.title || '', nameColor: data.name_color || '', avatar: data.avatar || '',
+        suspendedUntil: data.suspended_until || null, suspendReason: data.suspend_reason || '' } : null;
       return me;
     }
     /* 서버 오류 문구를 알아듣기 쉽게 */
@@ -495,6 +501,7 @@
     }
     const api = {
       mode: 'supabase',
+      _x: { sb, must, me: () => me, loadMe, authMsg },
       async init() {
         const q = new URLSearchParams(location.search);
         const oauthErr = q.get('error_description') || q.get('error');
@@ -632,8 +639,8 @@
         fail(await sb.auth.updateUser({ password: newPw }));
         await loadMe();
       },
-      async deleteMe() {
-        const r = await sb.rpc('delete_me');
+      async deleteMe(delPosts) {
+        const r = await sb.rpc('delete_me', { p_delete_posts: !!delPosts });
         if (r.error) throw new Error(authMsg(r.error.message));
         await sb.auth.signOut(); me = null; authUser = null;
       },
@@ -710,7 +717,7 @@
       async deletePost(id) { must(await sb.from('posts').delete().eq('id', id)); },
       async toggleLike(id) {
         const r = await sb.rpc('toggle_like', { p_post: id });
-        if (r.error) throw new Error(/빨리/.test(r.error.message) ? '너무 빨리 누르고 있어요. 잠시 뒤에 다시 해 주세요.' : '공감을 처리하지 못했어요. SQL(익명 댓글·공감 부분)을 실행했는지 확인해 주세요.');
+        if (r.error) throw new Error(/[가-힣]/.test(r.error.message) ? authMsg(r.error.message) : '공감을 처리하지 못했어요. 잠시 뒤에 다시 해 주세요.');
         return api.getPost(id, false);
       },
 
@@ -801,10 +808,10 @@
         return { ...r.data, status: r.data.status || 'ok' };
       },
       async deleteShowcase(id) { must(await sb.from('showcase_posts').delete().eq('id', id)); },
-      async likeShowcase(id, on) { await sb.rpc('showcase_like', { pid: id, up: !!on }); },
+      async likeShowcase(id, on) { const r = await sb.rpc('showcase_like', { pid: id, up: !!on }); if (r.error) throw new Error(authMsg(r.error.message)); },
       async submitScore(d) {
         const r = await sb.rpc('submit_score', { p_game: 'subway', p_course: d.course, p_train: d.train, p_score: Math.max(0, Math.round(d.score)), p_grade: String(d.grade || '').slice(0, 4) });
-        if (r.error) throw new Error(/너무/.test(r.error.message) ? r.error.message : '점수를 올리지 못했어요. v17_game_scores.sql을 실행했는지 확인해 주세요.');
+        if (r.error) throw new Error(/[가-힣]/.test(r.error.message) ? authMsg(r.error.message) : '점수를 올리지 못했어요. 잠시 뒤에 다시 해 주세요.');
         const x = Array.isArray(r.data) ? r.data[0] : r.data; return { id: x.id, nick: x.nick, score: x.score, created: x.created_at };
       },
       async listScores(course, train, limit) {

@@ -82,9 +82,10 @@
         if (L) { L.onclick = () => { idx = (idx + p.images.length - 1) % p.images.length; paint(); }; R.onclick = () => { idx = (idx + 1) % p.images.length; paint(); }; }
         if (p.status === 'pending') ov.querySelector('.sc-like').disabled = true;
         ov.querySelector('.sc-like').onclick = async () => {
+          if (!(A.isMember && A.isMember())) { close(); if (window.Member) window.Member.open('login'); return; }
           const arr = getL(); liked = !arr.includes(id); setL(liked ? [...arr, id] : arr.filter(x => x !== id)); p.likes = Math.max(0, p.likes + (liked ? 1 : -1)); paint();
           const t = el.querySelector(`[data-open="${CSS.escape(id)}"]`); if (t) { const h = t.querySelector('.sc-hrt'); h.classList.toggle('on', liked); h.textContent = liked ? '♥' : '♡'; }
-          try { await A.likeShowcase(id, liked); } catch (e) {} };
+          try { await A.likeShowcase(id, liked); } catch (e) { alert(e.message); } };
         const d = ov.querySelector('.sc-del'); if (d) d.onclick = async () => { if (!confirm('이 사진 게시물을 삭제할까요?')) return; try { await A.deleteShowcase(id); close(); view(); } catch (e) { alert(e.message); } };
       };
       const kd = e => { if (e.key === 'Escape') close(); else if (p.images.length > 1 && e.key === 'ArrowLeft') { idx = (idx + p.images.length - 1) % p.images.length; paint(); } else if (p.images.length > 1 && e.key === 'ArrowRight') { idx = (idx + 1) % p.images.length; paint(); } };
