@@ -202,3 +202,25 @@ html[data-theme=dark] .mm-map svg{background:#fff}
 .quiz-opts .btn.wrong { background: #e5484d; color: #fff; }
 .kbd-help td:first-child { white-space: nowrap; }
 kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--face); font: 12px/1.6 monospace; }
+
+/* 왼쪽 메뉴: 접히는 카테고리 · 글쓰기 단추 · 바로가기 아이콘 칸 */
+#tree .ti { padding-top: 8px; padding-bottom: 8px; }
+#tree .ti-write { margin: 10px 12px 6px; padding: 9px 12px; text-align: center; background: var(--blue, #3182f6); color: #fff; border-radius: 12px; font-weight: 700; border: 0; box-shadow: none; }
+#tree .ti-write:hover, #tree .ti-write.on { background: var(--blue-dk, #1b64da); color: #fff; }
+.ti-fold { display: flex; justify-content: space-between; align-items: center; width: 100%; font: inherit; font-size: 12px; font-weight: 700; text-align: left; cursor: pointer; }
+.ti-fold i { font-style: normal; color: var(--ink2); }
+.ti-fold:hover { color: var(--ink); }
+.ti-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 6px 8px 10px; }
+#tree .ti-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border: 0; border-radius: 10px; font-size: 12px; text-align: center; box-shadow: none; white-space: nowrap; }
+#tree .ti-tile b { font-size: 20px; font-weight: 400; line-height: 1.2; }
+#tree .ti-tile.on { box-shadow: none; }
+@media (max-width: 760px) {
+  /* 휴대폰: 원래처럼 옆으로 넘기는 칩 한 줄 */
+  .ti-grp, .ti-grid { display: contents; }
+  .ti-grp[hidden] { display: contents; }
+  .ti-fold i, .ti-qh { display: none; }
+  .ti-fold { width: auto; pointer-events: none; }
+  #tree .ti-write { margin: 0; padding: 6px 14px; border-radius: 18px; }
+  #tree .ti-tile { flex-direction: row; gap: 4px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 18px; font-size: 14px; }
+  #tree .ti-tile b { font-size: 14px; }
+}

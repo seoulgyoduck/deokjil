@@ -38,20 +38,39 @@
   function setStatus() {}   /* 상태 표시줄은 없앴어요 */
 
   /* ---------- 왼쪽 트리 ---------- */
+  /* 왼쪽 메뉴: 게시판은 카테고리별로 접고 펼 수 있고(이 브라우저에 기억), 나머지 기능은 아이콘 바로가기 칸으로 */
+  const FOLD_KEY = 'deokjil_tree_fold';
+  const folded = () => { try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]')); } catch (e) { return new Set(); } };
+  const QUICK = [
+    ['#/guestbook', '📖', '방명록', 'guestbook'], ['#/market', '🛒', '장터', 'market'], ['#/checkin', '📅', '출석', 'checkin'],
+    ['#/shop', '🛍', '상점', 'shop'], ['#/grades', '🎖', '등급', 'grades'], ['#/mymap', '🗺', '노선도', 'mymap'],
+    ['#/tools', '🧰', '덕후 도구', 'tools'], ['#/photos', '📷', '사진', 'photos'], ['#/showcase', '📸', '갤러리', 'showcase'],
+    ['#/games', '🎮', '게임', 'games'], ['#/links', '🌐', '링크', 'links'], ['#/about', 'ℹ️', '소개', 'about'],
+    ['#/inquiry', '📮', '문의', 'inquiry'], ['#/policy', '📜', '운영정책', 'policy']
+  ];
   function buildTree(active) {
     const link = x => `<a class="ti${x.k === active ? ' on' : ''}" href="${x.h}"><span>${x.i}</span> ${esc(x.t)}</a>`;
     const bl = b => link({ h: '#/board/' + b.id, i: b.icon, t: b.name, k: 'board:' + b.id });
-    $('#tree').innerHTML = link({ h: '#/', i: '<img class="emo" src="images/logo.png" alt="">', t: C.name, k: 'home' })
-      + groupedBoards().map(g => (g.cat ? `<div class="ti-cat">${esc(g.cat.name)}</div>` : '') + g.boards.map(bl).join('')).join('')
-      + '<div class="ti-sep" role="separator"></div>'
-      + [{ h: '#/write', i: '✏️', t: '글쓰기', k: 'write' }, { h: '#/guestbook', i: '📖', t: '방명록', k: 'guestbook' }, { h: '#/market', i: '🛒', t: '중고거래 장터', k: 'market' },
-        { h: '#/checkin', i: '📅', t: '출석체크', k: 'checkin' }, { h: '#/shop', i: '🛍', t: '상점', k: 'shop' }, { h: '#/grades', i: '🎖', t: '등급·포인트', k: 'grades' }].map(link).join('')
-      + '<div class="ti-sep" role="separator"></div>'
-      + [{ h: '#/mymap', i: '🗺', t: '나의 노선도', k: 'mymap' }, { h: '#/tools', i: '🧰', t: '덕후 도구', k: 'tools' },
-        { h: '#/photos', i: '📷', t: '사진 모아보기', k: 'photos' }, { h: '#/showcase', i: '📸', t: '출사 사진 갤러리', k: 'showcase' }, 
-        { h: '#/games', i: '🎮', t: '미니게임', k: 'games' }, { h: '#/links', i: '🌐', t: '링크 모음', k: 'links' }, { h: '#/about', i: 'ℹ️', t: '덕질역 소개', k: 'about' },
-        { h: '#/inquiry', i: '📮', t: '문의·건의', k: 'inquiry' }, { h: '#/policy', i: '📜', t: '운영정책', k: 'policy' }].map(link).join('');
+    const fold = folded();
+    const tree = $('#tree');
+    tree.innerHTML = link({ h: '#/', i: '<img class="emo" src="images/logo.png" alt="">', t: C.name, k: 'home' })
+      + `<a class="ti ti-write${active === 'write' ? ' on' : ''}" href="#/write">✏️ 글쓰기</a>`
+      + groupedBoards().map(g => {
+        if (!g.cat) return g.boards.map(bl).join('');
+        const here = g.boards.some(b => 'board:' + b.id === active), shut = fold.has(g.cat.id) && !here;
+        return `<button class="ti-cat ti-fold" type="button" data-fold="${esc(g.cat.id)}" aria-expanded="${!shut}">${esc(g.cat.name)}<i aria-hidden="true">${shut ? '▸' : '▾'}</i></button>`
+          + `<div class="ti-grp"${shut ? ' hidden' : ''}>${g.boards.map(bl).join('')}</div>`;
+      }).join('')
+      + '<div class="ti-cat ti-qh">🧭 바로가기</div>'
+      + `<div class="ti-grid">${QUICK.map(([h, i, t, k]) => `<a class="ti ti-tile${k === active ? ' on' : ''}" href="${h}" title="${esc(t)}"><b>${i}</b><span>${esc(t)}</span></a>`).join('')}</div>`;
+    tree.querySelectorAll('[data-fold]').forEach(bt => bt.onclick = () => {
+      const id = bt.dataset.fold, f = folded(), grp = bt.nextElementSibling, shut = !grp.hidden;
+      grp.hidden = shut; bt.setAttribute('aria-expanded', String(!shut)); bt.querySelector('i').textContent = shut ? '▸' : '▾';
+      if (shut) f.add(id); else f.delete(id);
+      try { localStorage.setItem(FOLD_KEY, JSON.stringify([...f])); } catch (e) {}
+    });
   }
+
 
   /* ---------- 글 목록 표 ---------- */
   function postsTable(list, startNo, showBoard) {
