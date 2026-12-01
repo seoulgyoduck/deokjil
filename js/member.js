@@ -234,6 +234,8 @@
     el.innerHTML = `<h2 class="page-title">👤 내 정보</h2>
       <div class="panel raised mb-info"><div><small>닉네임</small><b>${staff ? '👑 ' : ''}${esc(me.nick)}</b></div><div><small>이메일</small><b>${esc(shownEmail)}</b></div><div><small>구분</small><b>${me.role === 'admin' ? '운영진' : me.role === 'author' ? '글쓴이' : '회원'}</b></div></div>
       ${staff ? '<p><a class="btn" href="admin.html">🛠 관리자 센터</a></p>' : ''}
+      ${me.suspendedUntil && new Date(me.suspendedUntil) > new Date() ? `<div class="msg err">⛔ 이용이 정지된 계정이에요. (${esc(new Date(me.suspendedUntil).toLocaleString('ko-KR'))}까지)${me.suspendReason ? '<br>이유: ' + esc(me.suspendReason) : ''}</div>` : ''}
+      <div class="sub-title"><span>🚉 커뮤니티</span></div><div id="cmPanel"></div>
       <div class="sub-title"><span>🔗 로그인 연동</span></div>
       <div class="mb-links">${ON.map(p => `<div class="mb-link">${PROV[p][1]}<b>${PROV[p][0]}${linked[p] ? `<small class="mb-mail">${esc(linked[p])}</small>` : ''}</b>${acc.providers.includes(p) ? '<span class="mb-on">✓ 연결됨</span>' : `<button class="btn sm" type="button" data-link="${p}">연동하기</button>`}</div>`).join('')}</div>
       <div class="hint">연동하면 다음부터 그 버튼만 눌러서 로그인할 수 있어요.${acc.email ? ' 가입한 이메일과 같은 이메일의 계정은 처음 로그인할 때 자동으로 연결돼요.' : ''}</div>
@@ -249,6 +251,7 @@
         <div class="err-line" role="alert"></div><button class="btn" type="submit">비밀번호 바꾸기</button></form>` : ''}
       <div class="sub-title"><span>🚪 계정</span></div>
       <div class="row"><button class="btn" type="button" data-logout>로그아웃</button>${staff ? '' : ' <button class="btn danger" type="button" data-leave>회원 탈퇴</button>'}</div>`;
+    if (window.Community) window.Community.mePanel(el.querySelector('#cmPanel'));
     el.querySelectorAll('[data-link]').forEach(b => b.onclick = () => busy(b, async () => { try { await A.linkProvider(b.dataset.link); } catch (x) { alertBox(x.message, '연동 실패', '⚠️'); } }));
     const mf = el.querySelector('#mbMail');
     mf.onsubmit = e => { e.preventDefault(); busy(mf.querySelector('[type=submit]'), async () => {
@@ -265,8 +268,9 @@
     el.querySelector('[data-logout]').onclick = async () => { await A.logout(); location.hash = '#/'; location.reload(); };
     const lv = el.querySelector('[data-leave]');
     if (lv) lv.onclick = async () => {
-      if (!(await confirmBox('정말 탈퇴할까요?\n이메일·비밀번호와 내가 쓴 댓글이 지워지고 되돌릴 수 없어요.\n(올린 사진은 운영진에게 삭제를 요청해 주세요)', '회원 탈퇴', '탈퇴하기', '취소'))) return;
-      try { await A.deleteMe(); await alertBox('탈퇴했어요. 그동안 고마웠어요.', '회원 탈퇴', '👋'); location.hash = '#/'; location.reload(); }
+      if (!(await confirmBox('정말 탈퇴할까요?\n이메일·비밀번호, 댓글, 포인트·쪽지가 지워지고 되돌릴 수 없어요.\n(올린 사진은 운영진에게 삭제를 요청해 주세요)', '회원 탈퇴', '탈퇴하기', '취소'))) return;
+      const delPosts = await confirmBox('내가 쓴 글도 지울까요?\n"남기기"를 고르면 글은 "탈퇴한 회원" 이름으로 남아요.', '쓴 글', '글도 지우기', '남기기');
+      try { await A.deleteMe(delPosts); await alertBox('탈퇴했어요. 그동안 고마웠어요.', '회원 탈퇴', '👋'); location.hash = '#/'; location.reload(); }
       catch (x) { alertBox(x.message, '오류', '⚠️'); }
     };
   }

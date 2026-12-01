@@ -103,7 +103,7 @@
     let me = null;
     const userById = id => db.users.find(u => u.id === id);
     const pubUser = u => u && { id: u.id, nick: u.nick || null, role: u.role, verified: u.verified !== false,
-      points: u.points || 0, title: u.title || '', nameColor: u.nameColor || '', avatar: u.avatar || '', suspendedUntil: u.suspendedUntil || null };
+      points: u.points || 0, exp: u.exp || 0, title: u.title || '', nameColor: u.nameColor || '', avatar: u.avatar || '', suspendedUntil: u.suspendedUntil || null };
     const isMem = () => !!me && !!me.nick && (me.verified || me.role === 'admin' || me.role === 'author');
     const codes = {};   /* 데모 모드 인증번호: 메일 대신 화면에 보여 줘요 */
     const newCode = email => (codes[email] = String(Math.floor(100000 + Math.random() * 900000)));
@@ -443,7 +443,7 @@
       authUser = session.user;
       const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
       me = data ? { id: data.id, nick: data.nick || null, role: data.role, verified: data.verified !== false,
-        points: data.points || 0, title: data.title || '', nameColor: data.name_color || '', avatar: data.avatar || '',
+        points: data.points || 0, exp: data.exp || 0, title: data.title || '', nameColor: data.name_color || '', avatar: data.avatar || '',
         suspendedUntil: data.suspended_until || null, suspendReason: data.suspend_reason || '' } : null;
       return me;
     }

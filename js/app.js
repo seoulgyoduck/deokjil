@@ -20,7 +20,8 @@
   const sortPinned = l => [...l].sort((a, b) => (b.pinned - a.pinned) || (new Date(b.created) - new Date(a.created)));
   const isAdmin = () => !!me && me.role === 'admin';
   const isMember = () => !!A.isMember && A.isMember();
-  const canEdit = p => isAdmin() || (!!me && me.role === 'author' && p.authorId === me.id);
+  const canEdit = p => isAdmin() || (!!me && !!p.authorId && p.authorId === me.id);
+  const nickH = (nick, id, o) => window.Community ? window.Community.nickHtml(nick, id, o) : esc(nick);
   const roleMark = r => r === 'admin' ? '👑 ' : r === 'author' ? '✍ ' : '';
   const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '';
   const QUOTES = [
@@ -43,17 +44,22 @@
     $('#tree').innerHTML = link({ h: '#/', i: '<img class="emo" src="images/logo.png" alt="">', t: C.name, k: 'home' })
       + groupedBoards().map(g => (g.cat ? `<div class="ti-cat">${esc(g.cat.name)}</div>` : '') + g.boards.map(bl).join('')).join('')
       + '<div class="ti-sep" role="separator"></div>'
-      + [{ h: '#/photos', i: '📷', t: '사진 모아보기', k: 'photos' }, { h: '#/showcase', i: '📸', t: '출사 사진 갤러리', k: 'showcase' }, 
-        { h: '#/games', i: '🎮', t: '미니게임', k: 'games' }, { h: '#/links', i: '🌐', t: '링크 모음', k: 'links' }, { h: '#/about', i: 'ℹ️', t: '덕질역 소개', k: 'about' }].map(link).join('');
+      + [{ h: '#/write', i: '✏️', t: '글쓰기', k: 'write' }, { h: '#/guestbook', i: '📖', t: '방명록', k: 'guestbook' }, { h: '#/market', i: '🛒', t: '중고거래 장터', k: 'market' },
+        { h: '#/checkin', i: '📅', t: '출석체크', k: 'checkin' }, { h: '#/shop', i: '🛍', t: '상점', k: 'shop' }, { h: '#/grades', i: '🎖', t: '등급·포인트', k: 'grades' }].map(link).join('')
+      + '<div class="ti-sep" role="separator"></div>'
+      + [{ h: '#/mymap', i: '🗺', t: '나의 노선도', k: 'mymap' }, { h: '#/tools', i: '🧰', t: '덕후 도구', k: 'tools' },
+        { h: '#/photos', i: '📷', t: '사진 모아보기', k: 'photos' }, { h: '#/showcase', i: '📸', t: '출사 사진 갤러리', k: 'showcase' }, 
+        { h: '#/games', i: '🎮', t: '미니게임', k: 'games' }, { h: '#/links', i: '🌐', t: '링크 모음', k: 'links' }, { h: '#/about', i: 'ℹ️', t: '덕질역 소개', k: 'about' },
+        { h: '#/inquiry', i: '📮', t: '문의·건의', k: 'inquiry' }, { h: '#/policy', i: '📜', t: '운영정책', k: 'policy' }].map(link).join('');
   }
 
   /* ---------- 글 목록 표 ---------- */
   function postsTable(list, startNo, showBoard) {
     if (!list.length) return '<div class="empty">아직 글이 없어요. 곧 열차가 들어옵니다 <img class="emo" src="images/logo.png" alt=""></div>';
-    return `<table class="tbl"><thead><tr><th class="hide-m" style="width:46px">번호</th><th>제목</th><th class="hide-m" style="width:84px">글쓴이</th><th style="width:90px">날짜</th><th class="hide-m" style="width:50px">조회</th><th style="width:44px">공감</th></tr></thead><tbody>${
+    return `<table class="tbl"><thead><tr><th class="hide-m" style="width:46px">번호</th><th>제목</th><th class="hide-m" style="width:110px">글쓴이</th><th style="width:90px">날짜</th><th class="hide-m" style="width:50px">조회</th><th style="width:44px">공감</th></tr></thead><tbody>${
       list.map((p, i) => `<tr><td class="c hide-m">${p.pinned ? '<span class="pin">📌</span>' : startNo - i}</td>
         <td class="t"><a href="#/post/${esc(p.id)}">${showBoard ? `<small>[${esc((boardOf(p.board) || {}).name || p.board)}]</small> ` : ''}${esc(p.title)}</a>${p.comments ? ` <span class="cnt">[${p.comments}]</span>` : ''}</td>
-        <td class="c hide-m">${p.author ? `<a href="#/author/${encodeURIComponent(p.author)}">${esc(p.author)}</a>` : '-'}</td>
+        <td class="c hide-m">${p.author ? nickH(p.author, p.authorId, { noTitle: true }) : '-'}</td>
         <td class="c">${fmtShort(p.created)}</td><td class="c hide-m">${p.views}</td><td class="c">${p.likes}</td></tr>`).join('')}</tbody></table>`;
   }
   const pager = (base, pg, pages) => pages <= 1 ? '' :
@@ -102,12 +108,12 @@
       <div class="led" aria-label="안내 전광판"><span>${esc(settings.marquee)}${posts[0] ? ' ▶ 새 글: ' + esc(posts[0].title) : ''}</span></div>
       ${departureBoard(posts.slice(0, 6))}
       <div class="panel raised">
-        <b>Since. ${esc(C.since)} · 교통 덕후 서울교덕과 지철덕의 블로그</b>
+        <b>Since. ${esc(C.since)} · 버스·철도를 좋아하는 사람들의 커뮤니티</b>
         <div style="margin-top:6px">${esc(settings.intro).replace(/\n/g, '<br>')}</div>
       </div>
       <div class="cols">
         <div>
-          <div class="sub-title"><span>📋 최근 글</span><a href="#/board/${esc(C.boards[1] ? C.boards[1].id : 'daily')}">더 보기</a></div>
+          <div class="sub-title"><span>📋 최근 글</span><span><a href="#/write">✏️ 글쓰기</a> · <a href="#/board/${esc(C.boards[1] ? C.boards[1].id : 'daily')}">더 보기</a></span></div>
           ${postsTable(latest, posts.length, true)}
         </div>
         <div>
@@ -118,7 +124,7 @@
           </div>
           <div class="sub-title"><span>🔥 인기 글 TOP5</span></div>
           <div class="panel sunken" style="padding:6px 8px">${top.length ? top.map((p, i) => `<div>${i + 1}. <a href="#/post/${esc(p.id)}">${esc(p.title)}</a> <small>(${p.views})</small></div>`).join('') : '아직 없어요'}</div>
-          ${Object.keys(authors).length ? `<div class="sub-title"><span>✍ 글쓴이</span></div><div class="panel raised">${Object.keys(authors).sort((a, b) => authors[b] - authors[a]).map(n => `<div><a href="#/author/${encodeURIComponent(n)}">${esc(n)}</a> <small>(${authors[n]}개)</small></div>`).join('')}</div>` : ''}
+          ${Object.keys(authors).length ? `<div class="sub-title"><span>✍ 많이 쓴 회원</span></div><div class="panel raised">${Object.keys(authors).sort((a, b) => authors[b] - authors[a]).slice(0, 8).map(n => `<div>${nickH(n, (posts.find(p => p.author === n) || {}).authorId)} <small>(${authors[n]}개)</small></div>`).join('')}</div>` : ''}
           <div class="sub-title"><span>🎲 오늘의 덕질 한마디</span></div>
           <div class="panel raised">“${esc(QUOTES[day % QUOTES.length])}”</div>
         </div>
@@ -127,6 +133,7 @@
       ${groupedBoards().map(g => (g.cat ? `<div class="cat-h">📁 ${esc(g.cat.name)}</div>` : '') + `<div class="board-grid">${g.boards.map(b => `<a class="bcard raised" href="#/board/${b.id}"><b>${b.icon} ${esc(b.name)}</b><small>${esc(b.desc)} · ${counts[b.id] || 0}개</small></a>`).join('')}</div>`).join('')}
       ${Object.keys(tags).length ? `<div class="sub-title"><span>🏷️ 태그</span></div><div>${Object.keys(tags).sort((a, b) => tags[b] - tags[a]).slice(0, 24).map(t => `<a class="tag" href="#/tag/${encodeURIComponent(t)}">#${esc(t)} (${tags[t]})</a>`).join('')}</div>` : ''}`;
     startDepClock();
+    if (window.Tools) window.Tools.afterHome(posts);
     setStatus(`글 ${posts.length}개`, `오늘 ${visit.today} / 전체 ${visit.total}`);
   }
 
@@ -138,7 +145,7 @@
     const ps = C.pageSize, pages = Math.max(1, Math.ceil(list.length / ps)), pg = Math.min(Math.max(1, +page || 1), pages);
     content.innerHTML = `
       <h2 class="page-title">${b.icon} ${esc(b.name)}</h2>
-      <div style="margin-bottom:8px;color:#444">${esc(b.desc)}</div>
+      <div class="row" style="margin-bottom:8px;justify-content:space-between"><span class="hint">${esc(b.desc)}</span>${!window.Community || window.Community.canWriteBoard(b) ? `<a class="btn primary sm" href="#/write/${esc(b.id)}">✏️ 글쓰기</a>` : ''}</div>
       ${postsTable(list.slice((pg - 1) * ps, pg * ps), list.length - (pg - 1) * ps, false)}
       ${pager('#/board/' + id, pg, pages)}`;
     setStatus(`${list.length}개 개체`, '');
@@ -168,8 +175,8 @@
       <div class="post-head">
         <a href="#/board/${esc(b.id)}">${b.icon} ${esc(b.name)}</a>
         <h1 class="post-title">${p.pinned ? '<span class="pin">📌</span> ' : ''}${esc(p.title)}</h1>
-        <div class="post-meta">${p.author ? `<span>✍ <a href="#/author/${encodeURIComponent(p.author)}">${esc(p.author)}</a></span>` : ''}<span>🕒 ${fmtDate(p.created)}${p.updated ? ' (수정 ' + fmtShort(p.updated) + ')' : ''}</span><span>👁 조회 <span id="pv">${p.views}</span></span>
-          ${canEdit(p) ? `<a href="admin.html#/edit/${esc(p.id)}">✏ 수정</a>` : ''}</div>
+        <div class="post-meta">${p.author ? `<span>✍ ${nickH(p.author, p.authorId)}</span>` : ''}<span>🕒 ${fmtDate(p.created)}${p.updated ? ' (수정 ' + fmtShort(p.updated) + ')' : ''}</span><span>👁 조회 <span id="pv">${p.views}</span></span>
+          ${canEdit(p) ? `<a href="#/edit/${esc(p.id)}">✏ 수정</a> <a href="javascript:void 0" role="button" id="delPost">🗑 삭제</a>` : ''}</div>
       </div>
       <div class="share-banner" role="note"><span class="em">🚌</span><div>
         <div><b class="g">이 글은 출처를 남기시면 퍼가실 수 있습니다.</b></div>
@@ -177,7 +184,7 @@
         <div><b class="b">공감과 댓글은 저에게 큰 힘이 됩니다.</b></div></div></div>
       <div class="post-body">${renderBody(p.body)}</div>
       ${(p.tags || []).length ? `<div style="margin-top:12px">${p.tags.map(t => `<a class="tag" href="#/tag/${encodeURIComponent(t)}">#${esc(t)}</a>`).join('')}</div>` : ''}
-      <div class="like-wrap"><button class="btn primary" id="likeBtn" type="button"></button> <button class="btn" id="copyBtn" type="button">🔗 주소 복사</button></div>
+      <div class="like-wrap"><button class="btn primary" id="likeBtn" type="button"></button> <button class="btn" id="bmBtn" type="button">🔖 스크랩</button> <button class="btn" id="copyBtn" type="button">🔗 주소 복사</button>${me && p.authorId !== me.id ? ' <button class="btn" id="repBtn" type="button">🚨 신고</button>' : ''}</div>
       <div id="cbox"></div>
       <div class="navrows">
         ${newer ? `<div>▲ 다음 글: <a href="#/post/${esc(newer.id)}">${esc(newer.title)}</a></div>` : ''}
@@ -187,7 +194,16 @@
     const likeBtn = $('#likeBtn');
     const drawLike = q => { likeBtn.textContent = (q.liked ? '💙 공감함 ' : '🤍 공감 ') + q.likes; likeBtn.classList.toggle('on', q.liked); };
     drawLike(p);
-    likeBtn.onclick = async () => { try { drawLike(await A.toggleLike(p.id)); } catch (e) { alertBox(e.message, '오류', '⚠️'); } };
+    likeBtn.onclick = async () => { if (!isMember()) return window.Member.open('login'); try { drawLike(await A.toggleLike(p.id)); } catch (e) { alertBox(e.message, '오류', '⚠️'); } };
+    const bmBtn = $('#bmBtn');
+    const drawBm = on => { bmBtn.textContent = on ? '🔖 스크랩함' : '🔖 스크랩'; bmBtn.classList.toggle('on', on); };
+    if (isMember() && A.bookmarkIds) A.bookmarkIds().then(ids => drawBm(ids.map(String).includes(String(p.id)))).catch(() => {});
+    bmBtn.onclick = async () => { if (!isMember()) return window.Member.open('login'); try { drawBm(await A.toggleBookmark(p.id)); } catch (e) { alertBox(e.message, '오류', '⚠️'); } };
+    const rp = $('#repBtn'); if (rp) rp.onclick = () => window.Community.reportDialog('post', p.id, `「${p.title}」 글을 신고해요.`);
+    const dp = $('#delPost'); if (dp) dp.onclick = async () => {
+      if (!(await confirmBox(`"${p.title}" 글을 삭제할까요?\n되돌릴 수 없어요.`, '글 삭제', '삭제', '취소'))) return;
+      try { await A.deletePost(p.id); location.hash = '#/board/' + encodeURIComponent(p.board); } catch (e) { alertBox(e.message, '오류', '⚠️'); }
+    };
     $('#copyBtn').onclick = async () => {
       try { await navigator.clipboard.writeText(location.href); alertBox('주소를 복사했어요. 퍼 가실 땐 출처를 밝혀 주세요!', '복사 완료', '✅'); }
       catch (e) { alertBox(location.href, '주소', '🔗'); }
@@ -205,21 +221,22 @@
       const roots = list.filter(c => !c.parentId), kids = id => list.filter(c => c.parentId === id);
       const visible = list.filter(c => c.status === 'ok').length;
       const item = (c, reply) => `<div class="cmt${reply ? ' reply' : ''}" data-id="${esc(c.id)}" data-nick="${esc(c.nick)}">
-        <div class="cmt-h"><b class="nick${c.role && c.role !== 'user' ? ' admin' : ''}">${roleMark(c.role)}${esc(c.nick)}</b><span class="date">${fmtDate(c.created)}</span>
+        <div class="cmt-h"><span class="nick">${c.userId ? nickH(c.nick, c.userId) : esc(c.nick)}</span><span class="date">${fmtDate(c.created)}</span>
           ${c.status === 'pending' ? '<span class="pending-tag">🕓 검토 대기 중 (관리자에게만 보여요)</span>' : ''}
-          <span class="acts"><a data-act="reply" role="button" tabindex="0">답글</a>${isAdmin() || (me && c.userId && c.userId === me.id) ? '<a data-act="del" role="button" tabindex="0">삭제</a>' : ''}</span></div>
+          <span class="acts">${isMember() ? '<a data-act="reply" role="button" tabindex="0">답글</a>' : ''}${isAdmin() || (me && c.userId && c.userId === me.id) ? '<a data-act="del" role="button" tabindex="0">삭제</a>' : ''}${me && c.userId !== me.id ? '<a data-act="rep" role="button" tabindex="0">신고</a>' : ''}</span></div>
         <div class="cmt-b">${emoji(esc(c.body))}</div></div>`;
       box.innerHTML = `<div class="cmt-head">💬 ${word} ${visible}</div>
         ${roots.length ? roots.map(r => item(r, false) + kids(r.id).map(k => item(k, true)).join('')).join('') : `<div class="empty">첫 ${word}을 남겨 보세요!</div>`}
-        <div data-form-slot>${formHtml(null)}</div>`;
+        <div data-form-slot>${isMember() ? formHtml(null) : `<div class="cmt-form raised" style="text-align:center">🔒 ${word}은 로그인한 회원만 쓸 수 있어요. <button class="btn primary sm" type="button" data-login>로그인</button></div>`}</div>`;
       bindForm(box.querySelector('[data-form-slot]'), null);
+      const lg = box.querySelector('[data-login]'); if (lg) lg.onclick = () => window.Member.open('login');
     }
     function formHtml(parentNick) {
       return `<form class="cmt-form raised${parentNick ? ' inline' : ''}">
-        <label for="cb-t" style="font-weight:bold">${parentNick ? '↪ ' + esc(parentNick) + '님에게 답글' : (isMember() ? esc(me.nick) + ' 이름으로 ' : '익명으로 ') + word + ' 쓰기'}</label>
+        <label for="cb-t" style="font-weight:bold">${parentNick ? '↪ ' + esc(parentNick) + '님에게 답글' : esc(me.nick) + ' 이름으로 ' + word + ' 쓰기'}</label>
         <textarea class="input" maxlength="${C.commentMax}" ${parentNick ? '' : 'id="cb-t"'} name="body" placeholder="${opts.guest ? '다녀가신 흔적을 남겨 주세요 :)' : '따뜻한 한마디를 남겨 주세요 :)'}" required></textarea>
         <div class="row"><small class="cnt-ind" style="color:#555">0 / ${C.commentMax}</small><span class="row">${parentNick ? '<button class="btn sm" type="button" data-cancel>취소</button>' : ''}<button class="btn primary sm" type="submit">등록</button></span></div>
-        <small style="color:#777">${isMember() ? '가입한 닉네임으로 등록돼요.' : '닉네임은 접속 IP로 자동 정해져요. (IP는 공개되지 않아요) <a href="#/me">로그인</a>하면 내 닉네임으로 남길 수 있어요.'}</small><div class="err-line" role="alert"></div></form>`;
+        <small style="color:#777">댓글 +2P · 운영정책에 맞지 않는 댓글은 지워질 수 있어요.</small><div class="err-line" role="alert"></div></form>`;
     }
     function bindForm(slot, parentId) {
       const f = slot.querySelector('form'); if (!f) return;
@@ -231,6 +248,7 @@
         const btn = f.querySelector('[type=submit]'); btn.disabled = true;
         try {
           const c = await A.addComment(target, parentId, f.body.value);
+          if (A.refresh) A.refresh().then(refreshUser).catch(() => {});
           if (c.status === 'pending') await alertBox('표현을 확인하기 위해 운영진 검토 후에 표시돼요.', '검토 대기', '🕓');
           await draw();
         } catch (x) { f.querySelector('.err-line').textContent = '⚠ ' + x.message; btn.disabled = false; }
@@ -239,6 +257,7 @@
     box.addEventListener('click', async e => {
       const a = e.target.closest('[data-act]'); if (!a) return;
       const cm = a.closest('.cmt'), id = cm.dataset.id;
+      if (a.dataset.act === 'rep') { window.Community.reportDialog('comment', id, '댓글을 신고해요: ' + (cm.querySelector('.cmt-b') || {}).textContent.slice(0, 40)); return; }
       if (a.dataset.act === 'del') {
         if (!(await confirmBox('이 댓글을 삭제할까요?\n(달린 답글도 함께 지워져요)', '삭제 확인'))) return;
         try { await A.deleteComment(id); await draw(); } catch (x) { alertBox(x.message, '오류', '⚠️'); }
@@ -282,13 +301,14 @@
       <div class="panel raised"><b>${esc(C.name)}</b> — ${esc(C.subtitle)}<br>Since. ${esc(C.since)} — 버스와 철도를 좋아하는 교통 덕후가 쓰는 기록장이에요.</div>
       <div class="sub-title"><span>🚏 이용 안내</span></div>
       <div class="panel sunken">
-        <p>• 글은 글쓴이(운영진)만 쓸 수 있어요. 글쓴이 이름을 누르면 그 사람 글만 모아 볼 수 있어요.</p>
-        <p>• 가입 없이 댓글·대댓글·공감을 쓸 수 있어요. 닉네임은 접속 IP로 만든 '익명 xxxx'로 자동 정해져요.</p>
-        <p>• 회원으로 가입하면(이메일·Google·GitHub) 댓글과 미니게임 랭킹에 내 닉네임이 표시되고, 출사 사진 갤러리에 사진을 올릴 수 있어요. 올린 사진은 운영진이 확인한 뒤에 공개돼요.</p>
-        <p>• 심한 욕설이 포함된 댓글은 운영자가 확인할 때까지 보류돼요.</p>
+        <p>• 덕질역은 버스·철도를 좋아하는 사람들이 함께 쓰는 커뮤니티예요. 글은 누구나 읽을 수 있어요.</p>
+        <p>• 글쓰기·댓글·공감·쪽지·장터·미니게임 랭킹은 <b>로그인한 회원</b>만 할 수 있어요. 가입은 이메일·Google·GitHub로 해요.</p>
+        <p>• 공지사항은 운영진만 쓰고, 나머지 게시판은 회원 누구나 쓸 수 있어요. 닉네임을 누르면 그 회원의 프로필과 쓴 글을 볼 수 있어요.</p>
+        <p>• 글·댓글·출석으로 포인트를 모아 등급을 올리고, 상점에서 칭호와 닉네임 색을 살 수 있어요. (<a href="#/grades">등급 안내</a>)</p>
+        <p>• 심한 욕설이 포함된 댓글은 운영자가 확인할 때까지 보류돼요. 문제가 있는 글은 🚨 신고해 주세요. (<a href="#/policy">운영정책</a>)</p>
         <p>• 글을 퍼 가실 땐 출처만 밝혀 주세요.</p>
       </div>
-      <div class="sub-title"><span>⌨️ 글 쓰는 법 (글쓴이용)</span></div>
+      <div class="sub-title"><span>⌨️ 글 쓰는 법</span></div>
       <div class="panel sunken">
         <p><b># 큰 제목</b> · <b>## 작은 제목</b> · <b>**굵게**</b> · <b>*기울임*</b> · <b>~~취소선~~</b> · <b>==강조==</b> · <b>\`코드\`</b></p>
         <p><b>&gt; 인용</b> · <b>- 목록</b> · <b>1. 번호 목록</b> · <b>- [ ] 체크리스트</b> · <b>---</b> 구분선 · <b>[글자](주소)</b> 링크</p>
@@ -297,6 +317,7 @@
     setStatus('', '');
   }
   async function viewAuthor(nick) {
+    if (window.Community) { location.replace('#/user/' + encodeURIComponent(nick)); return; }
     const list = sortPinned((await A.listPosts()).filter(p => p.author === nick));
     setAddr('글쓴이\\' + nick, nick + '의 글');
     content.innerHTML = `<h2 class="page-title">✍ ${esc(nick)}의 글</h2>${postsTable(list, list.length, true)}`;
@@ -314,6 +335,7 @@
     if (window.AdminGames) window.AdminGames.stop();
     content.innerHTML = '<div class="loading">⏳ 열차 들어오는 중…</div>';
     try {
+      if (window.Community) await window.Community.loadProfiles();
       if (!p || p === 'home') { buildTree('home'); await viewHome(); if (window.Photos) window.Photos.homeStrip(document.getElementById('phStrip')); }
       else if (p === 'board') { buildTree('board:' + a); await viewBoard(a, b); }
       else if (p === 'post') await viewPost(a);
@@ -329,20 +351,38 @@
           <div class="gm-cards"><a class="gm-card" href="#/games/subway"><span class="gm-ic">🚇</span><b>지하철 운전 시뮬레이터</b><small>3호선 양재→수서 · ATC·DSD·PSD까지 실제처럼! 일시정지(P)·랭킹 지원</small></a></div>`;
       }
       else if (p === 'me') { buildTree(''); setAddr('', '내 정보'); window.Member.page(content); }
+      else if (window.Community && window.Community.handles(p)) { if (!['user', 'write', 'edit'].includes(p)) buildTree(p); await window.Community.route(p, a, b); }
+      else if (p === 'market' && window.Market) { buildTree('market'); await window.Market.route(a, b); }
+      else if (p === 'mymap' && window.MyMap) { buildTree('mymap'); setAddr('', '나의 노선도'); await window.MyMap.route(a); }
+      else if (window.Tools && window.Tools.handles(p)) { buildTree('tools'); await window.Tools.route(p, a, b); }
       else if (p === 'links') { buildTree('links'); viewLinks(); }
       else if (p === 'about') { buildTree('about'); viewAbout(); }
       else { buildTree(''); notFound(); }
       content.scrollTop = 0;
+      refreshBadges();
     } catch (e) { console.error(e); content.innerHTML = errBox(e); }
   }
 
   /* ---------- 로그인 상태 · 방문자 · 랜덤 글 ---------- */
+  async function refreshBadges() {
+    const n = $('#bNotif'), d = $('#bDm'); if (!n || !d) return;
+    n.hidden = d.hidden = !isMember(); if (!isMember() || !A.unreadCounts) return;
+    try {
+      const c = await A.unreadCounts();
+      const put = (el, k) => { const b = el.querySelector('.cm-badge'); b.hidden = !c[k]; b.textContent = c[k] > 99 ? '99+' : c[k]; };
+      put(n, 'notif'); put(d, 'dm');
+      const t = (c.notif || 0) + (c.dm || 0); document.title = document.title.replace(/^\(\d+\+?\) /, '');
+      if (t) document.title = `(${t > 99 ? '99+' : t}) ` + document.title;
+    } catch (e) {}
+  }
   function refreshUser() {
+    me = A.me();
+    refreshBadges();
     $('#trayVisit').textContent = `오늘 ${visit.today} / 전체 ${visit.total}`;
     const mb = $('#meBtn');
     if (mb) {
       mb.hidden = false;
-      if (isMember()) { mb.textContent = (isAdmin() ? '👑 ' : '👤 ') + me.nick; mb.title = '내 정보'; mb.onclick = () => { location.hash = '#/me'; }; }
+      if (isMember()) { const g = A.gradeOf ? A.gradeOf(me.exp) : null; mb.textContent = (isAdmin() ? '👑 ' : g ? g.icon + ' ' : '👤 ') + me.nick; mb.title = '내 정보'; mb.onclick = () => { location.hash = '#/me'; }; }
       else if (A.pending && A.pending()) { mb.textContent = '✋ 가입 마무리'; mb.title = '가입을 마저 끝내요'; mb.onclick = () => window.Member.complete(); }
       else { mb.textContent = '🔑 로그인'; mb.title = '로그인 · 회원가입'; mb.onclick = () => window.Member.open('login'); }
     }
@@ -358,6 +398,10 @@
 
   /* ---------- 시작 ---------- */
   (async function init() {
+    if (window.Community) window.Community.init({ content, buildTree, setAddr, notFound, postsTable, mountComments, route: () => route(), refreshUser, refreshBadges, errBox });
+    if (window.Market) window.Market.init({ content, buildTree, setAddr, notFound, route: () => route(), errBox });
+    if (window.MyMap) window.MyMap.init({ content, setAddr, errBox });
+    if (window.Tools) window.Tools.init({ content, setAddr, postsTable, errBox });
     bindChrome(); buildTree('home');
     try {
       await A.init(); me = A.me();
@@ -371,6 +415,7 @@
     }
     if (A.fallback) console.warn('Supabase 라이브러리를 불러오지 못해 로컬 데모 모드로 열었어요.');
     refreshUser();
+    setInterval(() => { if (!document.hidden) refreshBadges(); }, 60000);
     window.addEventListener('hashchange', route);
     route();
     if (A.authError) alertBox('로그인하지 못했어요: ' + A.authError, '로그인', '⚠️');

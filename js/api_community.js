@@ -27,6 +27,7 @@
     function addPoints(uid, delta, reason, ref) {
       const u = user(uid); if (!u || !delta) return;
       u.points = Math.max(0, (u.points || 0) + delta);
+      if (reason !== 'shop') u.exp = Math.max(0, (u.exp || 0) + delta);
       db().pointLog.push({ userId: uid, delta, reason, ref: ref || '', created: new Date().toISOString() });
       if (me() && me().id === uid) refreshMe();
     }
@@ -70,11 +71,11 @@
 
     return Object.assign(common, {
       async profileMap() {
-        const m = new Map(); X.db().users.forEach(u => m.set(u.id, { nick: u.nick, role: u.role, points: u.points || 0, title: u.title || '', nameColor: u.nameColor || '' })); return m;
+        const m = new Map(); X.db().users.forEach(u => m.set(u.id, { nick: u.nick, role: u.role, points: u.points || 0, exp: u.exp || 0, title: u.title || '', nameColor: u.nameColor || '' })); return m;
       },
       async getProfile(nick) {
         const u = X.db().users.find(x => x.nick && x.nick.toLowerCase() === String(nick || '').toLowerCase()); if (!u) return null;
-        return { id: u.id, nick: u.nick, role: u.role, points: u.points || 0, title: u.title || '', nameColor: u.nameColor || '', avatar: u.avatar || '', bio: u.bio || '',
+        return { id: u.id, nick: u.nick, role: u.role, points: u.points || 0, exp: u.exp || 0, title: u.title || '', nameColor: u.nameColor || '', avatar: u.avatar || '', bio: u.bio || '',
           joined: u.created, suspendedUntil: u.suspendedUntil || null,
           stats: { posts: X.db().posts.filter(p => p.authorId === u.id).length, comments: X.db().comments.filter(c => c.userId === u.id && c.status === 'ok').length, checkins: db().checkins.filter(c => c.userId === u.id).length } };
       },
@@ -184,7 +185,7 @@
         if (days > 0) notify(uid, 'system', '운영진', `이용이 ${days}일 정지됐어요. 이유: ${reason || ''}`, '#/me'); X.save();
       },
       async adjustPoints(uid, delta, reason) { addPoints(uid, delta, 'staff', reason); notify(uid, 'system', '운영진', `포인트 ${delta > 0 ? '+' : ''}${delta}P: ${reason || ''}`, '#/me'); X.save(); },
-      async memberList() { return X.db().users.map(u => ({ id: u.id, nick: u.nick, role: u.role, points: u.points || 0, suspendedUntil: u.suspendedUntil || null, suspendReason: u.suspendReason || '', created: u.created })); }
+      async memberList() { return X.db().users.map(u => ({ id: u.id, nick: u.nick, role: u.role, points: u.points || 0, exp: u.exp || 0, suspendedUntil: u.suspendedUntil || null, suspendReason: u.suspendReason || '', created: u.created })); }
     });
   }
 
@@ -194,19 +195,19 @@
     const me = () => X.me();
     const err = e => { const m = (e && e.message) || ''; if (/relation .* does not exist|schema cache|function .* does not exist/i.test(m)) return new Error('커뮤니티 기능이 아직 준비되지 않았어요. (v22_community.sql 실행 필요)'); return new Error(X.authMsg(m)); };
     const ok = r => { if (r.error) throw err(r.error); return r.data; };
-    const PCOLS = 'id,nick,role,points,title,name_color';
+    const PCOLS = 'id,nick,role,points,exp,title,name_color';
 
     return Object.assign(common, {
       async profileMap() {
         const r = await sb.from('profiles').select(PCOLS);
-        const m = new Map(); (r.data || []).forEach(x => m.set(x.id, { nick: x.nick, role: x.role, points: x.points || 0, title: x.title || '', nameColor: x.name_color || '' })); return m;
+        const m = new Map(); (r.data || []).forEach(x => m.set(x.id, { nick: x.nick, role: x.role, points: x.points || 0, exp: x.exp || 0, title: x.title || '', nameColor: x.name_color || '' })); return m;
       },
       async getProfile(nick) {
         const p = ok(await sb.from('profiles').select(PCOLS + ',avatar,bio,created_at,suspended_until').ilike('nick', String(nick || '').replace(/[%_\\]/g, '\\$&')).maybeSingle());
         if (!p) return null;
         let stats = { posts: 0, comments: 0, checkins: 0 };
         try { stats = ok(await sb.rpc('member_stats', { uid: p.id })) || stats; } catch (e) {}
-        return { id: p.id, nick: p.nick, role: p.role, points: p.points || 0, title: p.title || '', nameColor: p.name_color || '', avatar: p.avatar || '', bio: p.bio || '', joined: p.created_at, suspendedUntil: p.suspended_until, stats };
+        return { id: p.id, nick: p.nick, role: p.role, points: p.points || 0, exp: p.exp || 0, title: p.title || '', nameColor: p.name_color || '', avatar: p.avatar || '', bio: p.bio || '', joined: p.created_at, suspendedUntil: p.suspended_until, stats };
       },
       async saveBio(text) { const m = needLogin(); text = String(text || ''); if (text.length > BIO_MAX) throw new Error(`자기소개는 ${BIO_MAX}자까지 쓸 수 있어요.`); ok(await sb.from('profiles').update({ bio: text }).eq('id', m.id)); },
       async saveAvatar(url) { const m = needLogin(); if (!okAvatar(url)) throw new Error('사진 형식이 올바르지 않거나 너무 커요.'); ok(await sb.from('profiles').update({ avatar: url }).eq('id', m.id)); await X.loadMe(); },
@@ -303,12 +304,28 @@
       async setSuspension(uid, days, reason) { ok(await sb.rpc('set_suspension', { p_uid: uid, p_days: days | 0, p_reason: reason || '' })); },
       async adjustPoints(uid, delta, reason) { ok(await sb.rpc('staff_adjust_points', { p_uid: uid, p_delta: delta | 0, p_reason: reason || '' })); },
       async memberList() {
-        return ok(await sb.from('profiles').select('id,nick,role,points,suspended_until,suspend_reason,created_at').order('created_at', { ascending: false }))
-          .map(u => ({ id: u.id, nick: u.nick, role: u.role, points: u.points || 0, suspendedUntil: u.suspended_until, suspendReason: u.suspend_reason || '', created: u.created_at }));
+        return ok(await sb.from('profiles').select('id,nick,role,points,exp,suspended_until,suspend_reason,created_at').order('created_at', { ascending: false }))
+          .map(u => ({ id: u.id, nick: u.nick, role: u.role, points: u.points || 0, exp: u.exp || 0, suspendedUntil: u.suspended_until, suspendReason: u.suspend_reason || '', created: u.created_at }));
       }
     });
     function inqOut(q) { return { id: q.id, userId: q.user_id, nick: q.nick, category: q.category, title: q.title, body: q.body, reply: q.reply, status: q.status, created: q.created_at, replied: q.replied_at }; }
   }
 
   Object.assign(A, A.mode === 'supabase' ? supa() : local());
+
+  /* 내 정보(포인트·칭호) 다시 읽기 */
+  A.refresh = async () => { if (A.mode === 'supabase') await X.loadMe(); else { const m = X.me(); const u = m && X.userById(m.id); if (u) X.setMe(u); } return A.me(); };
+
+  /* 차단한 회원의 글·댓글은 목록에서 빼요 (운영진 화면은 opt.all 로 모두) */
+  const _lp = A.listPosts, _lc = A.listComments;
+  A.listPosts = async opt => {
+    const [l, bl] = await Promise.all([_lp.call(A, opt), A.blockList().catch(() => [])]);
+    if (!bl.length || (opt && opt.all)) return l;
+    const s = new Set(bl); return l.filter(p => !s.has(p.authorId));
+  };
+  A.listComments = async target => {
+    const [l, bl] = await Promise.all([_lc.call(A, target), A.blockList().catch(() => [])]);
+    if (!bl.length) return l;
+    const s = new Set(bl); return l.filter(c => !s.has(c.userId));
+  };
 })();

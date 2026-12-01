@@ -13,6 +13,8 @@ create extension if not exists pgcrypto with schema extensions;
 alter table public.profiles add column if not exists bio text not null default '';
 alter table public.profiles add column if not exists avatar text not null default '';
 alter table public.profiles add column if not exists points int not null default 0;
+-- exp: 지금까지 모은 포인트(상점에서 써도 줄지 않아요). 등급은 exp 기준
+alter table public.profiles add column if not exists exp int not null default 0;
 alter table public.profiles add column if not exists title text not null default '';
 alter table public.profiles add column if not exists name_color text not null default '';
 alter table public.profiles add column if not exists notif_prefs jsonb not null default '{}'::jsonb;
@@ -54,7 +56,7 @@ begin
   if coalesce(current_setting('deokjil.sys', true), '') = '1' then return new; end if;
   new.id := old.id; new.nick := old.nick; new.created_at := old.created_at; new.verified := old.verified;
   if old.id = auth.uid() or old.role = 'admin' then new.role := old.role; end if;
-  new.points := old.points; new.title := old.title; new.name_color := old.name_color;
+  new.points := old.points; new.exp := old.exp; new.title := old.title; new.name_color := old.name_color;
   if not public.is_admin() then new.suspended_until := old.suspended_until; new.suspend_reason := old.suspend_reason; end if;
   if old.id <> auth.uid() and not public.is_admin() then
     new.bio := old.bio; new.avatar := old.avatar; new.notif_prefs := old.notif_prefs;
@@ -84,7 +86,8 @@ declare v int;
 begin
   if p_uid is null or p_delta = 0 then return null; end if;
   perform set_config('deokjil.sys', '1', true);
-  update public.profiles set points = greatest(0, points + p_delta) where id = p_uid returning points into v;
+  update public.profiles set points = greatest(0, points + p_delta),
+    exp = greatest(0, exp + case when p_reason = 'shop' then 0 else p_delta end) where id = p_uid returning points into v;
   perform set_config('deokjil.sys', '', true);
   if v is null then return null; end if;
   insert into public.point_log (user_id, delta, reason, ref) values (p_uid, p_delta, coalesce(p_reason, ''), coalesce(p_ref, ''));

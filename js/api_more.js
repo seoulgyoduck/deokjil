@@ -1,0 +1,217 @@
+/* ==========================================================
+   api_more.js — 덕질 장터 · 나의 노선도 데이터 (window.API 에 더해요)
+   로컬 데모 모드(localStorage)와 Supabase 모드(v23_market_mymap.sql) 양쪽을 같은 모양으로 제공해요.
+   ========================================================== */
+(function () {
+  'use strict';
+  const A = window.API, C = window.SITE_CONFIG;
+  if (!A || !A._x) return;
+  const X = A._x;
+  const me = () => X.me();
+  const needLogin = () => { const m = me(); if (!m || !A.isMember()) throw new Error('로그인한 회원만 할 수 있어요.'); return m; };
+  const M = () => C.market || {};
+  const LIVE = ['selling', 'reserved', 'sold'];
+
+  function marketCheck(d) {
+    const v = {
+      title: String(d.title || '').trim(), category: d.category, price: Math.trunc(Number(d.price)), cond: d.cond, method: d.method,
+      region: String(d.region || '').trim(), body: String(d.body || '').trim(), images: (d.images || []).slice(0, M().maxImages || 4)
+    };
+    if (v.title.length < 2 || v.title.length > 60) throw new Error('제목은 2~60자로 써 주세요.');
+    if (!(M().categories || []).some(c => c.id === v.category)) throw new Error('종류를 골라 주세요.');
+    if (!Number.isFinite(v.price) || v.price < 0 || v.price > 99999999) throw new Error('가격을 숫자로 적어 주세요. (나눔은 0)');
+    if (v.body.length < 5 || v.body.length > 2000) throw new Error('설명은 5~2000자로 써 주세요.');
+    if (/01[016789][\s.-]?\d{3,4}[\s.-]?\d{4}|[\w.%+-]+@[\w.-]+\.[a-z]{2,}|\d{3,6}-\d{2,6}-\d{4,8}/i.test(v.title + ' ' + v.body)) throw new Error('전화번호·계좌번호·이메일은 쓸 수 없어요. 연락은 쪽지로 받아 주세요.');
+    return v;
+  }
+  function cleanTrip(d) {
+    d = d || {};
+    const date = String(d.date || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date).getTime())) throw new Error('날짜를 확인해 주세요.');
+    if (new Date(date).getTime() > Date.now() + 2 * 864e5) throw new Error('미래 날짜는 기록할 수 없어요.');
+    const legs = Array.isArray(d.legs) ? d.legs : [];
+    if (!legs.length) throw new Error('구간을 하나 이상 적어 주세요.');
+    if (legs.length > 8) throw new Error('구간은 8개(환승 7번)까지 적을 수 있어요.');
+    return {
+      date, note: String(d.note || '').trim().slice(0, 60),
+      legs: legs.map((l, i) => {
+        const mode = ['line', 'train', 'bus'].includes(l && l.mode) ? l.mode : '';
+        const ref = String((l && l.ref) || '').trim().slice(0, 40), label = String((l && l.label) || '').trim().slice(0, 40);
+        const from = String((l && l.from) || '').trim().slice(0, 20), to = String((l && l.to) || '').trim().slice(0, 20);
+        if (!mode || !ref || !label) throw new Error(`${i + 1}번째 구간의 노선(교통수단)을 골라 주세요.`);
+        if (!from || !to) throw new Error(`${i + 1}번째 구간의 출발과 도착을 적어 주세요.`);
+        return { mode, ref, label, from, to };
+      })
+    };
+  }
+
+  /* ====================== 로컬 데모 ====================== */
+  function local() {
+    const db = () => { const d = X.db(); ['market', 'marketReviews', 'marketReports', 'routeMarks', 'trips'].forEach(k => { d[k] = d[k] || []; }); return d; };
+    const user = id => X.userById(id);
+    const row = i => { const m = me(); return Object.assign({}, i, { mine: !!m && i.sellerId === m.id, isBuyer: !!m && i.buyerId === m.id }); };
+    return {
+      async marketList(o) {
+        o = o || {}; const low = String(o.q || '').toLowerCase();
+        return db().market.filter(i => LIVE.includes(i.status) && (!o.category || i.category === o.category) && (!o.onlySale || i.status !== 'sold') && (!low || (i.title + ' ' + i.body).toLowerCase().includes(low)))
+          .sort((a, b) => new Date(b.bumped) - new Date(a.bumped)).map(row);
+      },
+      async marketGet(id, count) {
+        const i = db().market.find(x => x.id === id); if (!i) return null;
+        const m = me(); if (!LIVE.includes(i.status) && !(m && (i.sellerId === m.id || m.role === 'admin'))) return null;
+        if (count && LIVE.includes(i.status)) { i.views = (i.views || 0) + 1; X.save(); }
+        return row(i);
+      },
+      async marketMine() { const m = me(); if (!m) return []; return db().market.filter(i => i.sellerId === m.id && i.status !== 'removed').reverse().map(row); },
+      async marketPost(d) {
+        const m = needLogin(); if (!d.agree) throw new Error('금지 품목·안전 수칙을 확인해 주세요.'); const v = marketCheck(d);
+        const now = new Date().toISOString();
+        const it = Object.assign(v, { id: X.uid(), sellerId: m.id, seller: m.nick, status: 'selling', views: 0, created: now, bumped: now, buyerId: null, buyer: '' });
+        db().market.push(it); X.save(); return { id: it.id };
+      },
+      async marketEdit(id, d) { const m = needLogin(); const i = db().market.find(x => x.id === id && x.sellerId === m.id); if (!i) throw new Error('고칠 수 없는 글이에요.'); Object.assign(i, marketCheck(d), { updated: new Date().toISOString() }); X.save(); },
+      async marketSetStatus(id, status, buyer) {
+        const m = needLogin(); const i = db().market.find(x => x.id === id && x.sellerId === m.id); if (!i) throw new Error('바꿀 수 없는 글이에요.');
+        let b = null; if (status === 'sold' && buyer) { b = X.db().users.find(u => u.nick && u.nick.toLowerCase() === buyer.toLowerCase()); if (!b) throw new Error('그런 닉네임의 회원이 없어요. 모르면 비워 두세요.'); }
+        Object.assign(i, { status, buyerId: b ? b.id : null, buyer: b ? b.nick : '' }); X.save();
+      },
+      async marketBump(id) { const m = needLogin(); const i = db().market.find(x => x.id === id && x.sellerId === m.id); if (!i) return; if (Date.now() - new Date(i.bumped) < 864e5) throw new Error('끌어올리기는 하루에 한 번만 할 수 있어요.'); i.bumped = new Date().toISOString(); X.save(); },
+      async marketDelete(id) { const m = needLogin(); const i = db().market.find(x => x.id === id && (x.sellerId === m.id || m.role === 'admin')); if (i) { i.status = 'removed'; X.save(); } },
+      async marketReport(id, reason, note) {
+        const m = needLogin(); if (db().marketReports.some(r => r.itemId === id && r.reporterId === m.id)) throw new Error('이미 신고했어요.');
+        db().marketReports.push({ itemId: id, reporterId: m.id, reporter: m.nick, reason, note: note || '', dismissed: false, created: new Date().toISOString() });
+        const n = db().marketReports.filter(r => r.itemId === id && !r.dismissed).length; const i = db().market.find(x => x.id === id);
+        if (n >= (M().reportHide || 3) && i) { i.status = 'hidden'; i.hiddenWhy = '신고 누적'; } X.save(); return { count: n };
+      },
+      async marketReview(id, rating, body) {
+        const m = needLogin(); const i = db().market.find(x => x.id === id);
+        if (!i || i.status !== 'sold' || i.buyerId !== m.id) throw new Error('이 거래의 구매자만 후기를 남길 수 있어요.');
+        if (db().marketReviews.some(r => r.itemId === id && r.reviewerId === m.id)) throw new Error('이미 후기를 남겼어요.');
+        db().marketReviews.push({ id: X.uid(), itemId: id, sellerId: i.sellerId, reviewerId: m.id, reviewer: m.nick, rating: +rating, body: String(body || '').slice(0, 100), created: new Date().toISOString() }); X.save();
+      },
+      async marketReviews(nick) {
+        const u = X.db().users.find(x => x.nick === nick); if (!u) return [];
+        return db().marketReviews.filter(r => r.sellerId === u.id).reverse().map(r => Object.assign({}, r, { title: (db().market.find(i => i.id === r.itemId) || {}).title || '' }));
+      },
+      async marketSellerStats(nick) {
+        const u = X.db().users.find(x => x.nick === nick); if (!u) return { sold: 0, good: 0, ok: 0, bad: 0 };
+        const rv = db().marketReviews.filter(r => r.sellerId === u.id);
+        return { sold: db().market.filter(i => i.sellerId === u.id && i.status === 'sold').length, good: rv.filter(r => r.rating === 3).length, ok: rv.filter(r => r.rating === 2).length, bad: rv.filter(r => r.rating === 1).length };
+      },
+      async marketMyReview(id) { const m = me(); return !!m && db().marketReviews.some(r => r.itemId === id && r.reviewerId === m.id); },
+      async marketBan() { return null; },
+      async marketAdminList() { return db().market.slice().reverse().map(i => Object.assign(row(i), { reports: db().marketReports.filter(r => r.itemId === i.id && !r.dismissed).length })); },
+      async marketReports(id) { return db().marketReports.filter(r => r.itemId === id); },
+      async marketStaff(id, action, note) {
+        const i = db().market.find(x => x.id === id); if (!i) return;
+        if (action === 'restore') { i.status = 'selling'; i.hiddenWhy = ''; db().marketReports.forEach(r => { if (r.itemId === id) r.dismissed = true; }); }
+        else { i.status = 'removed'; i.hiddenWhy = note || ''; } X.save();
+      },
+      async marketBans() { return []; },
+      async marketUnban() {},
+
+      async routeMarks() { const m = needLogin(); return db().routeMarks.filter(r => r.userId === m.id); },
+      async routeMarkSet(kind, key, label, status, note) {
+        const m = needLogin(); key = String(key || '').trim().toLowerCase().slice(0, 40); label = String(label || '').trim().slice(0, 40);
+        if (!key || !label) throw new Error('이름을 적어 주세요.');
+        const r = db().routeMarks.find(x => x.userId === m.id && x.kind === kind && x.key === key);
+        const v = { userId: m.id, kind, key, label, status: status === 'done' ? 'done' : 'ridden', note: String(note || '').trim().slice(0, 60), created: new Date().toISOString() };
+        if (r) Object.assign(r, v); else db().routeMarks.push(v); X.save();
+      },
+      async routeMarkDel(kind, key) { const m = needLogin(); X.db().routeMarks = db().routeMarks.filter(r => !(r.userId === m.id && r.kind === kind && r.key === String(key).toLowerCase())); X.save(); },
+      async trips() { const m = needLogin(); return db().trips.filter(t => t.userId === m.id).sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created)); },
+      async tripAdd(d) { const m = needLogin(); const t = Object.assign(cleanTrip(d), { id: X.uid(), userId: m.id, created: new Date().toISOString() }); db().trips.push(t); X.save(); return t; },
+      async tripDel(id) { const m = needLogin(); X.db().trips = db().trips.filter(t => !(t.userId === m.id && t.id === id)); X.save(); }
+    };
+  }
+
+  /* ====================== Supabase ====================== */
+  function supa() {
+    const sb = X.sb;
+    const err = e => { const m = (e && e.message) || ''; if (/relation .* does not exist|schema cache|function .* does not exist/i.test(m)) return new Error('이 기능은 아직 준비되지 않았어요. (v23_market_mymap.sql 실행 필요)'); return new Error(X.authMsg(m)); };
+    const ok = r => { if (r.error) throw err(r.error); return r.data; };
+    const row = x => { const m = me(); return { id: x.id, sellerId: x.seller_id, seller: x.seller_nick, title: x.title, category: x.category, price: x.price, cond: x.cond, method: x.method, region: x.region, body: x.body, images: x.images || [],
+      status: x.status, buyer: x.buyer_nick, hiddenWhy: x.hidden_why, views: x.views || 0, created: x.created_at, bumped: x.bumped_at, mine: !!m && x.seller_id === m.id, isBuyer: !!m && x.buyer_id === m.id }; };
+    return {
+      async marketList(o) {
+        o = o || {};
+        let q = sb.from('market_items').select('*').in('status', LIVE).order('bumped_at', { ascending: false }).limit(300);
+        if (o.category) q = q.eq('category', o.category);
+        if (o.onlySale) q = q.neq('status', 'sold');
+        const low = String(o.q || '').trim().toLowerCase();
+        return ok(await q).map(row).filter(i => !low || (i.title + ' ' + i.body).toLowerCase().includes(low));
+      },
+      async marketGet(id, count) {
+        const d = ok(await sb.from('market_items').select('*').eq('id', id).maybeSingle()); if (!d) return null;
+        if (count && LIVE.includes(d.status)) { const seen = (() => { try { return JSON.parse(sessionStorage.getItem('deokjil_mk_seen') || '[]'); } catch (e) { return []; } })();
+          if (!seen.includes(id)) { await sb.rpc('market_view', { p_id: id }); d.views = (d.views || 0) + 1; seen.push(id); try { sessionStorage.setItem('deokjil_mk_seen', JSON.stringify(seen)); } catch (e) {} } }
+        return row(d);
+      },
+      async marketMine() { const m = me(); if (!m) return []; return ok(await sb.from('market_items').select('*').eq('seller_id', m.id).neq('status', 'removed').order('created_at', { ascending: false }).limit(100)).map(row); },
+      async marketPost(d) {
+        needLogin(); const v = marketCheck(d);
+        const id = ok(await sb.rpc('market_post', { p_title: v.title, p_cat: v.category, p_price: v.price, p_cond: v.cond, p_method: v.method, p_region: v.region, p_body: v.body, p_images: v.images, p_agree: !!d.agree }));
+        return { id };
+      },
+      async marketEdit(id, d) { const v = marketCheck(d); ok(await sb.rpc('market_edit', { p_id: id, p_title: v.title, p_cat: v.category, p_price: v.price, p_cond: v.cond, p_method: v.method, p_region: v.region, p_body: v.body, p_images: v.images })); },
+      async marketSetStatus(id, status, buyer) { ok(await sb.rpc('market_set_status', { p_id: id, p_status: status, p_buyer: String(buyer || '').trim() })); },
+      async marketBump(id) { ok(await sb.rpc('market_bump', { p_id: id })); },
+      async marketDelete(id) { ok(await sb.rpc('market_delete', { p_id: id })); },
+      async marketReport(id, reason, note) { return ok(await sb.rpc('market_report', { p_id: id, p_reason: reason, p_note: String(note || '') })); },
+      async marketReview(id, rating, body) { ok(await sb.rpc('market_review', { p_id: id, p_rating: +rating, p_body: String(body || '').trim() })); },
+      async marketReviews(nick) {
+        const p = await sb.from('profiles').select('id').ilike('nick', String(nick || '').trim()).maybeSingle(); if (!p.data) return [];
+        const rows = ok(await sb.from('market_reviews').select('*').eq('seller_id', p.data.id).order('created_at', { ascending: false }).limit(50));
+        const ids = [...new Set(rows.map(r => r.item_id))], tt = {};
+        if (ids.length) { const it = await sb.from('market_items').select('id,title').in('id', ids); (it.data || []).forEach(x => { tt[x.id] = x.title; }); }
+        return rows.map(r => ({ id: r.id, itemId: r.item_id, title: tt[r.item_id] || '', reviewer: r.reviewer_nick, rating: r.rating, body: r.body, created: r.created_at }));
+      },
+      async marketSellerStats(nick) { const r = await sb.rpc('market_seller_stats', { p_nick: String(nick || '').trim() }); return r.error || !r.data ? { sold: 0, good: 0, ok: 0, bad: 0 } : r.data; },
+      async marketMyReview(id) { const m = me(); if (!m) return false; const r = await sb.from('market_reviews').select('id').eq('item_id', id).eq('reviewer_id', m.id).maybeSingle(); return !!r.data; },
+      async marketBan() { const m = me(); if (!m) return null; const r = await sb.from('market_bans').select('until').eq('user_id', m.id).gt('until', new Date().toISOString()).maybeSingle(); return r.data ? r.data.until : null; },
+      async marketAdminList() {
+        const items = ok(await sb.from('market_items').select('*').order('created_at', { ascending: false }).limit(300));
+        const rp = await sb.from('market_reports').select('item_id,dismissed').limit(2000), cnt = {};
+        (rp.data || []).forEach(r => { if (!r.dismissed) cnt[r.item_id] = (cnt[r.item_id] || 0) + 1; });
+        return items.map(x => Object.assign(row(x), { reports: cnt[x.id] || 0 }));
+      },
+      async marketReports(id) {
+        const rows = ok(await sb.from('market_reports').select('*').eq('item_id', id).order('created_at', { ascending: false })), ids = [...new Set(rows.map(r => r.reporter_id))], nm = {};
+        if (ids.length) ok(await sb.from('profiles').select('id,nick').in('id', ids)).forEach(p => { nm[p.id] = p.nick; });
+        return rows.map(r => ({ reporter: nm[r.reporter_id] || '(탈퇴)', reason: r.reason, note: r.note, dismissed: r.dismissed, created: r.created_at }));
+      },
+      async marketStaff(id, action, note) { ok(await sb.rpc('market_staff', { p_id: id, p_action: action, p_note: String(note || '') })); },
+      async marketBans() {
+        const rows = ok(await sb.from('market_bans').select('*').gt('until', new Date().toISOString())), ids = rows.map(r => r.user_id), nm = {};
+        if (ids.length) ok(await sb.from('profiles').select('id,nick').in('id', ids)).forEach(p => { nm[p.id] = p.nick; });
+        return rows.map(r => ({ userId: r.user_id, nick: nm[r.user_id] || '(탈퇴)', until: r.until, reason: r.reason }));
+      },
+      async marketUnban(uid) { ok(await sb.rpc('market_unban', { p_uid: uid })); },
+
+      async routeMarks() {
+        const m = needLogin();
+        return ok(await sb.from('route_marks').select('*').eq('user_id', m.id).order('created_at', { ascending: true }).limit(500))
+          .map(x => ({ kind: x.kind, key: x.key, label: x.label, status: x.status, note: x.note, created: x.created_at }));
+      },
+      async routeMarkSet(kind, key, label, status, note) {
+        const m = needLogin(); key = String(key || '').trim().toLowerCase().slice(0, 40); label = String(label || '').trim().slice(0, 40);
+        if (!key || !label) throw new Error('이름을 적어 주세요.');
+        ok(await sb.from('route_marks').upsert({ user_id: m.id, kind, key, label, status: status === 'done' ? 'done' : 'ridden', note: String(note || '').trim().slice(0, 60) }, { onConflict: 'user_id,kind,key' }));
+      },
+      async routeMarkDel(kind, key) { const m = needLogin(); ok(await sb.from('route_marks').delete().eq('user_id', m.id).eq('kind', kind).eq('key', String(key).toLowerCase())); },
+      async trips() {
+        const m = needLogin();
+        return ok(await sb.from('route_trips').select('*').eq('user_id', m.id).order('trip_date', { ascending: false }).order('created_at', { ascending: false }).limit(300))
+          .map(x => ({ id: x.id, date: x.trip_date, legs: x.legs, note: x.note, created: x.created_at }));
+      },
+      async tripAdd(d) {
+        const m = needLogin(); const t = cleanTrip(d);
+        const r = ok(await sb.from('route_trips').insert({ user_id: m.id, trip_date: t.date, legs: t.legs, note: t.note }).select().single());
+        return { id: r.id, date: r.trip_date, legs: r.legs, note: r.note, created: r.created_at };
+      },
+      async tripDel(id) { const m = needLogin(); ok(await sb.from('route_trips').delete().eq('user_id', m.id).eq('id', id)); }
+    };
+  }
+
+  Object.assign(A, A.mode === 'supabase' ? supa() : local());
+})();
