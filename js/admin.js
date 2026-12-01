@@ -107,7 +107,7 @@
   /* ---------- 틀 ---------- */
   const NAV = [
     ['#/', '📊', '대시보드'], ['#/posts', '📝', '글 관리'], ['#/new', '✏️', '새 글 쓰기'], ['#/boards', '🗂️', '게시판'],
-    ['#/comments', '💬', '댓글 관리', 'pending'], ['#/gallery', '📸', '사진 승인', 'photos'], ['#/members', '👥', '회원'], ['#/memo', '📨', '쪽지'], ['#/design', '🎨', '디자인'], ['#/code', '🧩', '코드'], ['#/subway', '🚇', '지하철 운전'], ['#/settings', '⚙️', '설정']
+    ['#/comments', '💬', '댓글 관리', 'pending'], ['#/gallery', '📸', '사진 승인', 'photos'], ['#/reports', '🚨', '신고', 'reports'], ['#/inquiries', '📮', '문의', 'inquiries'], ['#/market', '🛒', '장터'], ['#/members', '👥', '회원'], ['#/memo', '📨', '쪽지'], ['#/design', '🎨', '디자인'], ['#/code', '🧩', '코드'], ['#/subway', '🚇', '지하철 운전'], ['#/settings', '⚙️', '설정']
   ];
   const NAV_AUTHOR = [['#/posts', '📝', '내 글'], ['#/new', '✏️', '새 글 쓰기']];
   function buildShell() {
@@ -120,11 +120,11 @@
     memos.forEach(m => { if (m.authorId !== me.id && new Date(m.created) > seen) n++; (m.comments || []).forEach(c => { if (c.authorId !== me.id && new Date(c.created) > seen) n++; }); });
     return n;
   }
-  let photoWait = 0;
+  let photoWait = 0, cmWait = { reports: 0, inquiries: 0 };
   function drawNav(active, pending, memoNew) {
     nav.innerHTML = (isAdm() ? NAV : NAV_AUTHOR).map(([h, ic, t, badge]) => {
       const key = h.replace('#/', '').split('/')[0];
-      const n = badge === 'pending' ? pending : badge === 'photos' ? photoWait : 0;
+      const n = badge === 'pending' ? pending : badge === 'photos' ? photoWait : badge ? cmWait[badge] || 0 : 0;
       return `<a class="ti${key === active ? ' on' : ''}" href="${h}"><span>${ic} ${t}</span>${n ? `<span class="badge">${n}</span>` : ''}${h === '#/memo' && memoNew ? `<span class="badge">${memoNew}</span>` : ''}</a>`;
     }).join('');
   }
@@ -137,7 +137,7 @@
     if (window.AdminGames) window.AdminGames.stop();
     main.innerHTML = '<div class="loading">⏳ 불러오는 중…</div>';
     let pending = 0, memoNew = 0;
-    if (isAdm()) { try { pending = (await A.stats()).pending; } catch (e) {} try { memoNew = await countNewMemos(); } catch (e) {} try { photoWait = (await A.listShowcase()).filter(x => x.status === 'pending').length; } catch (e) {} }
+    if (isAdm()) { try { pending = (await A.stats()).pending; } catch (e) {} try { memoNew = await countNewMemos(); } catch (e) {} try { photoWait = (await A.listShowcase()).filter(x => x.status === 'pending').length; } catch (e) {} if (window.AdminCommunity) cmWait = await window.AdminCommunity.counts(); }
     const active = p === 'edit' ? 'posts' : (p || '');
     drawNav(active, pending, memoNew);
     try {
@@ -148,7 +148,8 @@
       else if (p === 'boards') await viewBoards();
       else if (p === 'memo') await viewMemo();
       else if (p === 'gallery') await viewGallery();
-      else if (p === 'members') await viewUsers();
+      else if (p === 'members') { await viewUsers(); if (window.AdminCommunity) await window.AdminCommunity.decorateMembers(main); }
+      else if (window.AdminCommunity && window.AdminCommunity.handles(p)) await window.AdminCommunity.view(p, main, a);
       else if (p === 'comments') await viewComments(a || (pending ? 'pending' : 'all'));
       else if (p === 'design') await window.AdminCode.viewDesign(main);
       else if (p === 'code') await window.AdminCode.viewCode(main);
@@ -551,7 +552,7 @@
         <td class="c"><b>${roleMark(u.role)}${esc(u.nick || '(닉네임 없음)')}</b></td><td style="word-break:break-all;font-size:13px">${mails(u)}</td><td class="c hide-m">${ways(u)}</td><td class="c">${state(u)}</td>
         <td class="c hide-m">${fmtShort(u.created)}</td><td class="c">${cnt[u.id] || 0}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">회원이 없어요.</div>'}
       ${noEmails ? '<div class="msg err">이메일을 보려면 Supabase SQL Editor에서 <b>v19_member_emails.sql</b>을 실행해 주세요.</div>' : ''}
-      <div class="msg info">글은 <b>서울교덕</b>·<b>지철덕</b>만 쓸 수 있어요. 회원은 댓글·랭킹에 닉네임이 표시되고 출사 사진을 올릴 수 있어요. (사진은 📸 사진 승인에서 확인)</div>
+      <div class="msg info">회원은 누구나 글·댓글·쪽지·장터를 쓸 수 있어요(공지사항은 운영진만). <b>관리</b> 버튼으로 포인트를 조정하거나 이용을 정지할 수 있어요. 정지된 회원은 글·댓글·쪽지·공감·장터를 못 해요.</div>
       <div class="msg info">"가입 진행 중"·"인증 대기"는 가입 양식이나 메일 인증을 아직 안 마친 계정이에요. 이메일은 운영진만 볼 수 있어요.</div>`;
     setStatus(`${users.length}명`, '');
   }

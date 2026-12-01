@@ -298,7 +298,7 @@
   function viewAbout() {
     setAddr('덕질역 소개', '덕질역 소개');
     content.innerHTML = `<h2 class="page-title">ℹ️ 덕질역 소개</h2>
-      <div class="panel raised"><b>${esc(C.name)}</b> — ${esc(C.subtitle)}<br>Since. ${esc(C.since)} — 버스와 철도를 좋아하는 교통 덕후가 쓰는 기록장이에요.</div>
+      <div class="panel raised"><b>${esc(C.name)}</b> — ${esc(C.subtitle)}<br>Since. ${esc(C.since)} — 버스와 철도를 좋아하는 사람들이 함께 쓰는 커뮤니티예요. 운영진은 서울교덕·지철덕이에요.</div>
       <div class="sub-title"><span>🚏 이용 안내</span></div>
       <div class="panel sunken">
         <p>• 덕질역은 버스·철도를 좋아하는 사람들이 함께 쓰는 커뮤니티예요. 글은 누구나 읽을 수 있어요.</p>
@@ -347,7 +347,7 @@
       else if (p === 'games') {
         buildTree('games'); setAddr('', '미니게임');
         if (a === 'subway') { content.innerHTML = '<a class="btn" href="#/games">← 미니게임 목록</a><div id="gmHost"></div>'; window.AdminGames.subway(document.getElementById('gmHost')); }
-        else content.innerHTML = `<h2 class="page-title">🎮 미니게임</h2><p class="hint">덕질역 승강장에서 잠깐 쉬어 가요. 기록은 랭킹에 올라가고, 닉네임은 댓글과 똑같이 회원은 <b>가입한 닉네임</b>, 비회원은 <b>익명 ○○○○</b>로 표시돼요.</p>
+        else content.innerHTML = `<h2 class="page-title">🎮 미니게임</h2><p class="hint">덕질역 승강장에서 잠깐 쉬어 가요. 누구나 플레이할 수 있고, <b>로그인한 회원</b>의 기록은 가입한 닉네임으로 랭킹에 올라가요.</p>
           <div class="gm-cards"><a class="gm-card" href="#/games/subway"><span class="gm-ic">🚇</span><b>지하철 운전 시뮬레이터</b><small>3호선 양재→수서 · ATC·DSD·PSD까지 실제처럼! 일시정지(P)·랭킹 지원</small></a></div>`;
       }
       else if (p === 'me') { buildTree(''); setAddr('', '내 정보'); window.Member.page(content); }
