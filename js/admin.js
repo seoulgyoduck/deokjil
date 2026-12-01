@@ -422,8 +422,88 @@
       f.onsubmit = e => { e.preventDefault(); out = f.elements.to.value; w.close(); };
     });
   }
+  /* ---------- 게시판 트리 텍스트: 한 번에 만들기·고치기 ----------
+     📁 카테고리 이름
+       id 아이콘 이름 : 설명
+     - 지울id > 글옮길id        (게시판 지우기, 글이 있으면 > 로 옮길 곳 필수)
+     // 메모 · 빈 줄은 무시. 적은 순서가 사이트 순서예요. */
+  const BOARD_ID = /^[a-z0-9_-]{1,20}$/;
+  function boardsToText(boards, cats) {
+    const line = b => `  ${b.id} ${b.icon} ${b.name}${b.desc ? ' : ' + b.desc : ''}`;
+    const none = boards.filter(b => !cats.some(c => c.id === b.cat));
+    return [
+      '// 📁 카테고리 아래에 "id 아이콘 이름 : 설명" 을 한 줄씩 적어요. 적은 순서대로 보여요.',
+      '// 게시판을 지우려면 그 줄을 빼요. 글이 있는 게시판은 "- 지울id > 옮길id" 로 글을 옮길 곳을 적어요.',
+      ...(none.length ? ['📂 카테고리 없음', ...none.map(line)] : []),
+      ...cats.flatMap(c => ['', '📁 ' + c.name, ...boards.filter(b => b.cat === c.id).map(line)])
+    ].join('\n');
+  }
+  function parseBoardText(text, oldBoards, oldCats, cnt) {
+    const errors = [], boards = [], cats = [], moves = new Map();
+    let cur = '';
+    const isIcon = t => !!t && !/[0-9A-Za-z가-힣ㄱ-ㅎ]/.test(t) && [...t].length <= 4;
+    String(text || '').split('\n').forEach((raw, n) => {
+      const ln = n + 1, s = raw.trim();
+      if (!s || s.startsWith('//')) return;
+      let m;
+      if ((m = s.match(/^(?:📂|📁|#+)\s*(.*)$/))) {
+        const name = m[1].trim();
+        if (/^📂/.test(s) || name === '카테고리 없음' || name === '') { cur = ''; return; }
+        if (name.length > 12) errors.push(`${ln}번째 줄: 카테고리 이름은 12자 이내예요. (${name})`);
+        if (cats.some(c => c.name === name)) { errors.push(`${ln}번째 줄: 카테고리 "${name}"이(가) 두 번 나와요.`); return; }
+        const old = oldCats.find(c => c.name === name);
+        const c = { id: old ? old.id : 'c' + Date.now().toString(36) + cats.length, name };
+        cats.push(c); cur = c.id; return;
+      }
+      if ((m = s.match(/^[-✕x]\s*([a-z0-9_-]+)\s*(?:>\s*([a-z0-9_-]+))?\s*$/i))) { moves.set(m[1], m[2] || ''); return; }
+      const [head, ...rest] = s.split(/\s+[:：|]\s+|\s+[:：|]$|\s*[|]\s*/);
+      const desc = rest.join(' : ').trim();
+      const tok = head.trim().split(/\s+/);
+      const id = (tok.shift() || '').toLowerCase();
+      if (!BOARD_ID.test(id)) { errors.push(`${ln}번째 줄: 게시판 id "${id}"는 영어 소문자·숫자·_·- 로 20자 이내여야 해요.`); return; }
+      const icon = isIcon(tok[0]) ? tok.shift() : ((oldBoards.find(b => b.id === id) || {}).icon || '📄');
+      const name = tok.join(' ').trim();
+      if (!name) { errors.push(`${ln}번째 줄: "${id}" 게시판의 이름이 없어요.`); return; }
+      if (name.length > 14) errors.push(`${ln}번째 줄: 게시판 이름은 14자 이내예요. (${name})`);
+      if (desc.length > 40) errors.push(`${ln}번째 줄: 설명은 40자 이내예요. (${id})`);
+      if (boards.some(b => b.id === id)) { errors.push(`${ln}번째 줄: 게시판 id "${id}"가 두 번 나와요.`); return; }
+      boards.push({ id, icon, name, desc, cat: cur });
+    });
+    if (!boards.length) errors.push('게시판이 최소 1개는 있어야 해요.');
+    const has = id => boards.some(b => b.id === id);
+    const gone = oldBoards.filter(b => !has(b.id));
+    gone.forEach(b => {
+      const to = moves.get(b.id);
+      if ((cnt[b.id] || 0) > 0) {
+        if (!to) errors.push(`"${b.id}"(${b.name}) 게시판에 글이 ${cnt[b.id]}개 있어요. "- ${b.id} > 옮길id" 로 글을 옮길 곳을 적어 주세요.`);
+        else if (!has(to)) errors.push(`글을 옮길 "${to}" 게시판이 목록에 없어요.`);
+      }
+    });
+    moves.forEach((to, from) => { if (has(from)) errors.push(`"${from}"을 지우려면 목록에서 그 게시판 줄도 빼 주세요.`); });
+    if (!has('notice')) errors.push('공지사항(notice) 게시판은 남겨 두세요. 운영진만 쓰는 게시판이에요.');
+    /* 바뀌는 점 */
+    const changes = [];
+    const catName = id => (cats.find(c => c.id === id) || oldCats.find(c => c.id === id) || { name: '카테고리 없음' }).name;
+    cats.filter(c => !oldCats.some(o => o.id === c.id)).forEach(c => changes.push(`📁 새 카테고리: ${c.name}`));
+    oldCats.filter(o => !cats.some(c => c.id === o.id)).forEach(o => changes.push(`🗑 카테고리 지움: ${o.name}`));
+    boards.forEach(b => {
+      const o = oldBoards.find(x => x.id === b.id);
+      if (!o) { changes.push(`➕ 새 게시판: ${b.icon} ${b.name} (${b.id}) → ${catName(b.cat)}`); return; }
+      const d = [];
+      if (o.name !== b.name) d.push(`이름 ${o.name} → ${b.name}`);
+      if (o.icon !== b.icon) d.push(`아이콘 ${o.icon} → ${b.icon}`);
+      if ((o.desc || '') !== b.desc) d.push('설명');
+      if ((o.cat || '') !== b.cat && catName(o.cat) !== catName(b.cat)) d.push(`카테고리 ${catName(o.cat).replace(/^카테고리 /, '')} → ${catName(b.cat).replace(/^카테고리 /, '')}`);
+      if (d.length) changes.push(`✏️ ${b.id}: ${d.join(', ')}`);
+    });
+    gone.forEach(b => changes.push(`🗑 게시판 지움: ${b.icon} ${b.name} (${b.id})${cnt[b.id] ? ` — 글 ${cnt[b.id]}개는 "${moves.get(b.id)}"로 옮김` : ''}`));
+    const order = a => a.map(b => b.id).join(',');
+    if (!changes.length && order(boards) !== order(oldBoards.filter(b => has(b.id)))) changes.push('↕ 순서만 바뀌어요.');
+    return { boards, cats, errors, changes, moves: gone.filter(b => cnt[b.id]).map(b => ({ from: b.id, to: moves.get(b.id) })) };
+  }
+
   async function viewBoards() {
-    const [s, posts] = await Promise.all([A.getSettings(), A.listPosts()]);
+    const [s, posts] = await Promise.all([A.getSettings(), A.listPosts({ all: true })]);
     const boards = s.boards.map(b => ({ ...b })), cats = (s.categories || []).map(c => ({ ...c }));
     const cnt = {}; posts.forEach(p => { cnt[p.board] = (cnt[p.board] || 0) + 1; });
     const idx = boards.map((b, i) => ({ b, i }));
@@ -440,7 +520,36 @@
           ${g.items.length ? g.items.map(({ b, i }, k) => `<div class="bt-row"><span class="bt-ord"><button class="btn sm" type="button" data-up="${i}"${k === 0 ? ' disabled' : ''} aria-label="위로">▲</button><button class="btn sm" type="button" data-dn="${i}"${k === g.items.length - 1 ? ' disabled' : ''} aria-label="아래로">▼</button></span>
             <span class="bt-name"><b>${esc(b.icon)} ${esc(b.name)}</b><small>${esc(b.desc)}</small></span><span class="bt-n">글 ${cnt[b.id] || 0}</span>
             <span class="bt-btn"><button class="btn sm" type="button" data-bed="${i}">수정</button> <button class="btn sm danger" type="button" data-bdel="${i}">삭제</button></span></div>`).join('') : '<div class="bt-row bt-empty">게시판이 없어요</div>'}
-        </div>`).join('')}</div>`;
+        </div>`).join('')}</div>
+      <div class="sub-title"><span>⌨️ 텍스트로 한 번에 바꾸기</span></div>
+      <div class="hint">아래 글자를 고치고 <b>미리보기</b> → <b>적용</b>을 누르면 카테고리·게시판을 한 번에 만들고 고쳐요.<br>
+        <code>📁 카테고리 이름</code> 아래에 <code>id 아이콘 이름 : 설명</code>을 한 줄씩 적어요. 적은 순서가 사이트 순서예요. id는 영어 소문자·숫자로 쓰고, 이미 있는 id를 쓰면 그 게시판이 고쳐져요(글은 그대로).<br>
+        게시판을 지우려면 그 줄을 빼요. 글이 있으면 <code>- 지울id &gt; 옮길id</code> 줄을 더해 글을 옮길 곳을 적어요.</div>
+      <textarea class="input" id="bdText" spellcheck="false" style="min-height:300px;font-family:monospace;white-space:pre">${esc(boardsToText(boards, cats))}</textarea>
+      <div class="row" style="margin-top:8px"><button class="btn" type="button" id="bdPrev">👁 미리보기</button><button class="btn primary" type="button" id="bdApply" disabled>✅ 적용</button><button class="btn" type="button" id="bdReset">되돌리기</button></div>
+      <div id="bdOut" style="margin-top:8px"></div>`;
+    const ta = $('#bdText'), out = $('#bdOut'), apply = $('#bdApply');
+    let plan = null;
+    const preview = () => {
+      plan = parseBoardText(ta.value, boards, cats, cnt);
+      apply.disabled = !!plan.errors.length || !plan.changes.length;
+      out.innerHTML = plan.errors.length ? `<div class="msg err">${plan.errors.map(e => '⚠ ' + esc(e)).join('<br>')}</div>`
+        : plan.changes.length ? `<div class="msg info"><b>이렇게 바뀌어요</b><br>${plan.changes.map(esc).join('<br>')}</div>` : '<div class="msg info">바뀌는 게 없어요.</div>';
+    };
+    $('#bdPrev').onclick = preview;
+    ta.addEventListener('input', () => { apply.disabled = true; plan = null; });
+    $('#bdReset').onclick = () => { ta.value = boardsToText(boards, cats); out.innerHTML = ''; apply.disabled = true; };
+    apply.onclick = async () => {
+      preview(); if (!plan || plan.errors.length || !plan.changes.length) return;
+      if (!await confirmBox(`${plan.changes.length}가지를 바꿀까요?${plan.moves.length ? '\n옮기는 글이 있어서 조금 걸릴 수 있어요.' : ''}`, '게시판 한 번에 바꾸기', '적용')) return;
+      apply.disabled = true;
+      try {
+        for (const mv of plan.moves) for (const p of posts.filter(x => x.board === mv.from)) await A.savePost({ id: p.id, board: mv.to, title: p.title, body: p.body, tags: p.tags, pinned: p.pinned });
+        await saveBoardSettings(plan.boards, plan.cats);
+        await alertBox('게시판을 바꿨어요.', '완료', '✅');
+      } catch (e) { await alertBox('바꾸다 멈췄어요: ' + e.message, '오류', '⚠️'); }
+      route();
+    };
     $('#catAdd').onclick = async () => {
       const name = await askText('카테고리 추가', '카테고리 이름 (12자 이내)', '예: 탑승 기록');
       if (!name) return;
