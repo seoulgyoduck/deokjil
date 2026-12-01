@@ -224,3 +224,4 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--line); bord
   #tree .ti-tile { flex-direction: row; gap: 4px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 18px; font-size: 14px; }
   #tree .ti-tile b { font-size: 14px; }
 }
+#tree .ti-discord span { color: #5865f2; font-weight: 700; }

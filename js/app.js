@@ -46,7 +46,7 @@
     ['#/shop', '🛍', '상점', 'shop'], ['#/grades', '🎖', '등급', 'grades'], ['#/mymap', '🗺', '노선도', 'mymap'],
     ['#/tools', '🧰', '덕후 도구', 'tools'], ['#/photos', '📷', '사진', 'photos'], ['#/showcase', '📸', '갤러리', 'showcase'],
     ['#/games', '🎮', '게임', 'games'], ['#/links', '🌐', '링크', 'links'], ['#/about', 'ℹ️', '소개', 'about'],
-    ['#/inquiry', '📮', '문의', 'inquiry'], ['#/policy', '📜', '운영정책', 'policy']
+    ['#/inquiry', '📮', '문의', 'inquiry'], ['#/policy', '📜', '운영정책', 'policy'], ['discord', '💬', '디스코드', '']
   ];
   function buildTree(active) {
     const link = x => `<a class="ti${x.k === active ? ' on' : ''}" href="${x.h}"><span>${x.i}</span> ${esc(x.t)}</a>`;
@@ -62,7 +62,9 @@
           + `<div class="ti-grp"${shut ? ' hidden' : ''}>${g.boards.map(bl).join('')}</div>`;
       }).join('')
       + '<div class="ti-cat ti-qh">🧭 바로가기</div>'
-      + `<div class="ti-grid">${QUICK.map(([h, i, t, k]) => `<a class="ti ti-tile${k === active ? ' on' : ''}" href="${h}" title="${esc(t)}"><b>${i}</b><span>${esc(t)}</span></a>`).join('')}</div>`;
+      + `<div class="ti-grid">${QUICK.filter(([h]) => h !== 'discord' || C.discord).map(([h, i, t, k]) => h === 'discord'
+        ? `<a class="ti ti-tile ti-discord" href="${esc(C.discord)}" target="_blank" rel="noopener noreferrer" title="덕질역 공식 디스코드 (지철덕과 서울교덕의 공식 팬서버)"><b>${i}</b><span>${esc(t)}</span></a>`
+        : `<a class="ti ti-tile${k === active ? ' on' : ''}" href="${h}" title="${esc(t)}"><b>${i}</b><span>${esc(t)}</span></a>`).join('')}</div>`;
     tree.querySelectorAll('[data-fold]').forEach(bt => bt.onclick = () => {
       const id = bt.dataset.fold, f = folded(), grp = bt.nextElementSibling, shut = !grp.hidden;
       grp.hidden = shut; bt.setAttribute('aria-expanded', String(!shut)); bt.querySelector('i').textContent = shut ? '▸' : '▾';

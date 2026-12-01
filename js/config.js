@@ -62,6 +62,9 @@ window.SITE_CONFIG = {
   reportReasons: ['스팸·광고', '욕설·비하', '음란·불쾌한 내용', '개인정보 노출', '도배', '거래 사기 의심', '기타'],
   inquiryCategories: ['문의', '건의', '오류 신고', '기타'],
 
+  /* 덕질역 공식 디스코드 (지철덕과 서울교덕의 공식 팬서버) — 왼쪽 메뉴 바로가기에 나와요 */
+  discord: 'https://discord.gg/ytvAyQxkQa',
+
   commentMax: 500,
   pageSize: 10
 };
