@@ -7,6 +7,7 @@
 - 작업 보고에 "확인해 주세요" 류의 주의·점검 목록을 붙이지 않는다.
 - 파일을 전달할 땐 전체 zip이 아니라 바뀐 파일만 개별로.
 - 사용자가 직접 파일도 고치므로 push 전에 `git pull --rebase origin main`.
+- 작업이 끝나면 묻지 말고 항상 `main`에 push한다 (작업 브랜치에도 같이 push).
 - 커밋 메시지 끝: `Co-Authored-By: Claude <noreply@anthropic.com>`
 
 ## 구조
