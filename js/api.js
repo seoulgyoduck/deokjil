@@ -425,6 +425,7 @@
       if (/already registered|already been registered|exists/i.test(m)) return '이미 가입된 이메일이에요.';
       if (/database error saving new user/i.test(m)) return '이미 사용 중인 닉네임이거나 쓸 수 없는 닉네임이에요.';
       if (/token has expired|otp.*(expired|invalid)|invalid.*(otp|token)/i.test(m)) return '인증번호가 틀렸거나 시간이 지났어요. 다시 받아 주세요.';
+      if (/error sending .*email|smtp|mail.*(fail|error)/i.test(m)) return '인증 메일을 보내지 못했어요. 잠시 뒤 "인증번호 다시 받기"를 눌러 주세요. 계속 안 되면 운영진에게 알려 주세요.';
       if (/rate limit|security purposes|too many/i.test(m)) return '요청이 너무 잦아요. 1분쯤 뒤에 다시 해 주세요.';
       if (/password should be|weak password/i.test(m)) return '비밀번호가 너무 쉬워요. 6글자 이상으로 더 길게 정해 주세요.';
       if (/same.*password|should be different/i.test(m)) return '지금 비밀번호와 같아요.';
@@ -512,7 +513,7 @@
         /* 이미 가입된 이메일이면 Supabase가 정보를 숨기려고 빈 identities 를 돌려줘요 */
         if (r.data && r.data.user && Array.isArray(r.data.user.identities) && !r.data.user.identities.length) throw new Error('이미 가입된 이메일이에요. 로그인하거나 비밀번호 찾기를 써 주세요.');
         /* Supabase "Confirm email"이 꺼져 있어도 인증번호 확인은 꼭 거치게 해요 */
-        if (r.data && r.data.session) { await loadMe(); await api.sendCode(email, 'login'); return { needCode: true, email, kind: 'login' }; }
+        if (r.data && r.data.session) { await loadMe(); return api.codeAfter(email, 'login'); }
         return { needCode: true, email, kind: 'signup' };
       },
       /* kind: 'signup'(이메일 가입 확인) | 'login'(구글·깃허브 가입 확인, 비밀번호 찾기) */
@@ -522,6 +523,11 @@
         if (kind === 'signup') fail(await sb.auth.resend({ type: 'signup', email }));
         else fail(await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } }));
         return true;
+      },
+      /* 계정은 이미 만들어졌으니 메일이 실패해도 인증번호 화면으로 넘어가 "다시 받기"를 쓸 수 있게 해요 */
+      async codeAfter(email, kind) {
+        try { await api.sendCode(email, kind); return { needCode: true, email, kind }; }
+        catch (x) { return { needCode: true, email, kind, sendError: x.message }; }
       },
       async verifyCode(email, code) {
         email = (email || '').trim().toLowerCase(); code = String(code || '').replace(/\D/g, '');
@@ -569,8 +575,7 @@
         if (r.error) throw new Error(authMsg(r.error.message));
         fail(await sb.auth.updateUser({ password: pw }));
         await loadMe();
-        await api.sendCode(email, 'login');
-        return { needCode: true, email, kind: 'login' };
+        return api.codeAfter(email, 'login');
       },
       async resetPassword(email, code, pw) {
         validateNewPw(pw);

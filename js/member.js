@@ -53,16 +53,17 @@
   const done = async (text) => { await alertBox(text, '덕질역', '🎉'); location.reload(); };
 
   /* 인증번호 입력 단계 (같은 창 안에서 화면만 바꿔요) */
-  function codeStep(w, { email, kind, demoCode, intro }) {
+  function codeStep(w, { email, kind, demoCode, intro, sendError }) {
     const box = w.el.querySelector('.mb-body');
     box.innerHTML = `<form class="mb-form" autocomplete="off">
-      <p class="mb-lead">📮 <b>${esc(email)}</b>(으)로 인증번호를 보냈어요.<br>${esc(intro || '메일에 적힌 숫자를 입력하면 가입이 끝나요.')}</p>
+      <p class="mb-lead">📮 <b>${esc(email)}</b>(으)로 ${sendError ? '인증번호를 보내려 했는데 메일이 나가지 않았어요.<br>아래 "인증번호 다시 받기"를 눌러 주세요.' : '인증번호를 보냈어요.<br>' + esc(intro || '메일에 적힌 숫자를 입력하면 가입이 끝나요.')}</p>
       ${demoCode ? `<div class="msg info">데모 모드라 메일 대신 여기 보여 줘요: <b>${esc(demoCode)}</b></div>` : ''}
       <div class="field"><label for="mb-code">인증번호</label><input id="mb-code" class="input mb-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></div>
       <div class="mb-note">메일이 안 보이면 스팸함도 확인해 주세요. 인증번호는 1시간 동안 쓸 수 있어요.</div>
       <div class="err-line" role="alert"></div>
       <div class="dlg-btns"><button class="btn primary" type="submit">확인</button><button class="btn" type="button" data-resend>인증번호 다시 받기</button></div></form>`;
     const f = box.querySelector('form'), err = f.querySelector('.err-line');
+    if (sendError) err.textContent = '⚠ ' + sendError;
     f.code.focus();
     f.querySelector('[data-resend]').onclick = e => busy(e.currentTarget, async () => {
       err.textContent = '';
@@ -99,8 +100,8 @@
           try { await A.loginEmail(f.id.value, f.pw.value); w.close(); location.reload(); }
           catch (x) {
             if (x.unconfirmed) {
-              let r = null; try { r = await A.sendCode(x.unconfirmed, 'signup'); } catch (y) {}
-              codeStep(w, { email: x.unconfirmed, kind: 'signup', demoCode: r && r.demoCode, intro: '아직 이메일 인증을 안 마쳤어요. 새로 보낸 인증번호를 입력해 주세요.' });
+              let r = null, se = null; try { r = await A.sendCode(x.unconfirmed, 'signup'); } catch (y) { se = y.message; }
+              codeStep(w, { email: x.unconfirmed, kind: 'signup', demoCode: r && r.demoCode, sendError: se, intro: '아직 이메일 인증을 안 마쳤어요. 새로 보낸 인증번호를 입력해 주세요.' });
             } else err.textContent = '⚠ ' + x.message;
           }
         }); };

@@ -79,3 +79,14 @@ Authentication → Sign In / Providers 맨 위(또는 Advanced)에서 **Allow ma
 - **닉네임 규칙**: 회원은 댓글·랭킹·사진에 가입 닉네임, 비회원은 `익명 xxxx`
 - **출사 사진**: 회원이 올리면 승인 대기 → 관리자 센터 📸 사진 승인에서 승인해야 공개돼요. 한 사람이 승인 대기 사진을 5개까지 올릴 수 있어요.
 - **운영진 로그인**: 지금처럼 관리자 센터(비밀번호만 입력)에서 해요.
+
+## 문제 해결: `Error sending magic link email` / `Error sending confirmation email`
+Supabase가 메일을 보내다 실패했다는 뜻이에요. 사이트 코드가 아니라 메일 설정 문제예요.
+1. **진짜 이유 보기**: 대시보드 → **Logs → Auth** 에서 그 시각의 오류를 열면 네이버가 돌려준 이유가 있어요.
+   - `535` / `authentication failed` → 3번의 Username·Password가 틀림. 2단계 인증을 쓰면 **애플리케이션 비밀번호**여야 해요.
+   - `553` / `sender` / `not owned` → **Sender email**이 Username과 같은 네이버 계정이 아님 (`아이디@naver.com`).
+   - `connection refused` / `timeout` / `EOF` → Host `smtp.naver.com`, Port `465` 다시 확인. 네이버 메일 **IMAP/SMTP 사용함**인지도 확인.
+   - `template` → 5번의 **Magic Link** 양식에 오타가 있음. `{{ .Token }}` 철자 그대로 다시 붙여 넣기.
+   - `rate limit` / `554` / `spam` → 네이버 발송 한도. 잠시 뒤 다시 하거나 Rate Limits를 확인.
+2. 가입 인증 메일(Confirm signup)은 오는데 Magic Link만 실패하면 거의 항상 **Magic Link 양식** 문제예요.
+3. 고친 뒤에는 사이트 가입 화면의 **인증번호 다시 받기**를 누르면 이어서 가입할 수 있어요.
