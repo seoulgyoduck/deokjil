@@ -9,7 +9,7 @@
   --navy: #0e2f66; --face: #fff; --lo: #d9dee5;
   --font: 'Noto Sans KR', 'Nanum Gothic', '나눔고딕', 'Malgun Gothic', '맑은 고딕', 'Apple SD Gothic Neo', sans-serif;
   --pixel: 'DJ Pixel', 'Galmuri11', 'Galmuri9', 'Malgun Gothic', monospace;
-  --max: 1120px;
+  --max: min(1640px, 94vw);
   --gnb: #0b7fc7; --gnb-dk: #0868a5; --r: 8px; --r-sm: 6px;
 }
 body { font: 14px/1.65 var(--font); color: var(--ink); background: var(--bg); letter-spacing: -.1px; }
@@ -508,3 +508,12 @@ img.emo, .post-body img.emo, .cmt-b img.emo, .preview img.emo { display: inline 
 .mb-pwform { max-width: 420px; }
 .sc-wait { position: absolute; left: 8px; bottom: 6px; font-style: normal; font-size: 12px; color: #fff; background: rgba(0,0,0,.6); padding: 2px 8px; border-radius: 99px; }
 .sc-join { margin: 0 0 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* ---- PC: 넓은 화면을 넓게 써요 (화면 폭의 94%, 최대 1640px) ---- */
+@media (min-width: 1280px) {
+  #tree { width: 230px; }
+  .cols { grid-template-columns: 1fr 320px; gap: 22px; }
+  .board-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  /* 글 본문은 너무 길게 늘어나면 읽기 힘들어서 한 줄 길이만 적당히 묶어요 (사진·표는 그대로 넓게) */
+  .post-body > p, .post-body > ul, .post-body > ol, .post-body > blockquote, .post-body > h1, .post-body > h2, .post-body > h3 { max-width: 980px; }
+}
