@@ -44,7 +44,7 @@
   /* 디스코드 마스코트(Clyde) 얼굴을 픽셀로 그린 아이콘 */
   const DISCORD_PX = '<svg class="dc-px" viewBox="0 0 14 11" width="1.3em" height="1.02em" aria-hidden="true" shape-rendering="crispEdges"><path fill="#5865F2" d="M2 0h3v1h-3zM9 0h3v1h-3zM1 1h12v1h-12zM1 2h12v1h-12zM0 3h14v1h-14zM0 4h3v1h-3zM5 4h4v1h-4zM11 4h3v1h-3zM0 5h3v1h-3zM5 5h4v1h-4zM11 5h3v1h-3zM0 6h14v1h-14zM0 7h14v1h-14zM0 8h14v1h-14zM1 9h3v1h-3zM10 9h3v1h-3zM2 10h1v1h-1zM11 10h1v1h-1z"/></svg>';
   const QUICK = [
-    ['#/guestbook', '📖', '방명록', 'guestbook'], ['#/market', '🛒', '장터', 'market'], ['#/checkin', '📅', '출석', 'checkin'],
+    ['#/bus', '🚌', '경기버스', 'bus'], ['#/guestbook', '📖', '방명록', 'guestbook'], ['#/market', '🛒', '장터', 'market'], ['#/checkin', '📅', '출석', 'checkin'],
     ['#/shop', '🛍', '상점', 'shop'], ['#/grades', '🎖', '등급', 'grades'], ['#/mymap', '🗺', '노선도', 'mymap'],
     ['#/tools', '🧰', '덕후 도구', 'tools'], ['#/showcase', '📸', '사진 갤러리', 'showcase'],
     ['#/games', '🎮', '게임', 'games'], ['#/links', '🌐', '링크', 'links'], ['#/about', 'ℹ️', '소개', 'about'],
@@ -351,7 +351,7 @@
   /* ---------- 라우터 ---------- */
   async function route() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } });
-    const [p, a, b] = parts;
+    const [p, a, b, c] = parts;
     if (window.AdminGames) window.AdminGames.stop();
     content.innerHTML = '<div class="loading">⏳ 열차 들어오는 중…</div>';
     try {
@@ -373,6 +373,7 @@
       else if (p === 'me') { buildTree(''); setAddr('', '내 정보'); window.Member.page(content); }
       else if (window.Community && window.Community.handles(p)) { if (!['user', 'write', 'edit'].includes(p)) buildTree(p); await window.Community.route(p, a, b); }
       else if (p === 'market' && window.Market) { buildTree('market'); await window.Market.route(a, b); }
+      else if (p === 'bus' && window.Bus) { buildTree('bus'); await window.Bus.route(a, b, c); }
       else if (p === 'mymap' && window.MyMap) { buildTree('mymap'); setAddr('', '나의 노선도'); await window.MyMap.route(a); }
       else if (window.Tools && window.Tools.handles(p)) { buildTree('tools'); await window.Tools.route(p, a, b); }
       else if (p === 'links') { buildTree('links'); viewLinks(); }
@@ -421,6 +422,7 @@
     if (window.Community) window.Community.init({ content, buildTree, setAddr, notFound, postsTable, mountComments, route: () => route(), refreshUser, refreshBadges, errBox });
     if (window.Market) window.Market.init({ content, buildTree, setAddr, notFound, route: () => route(), errBox });
     if (window.MyMap) window.MyMap.init({ content, setAddr, errBox });
+    if (window.Bus) window.Bus.init({ content, setAddr, errBox });
     if (window.Tools) window.Tools.init({ content, setAddr, postsTable, errBox });
     bindChrome(); buildTree('home');
     try {
