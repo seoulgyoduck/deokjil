@@ -59,6 +59,18 @@ window.SITE_CONFIG = {
     { id: 'c_bus',      kind: 'color', name: '🔴 광역버스 빨강', desc: '닉네임을 빨간색으로',        value: '#e60012', price: 500 }
   ],
 
+  /* 글 저작권: 글쓴이가 글마다 골라요 (기본 by-nc) */
+  licenses: [
+    { id: 'by-nc',    name: 'CC BY-NC',    desc: '출처를 밝히면 비영리로 퍼 가고 고쳐 쓸 수 있어요.' },
+    { id: 'by-nc-nd', name: 'CC BY-NC-ND', desc: '출처를 밝히면 비영리로 퍼 갈 수 있어요. 고쳐 쓰는 건 안 돼요.' },
+    { id: 'by-nc-sa', name: 'CC BY-NC-SA', desc: '출처를 밝히고 같은 조건으로 나누면 비영리로 고쳐 쓸 수 있어요.' },
+    { id: 'by',       name: 'CC BY',       desc: '출처만 밝히면 상업적으로도 자유롭게 쓸 수 있어요.' },
+    { id: 'by-sa',    name: 'CC BY-SA',    desc: '출처를 밝히고 같은 조건으로 나누면 상업적으로도 쓸 수 있어요.' },
+    { id: 'by-nd',    name: 'CC BY-ND',    desc: '출처를 밝히면 상업적으로도 퍼 갈 수 있어요. 고쳐 쓰는 건 안 돼요.' },
+    { id: 'cc0',      name: 'CC0 (조건 없음)', desc: '저작권을 내려놓아요. 누구나 조건 없이 쓸 수 있어요.' },
+    { id: 'all',      name: '모든 권리 보유', desc: '글쓴이 허락 없이 퍼 가거나 쓸 수 없어요.' }
+  ],
+
   reportReasons: ['스팸·광고', '욕설·비하', '음란·불쾌한 내용', '개인정보 노출', '도배', '거래 사기 의심', '기타'],
   inquiryCategories: ['문의', '건의', '오류 신고', '기타'],
 

@@ -240,6 +240,7 @@
       if (!p) { main.innerHTML = '<div class="msg err">글을 찾을 수 없어요.</div>'; return; }
       if (!isAdm() && p.authorId !== me.id) { main.innerHTML = '<div class="msg err">내가 쓴 글만 고칠 수 있어요.</div>'; return; }
     } else if (!isAdm() && (boardOf(p.board) || {}).staff && me.role !== 'author') { p.board = (C.boards.find(b => !b.staff) || C.boards[0]).id; }
+    const PX = window.PostExtras, linked = PX && id ? await PX.linkedOf(id) : null;
     const draftKey = 'deokjil_draft_' + (id || 'new');
     if (!id) { try { const d = JSON.parse(localStorage.getItem(draftKey) || 'null'); if (d && (d.title || d.body)) p = Object.assign(p, d); } catch (e) {} }
     main.innerHTML = `
@@ -262,6 +263,7 @@
           <textarea class="input" id="ec" name="body" required>${esc(p.body)}</textarea>
           <div class="preview-box sunken post-body" id="pv" hidden></div>
           <div class="hint"><b>📤 사진 올리기</b> 버튼, 내용칸에 <b>사진 붙여넣기(Ctrl+V)</b>, 또는 <b>끌어다 놓기</b>로 올릴 수 있어요. 올린 사진 줄에 커서를 두고 <b>사진 크기</b>를 고르면 그 사진 크기가 바뀌어요 (직접 쓰려면 <code>[img 50%]주소</code>) (Supabase 연결 시, 한 장 5MB 이하·자동으로 줄여 줘요). 사진·유튜브 주소를 <b>한 줄에 붙여 넣기</b>만 해도 돼요.</div></div>
+        ${PX ? PX.fieldsHtml(p, linked) : ''}
         <div class="err-line" role="alert"></div>
         <div class="row"><button class="btn primary" type="submit">💾 ${id ? '수정 저장' : '발행'}</button><a class="btn" href="#/posts">취소</a>
           ${id ? `<a class="btn" href="main.html#/post/${esc(id)}" target="_blank" rel="noopener">사이트에서 보기</a>` : '<small style="color:#555">제목·내용은 이 브라우저에 자동 임시저장돼요.</small>'}</div>
@@ -337,7 +339,8 @@
       const tags = [...new Set(f.tags.value.split(',').map(t => t.trim().replace(/^#/, '')).filter(Boolean))].slice(0, 8);
       const btn = f.querySelector('[type=submit]'); btn.disabled = true;
       try {
-        const saved = await A.savePost({ id: id || undefined, board: f.board.value, title: f.title.value, body: f.body.value, tags, pinned: f.pinned ? f.pinned.checked : !!p.pinned, publishAt: f.publishAt.value ? new Date(f.publishAt.value).toISOString() : null });
+        const saved = await A.savePost({ id: id || undefined, board: f.board.value, title: f.title.value, body: f.body.value, tags, pinned: f.pinned ? f.pinned.checked : !!p.pinned, publishAt: f.publishAt.value ? new Date(f.publishAt.value).toISOString() : null, license: f.license ? f.license.value : undefined });
+        { const note = PX ? await PX.afterSave(saved, f, linked) : ''; if (note) await alertBox(note, '사진 갤러리', '📸'); }
         try { localStorage.removeItem(draftKey); } catch (x) {}
         await alertBox(saved && saved.scheduled ? '예약했어요! 정해 둔 시간에 사이트에 올라가요.' : id ? '수정했어요.' : '발행했어요! 사이트에 바로 올라가요.', '저장 완료', '✅');
         location.hash = '#/posts';

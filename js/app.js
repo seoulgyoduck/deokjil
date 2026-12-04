@@ -46,7 +46,7 @@
   const QUICK = [
     ['#/guestbook', '📖', '방명록', 'guestbook'], ['#/market', '🛒', '장터', 'market'], ['#/checkin', '📅', '출석', 'checkin'],
     ['#/shop', '🛍', '상점', 'shop'], ['#/grades', '🎖', '등급', 'grades'], ['#/mymap', '🗺', '노선도', 'mymap'],
-    ['#/tools', '🧰', '덕후 도구', 'tools'], ['#/photos', '📷', '사진', 'photos'], ['#/showcase', '📸', '갤러리', 'showcase'],
+    ['#/tools', '🧰', '덕후 도구', 'tools'], ['#/showcase', '📸', '사진 갤러리', 'showcase'],
     ['#/games', '🎮', '게임', 'games'], ['#/links', '🌐', '링크', 'links'], ['#/about', 'ℹ️', '소개', 'about'],
     ['#/inquiry', '📮', '문의', 'inquiry'], ['#/policy', '📜', '운영정책', 'policy'], ['discord', DISCORD_PX, '디스코드', '']
   ];
@@ -201,11 +201,8 @@
         <div class="post-meta">${p.author ? `<span>✍ ${nickH(p.author, p.authorId)}</span>` : ''}<span>🕒 ${fmtDate(p.created)}${p.updated ? ' (수정 ' + fmtShort(p.updated) + ')' : ''}</span><span>👁 조회 <span id="pv">${p.views}</span></span>
           ${canEdit(p) ? `<a href="#/edit/${esc(p.id)}">✏ 수정</a> <a href="javascript:void 0" role="button" id="delPost">🗑 삭제</a>` : ''}</div>
       </div>
-      <div class="share-banner" role="note"><span class="em">🚌</span><div>
-        <div><b class="g">이 글은 출처를 남기시면 퍼가실 수 있습니다.</b></div>
-        <small>출처가 없으면 불펌이니 출처(${esc(C.name)})를 밝혀 주세요.</small>
-        <div><b class="b">공감과 댓글은 저에게 큰 힘이 됩니다.</b></div></div></div>
       <div class="post-body">${renderBody(p.body)}</div>
+      ${window.PostExtras ? window.PostExtras.licenseBox(p) : ''}
       ${(p.tags || []).length ? `<div style="margin-top:12px">${p.tags.map(t => `<a class="tag" href="#/tag/${encodeURIComponent(t)}">#${esc(t)}</a>`).join('')}</div>` : ''}
       <div class="like-wrap"><button class="btn primary" id="likeBtn" type="button"></button> <button class="btn" id="bmBtn" type="button">🔖 스크랩</button> <button class="btn" id="copyBtn" type="button">🔗 주소 복사</button>${me && p.authorId !== me.id ? ' <button class="btn" id="repBtn" type="button">🚨 신고</button>' : ''}</div>
       <div id="cbox"></div>
@@ -365,8 +362,8 @@
       else if (p === 'author') { buildTree(''); await viewAuthor(a); }
       else if (p === 'search') { buildTree(''); await viewSearch(a, 'q'); }
       else if (p === 'tag') { buildTree(''); await viewSearch(a, 'tag'); }
-      else if (p === 'photos') { buildTree('photos'); setAddr('', '사진 모아보기'); await window.Photos.route(a, C); }
-      else if (p === 'showcase') { buildTree('showcase'); setAddr('', '출사 사진 갤러리'); await window.Showcase.route(); }
+      else if (p === 'photos') { location.replace('#/showcase/posts' + (a ? '/' + encodeURIComponent(a) : '')); return; }   // 예전 '사진 모아보기' 주소
+      else if (p === 'showcase') { buildTree('showcase'); setAddr('', '사진 갤러리'); await window.Showcase.route(a, b); }
       else if (p === 'games') {
         buildTree('games'); setAddr('', '미니게임');
         if (a === 'subway') { content.innerHTML = '<a class="btn" href="#/games">← 미니게임 목록</a><div id="gmHost"></div>'; window.AdminGames.subway(document.getElementById('gmHost')); }

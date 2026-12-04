@@ -220,7 +220,7 @@
     const me = A.me();
     if (!me || !A.isMember()) {
       el.innerHTML = `<h2 class="page-title">👤 내 정보</h2><div class="panel raised" style="text-align:center;padding:24px">
-        <p>로그인하면 댓글·미니게임 랭킹에 내 닉네임이 표시되고, 출사 사진 갤러리에 사진을 올릴 수 있어요.</p>
+        <p>로그인하면 댓글·미니게임 랭킹에 내 닉네임이 표시되고, 사진 갤러리에 사진을 올릴 수 있어요.</p>
         <p style="margin-top:12px"><button class="btn primary" type="button" data-login>🔑 로그인</button> <button class="btn" type="button" data-signup>회원가입</button></p></div>`;
       el.querySelector('[data-login]').onclick = () => (A.pending() ? complete() : open('login'));
       el.querySelector('[data-signup]').onclick = () => (A.pending() ? complete() : open('signup'));

@@ -88,6 +88,7 @@
       if (!p) return X.notFound();
       if (!isAdmin() && p.authorId !== m.id) { content().innerHTML = '<div class="msg err">내가 쓴 글만 고칠 수 있어요.</div>'; return; }
     }
+    const PX = window.PostExtras, linked = PX && editId ? await PX.linkedOf(editId) : null;
     const draftKey = 'deokjil_mdraft_' + (editId || 'new');
     if (!editId) { try { const d = JSON.parse(localStorage.getItem(draftKey) || 'null'); if (d && (d.title || d.body)) p = Object.assign(p, d); } catch (e) {} }
     X.buildTree('board:' + p.board);
@@ -111,6 +112,7 @@
           <textarea class="input" id="ec" name="body" required style="min-height:320px">${esc(p.body)}</textarea>
           <div class="preview-box sunken post-body" id="pv" hidden></div>
           <div class="hint">사진은 <b>📤 사진 올리기</b>, <b>붙여넣기(Ctrl+V)</b>, <b>끌어다 놓기</b>로 올려요 (한 장 5MB 이하, 자동으로 줄여 줘요). 사진·유튜브 주소를 한 줄에 붙여 넣기만 해도 돼요. 쓰는 법은 <a href="#/about">덕질역 소개</a>에 있어요.</div></div>
+        ${PX ? PX.fieldsHtml(p, linked) : ''}
         <div class="err-line" role="alert"></div>
         <div class="row"><button class="btn primary" type="submit">💾 ${editId ? '수정 저장' : '올리기'}</button><a class="btn" href="${editId ? '#/post/' + esc(editId) : '#/board/' + esc(p.board)}">취소</a>
           ${editId ? '' : '<small class="hint">제목·내용은 이 브라우저에 자동 임시저장돼요.</small>'}</div>
@@ -161,7 +163,10 @@
       try {
         const d = { id: editId || undefined, board: f.board.value, title: f.title.value, body: f.body.value, tags, pinned: f.pinned ? f.pinned.checked : !!p.pinned };
         if (f.publishAt) d.publishAt = f.publishAt.value ? new Date(f.publishAt.value).toISOString() : null;
+        if (f.license) d.license = f.license.value;
         const saved = await A.savePost(d);
+        const note = PX ? await PX.afterSave(saved, f, linked) : '';
+        if (note) await alertBox(note, '사진 갤러리', '📸');
         try { localStorage.removeItem(draftKey); } catch (x) {}
         if (A.refresh) await A.refresh();
         location.hash = '#/post/' + encodeURIComponent(saved.id);

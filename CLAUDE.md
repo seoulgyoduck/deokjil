@@ -17,9 +17,9 @@
 - `js/api_community.js` 커뮤니티 데이터(프로필·포인트·출석·상점·알림·쪽지·스크랩·차단·신고·문의·정지), `js/api_more.js` 장터·노선도 데이터 — 둘 다 `API._x`(api.js 내부 도구)로 로컬/Supabase 양쪽 구현
 - `js/community.js` 글쓰기(`#/write`,`#/edit`)·프로필(`#/user/닉`)·알림·쪽지·스크랩·출석·상점·등급·방명록·문의·운영정책 화면, 닉네임 꾸미기 `Community.nickHtml`
 - `js/market.js` 중고거래(`#/market`) · `js/mymap.js` 나의 노선도(`#/mymap`, 지도 자료 `js/stations.js`·`korea-geo.js`·`rails.js`·`railroute.js`는 '내 지도'에서만 불러옴, Leaflet은 cdnjs) · `js/mymap_config.js` 노선·열차·장터 설정 · `js/tools.js` 덕후 도구(퀴즈·탑승 통계·역 페이지) · `js/extras.js` 단축키·최근 본 글 · `js/admin_community.js` 관리자 센터 신고·문의·장터·회원 관리 · `css/community.css`
-- `js/photos.js` 사진 모아보기 · `js/showcase.js` 출사 사진 갤러리 · `js/admin_games.js` 지하철 운전 시뮬레이터 · `js/game3d.js` 시뮬레이터용 WebGL2 렌더러(외부 라이브러리 없음)
+- `js/showcase.js` 사진 갤러리(`#/showcase`, 탭: 갤러리 / 글 속 사진 `#/showcase/posts`, 예전 `#/photos`는 여기로 넘김) · `js/photos.js` 글 속 사진 모으기·홈 최근 사진 줄 · `js/post_extras.js` 글쓰기의 저작권(CCL) 고르기·"갤러리에도 올리기" 체크·글 보기의 저작권 안내(사이트·관리자 센터 공용, `config.licenses`) · `js/admin_games.js` 지하철 운전 시뮬레이터 · `js/game3d.js` 시뮬레이터용 WebGL2 렌더러(외부 라이브러리 없음)
 - `css/theme.css` 전체 스타일 · `about/ansh/` 포트폴리오 · `sw.js`/`manifest.webmanifest`/`offline.html` PWA
-- `v15~v24_*.sql`, `restore_backup_posts.sql`: Supabase SQL Editor에서 사람이 직접 실행하는 마이그레이션 (v15 갤러리, v16 사진 보관함 권한, v17 게임 랭킹, v18 회원제, v19 운영진용 회원 이메일 조회 `member_emails()`, v20 로그인 주소 찾기 `login_email()`, v21 예전 닉네임 계정의 로그인 주소를 연동 이메일로 `adopt_linked_email()`+트리거, v22 커뮤니티(회원 전용 활동·글쓰기 권한·포인트·알림·쪽지 등), v23 장터·노선도, v24 게시판별 운영진 전용 `board_staff_only()`)
+- `v15~v25_*.sql`, `restore_backup_posts.sql`: Supabase SQL Editor에서 사람이 직접 실행하는 마이그레이션 (v15 갤러리, v16 사진 보관함 권한, v17 게임 랭킹, v18 회원제, v19 운영진용 회원 이메일 조회 `member_emails()`, v20 로그인 주소 찾기 `login_email()`, v21 예전 닉네임 계정의 로그인 주소를 연동 이메일로 `adopt_linked_email()`+트리거, v22 커뮤니티(회원 전용 활동·글쓰기 권한·포인트·알림·쪽지 등), v23 장터·노선도, v24 게시판별 운영진 전용 `board_staff_only()`, v25 글 저작권 `posts.license`·글 사진을 갤러리에도 `showcase_from_post()`)
 - `privacy.html` 개인정보처리방침 (Google OAuth 동의 화면에 등록한 주소)
 
 ## 규칙·주의
@@ -29,7 +29,7 @@
 - 포인트: `add_points()`만 바꿈(`profiles_guard`가 막음). `points`=쓸 수 있는 포인트, `exp`=누적(상점에서 써도 안 줄어듦, 등급 기준 `config.grades`). 글 +10(하루 5), 댓글 +2(하루 20), 출석 5~.
 - 알림은 서버 트리거·RPC가 `notify()`로 넣음(댓글·답글·쪽지·문의 답변·장터·정지). `toggle_like`는 v22가 기존 함수를 `toggle_like_base`로 이름 바꾸고 회원 확인 래퍼를 씌움.
 - 회원제(v18): 이메일 가입은 Supabase 인증번호 메일(네이버 SMTP), 구글·깃허브는 처음에 가입 양식 + 그 이메일 인증번호(`confirm_email()`이 JWT amr의 otp로 확인). 인증은 링크가 아니라 6자리 코드(해시 라우팅과 충돌 피함), OAuth는 pkce(`?code=`). 로그인 칸은 가입 이메일·연동 이메일·닉네임 모두 받음: `login_email(id, pw)`가 비밀번호 맞을 때만 실제 auth 이메일을 돌려줌(예전 닉네임 계정은 `…@deokjil.site` 가짜 주소였고, v21이 연동한 Google·GitHub 이메일로 바꿈. 비밀번호 로그인은 모두 `loginAddr()`를 거침). 내 정보의 이메일 바꾸기는 `updateUser({email})` + `verifyOtp(type:'email_change')`. 대시보드 설정은 `v18_members_setup.md`.
-- 출사 사진 갤러리: 회원도 올림, `status` pending → 관리자 센터 `#/gallery`에서 승인. 회원 사진 파일은 `post-images/m/<uid>/`.
+- 사진 갤러리: 회원도 올림, 글에서 올린 갤러리 글은 `showcase_posts.post_id`로 글과 이어짐(글 하나에 하나, 글 지우면 같이 지움), `status` pending → 관리자 센터 `#/gallery`에서 승인. 회원 사진 파일은 `post-images/m/<uid>/`.
 - 데이터 쓰기는 RLS + SECURITY DEFINER RPC로 보호. 새 테이블은 SQL 파일로 추가하고 api.js에 로컬/Supabase 양쪽 구현.
 - 게임 키: 원핸들 Q/A/Z, 투핸들 A/Z(P)·,/.(B), ↑↓ 전후진, Space DSD, Backspace EB, O 문, P 일시정지, T 자동운전, 1~6 시점, ←→ 시선, F 전체화면, M 음소거. 자동운전을 쓴 기록은 랭킹에 안 올림.
 - 테스트: `python3 -m http.server 8124` 후 Playwright로 확인. WebGL은 `--use-angle=swiftshader --enable-unsafe-swiftshader`. 외부 CDN(Supabase JS)이 막히면 로컬 데모 모드로 동작.

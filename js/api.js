@@ -122,7 +122,7 @@
       id: p.id, board: p.board, title: p.title, body: p.body, tags: p.tags || [], pinned: !!p.pinned,
       author: p.author || '', authorId: p.authorId || null,
       views: p.views || 0, created: p.created, updated: p.updated,
-      publishAt: p.publishAt || null, scheduled: !!p.publishAt && new Date(p.publishAt) > new Date(),
+      publishAt: p.publishAt || null, scheduled: !!p.publishAt && new Date(p.publishAt) > new Date(), license: p.license || 'by-nc',
       likes: p.likes.length, liked: !!me && p.likes.includes(me.id),
       comments: db.comments.filter(c => c.target === p.id && c.status === 'ok').length
     });
@@ -265,11 +265,12 @@
         if (p) {
           if (!adm && p.authorId !== me.id) throw new Error('내 글만 고칠 수 있어요.');
           Object.assign(p, { board: d.board, title, body, tags: d.tags || [], updated: new Date().toISOString() });
+          if (d.license) p.license = d.license;
           if ('publishAt' in d) p.publishAt = d.publishAt || null;
           if (adm) p.pinned = !!d.pinned;
         } else {
           p = { id: uid(), board: d.board, title, body, tags: d.tags || [], pinned: adm && !!d.pinned, views: 0,
-            created: new Date().toISOString(), updated: null, likes: [], authorId: me.id, author: me.nick, publishAt: d.publishAt || null };
+            created: new Date().toISOString(), updated: null, likes: [], authorId: me.id, author: me.nick, publishAt: d.publishAt || null, license: d.license || 'by-nc' };
           db.posts.push(p);
         }
         save(); return postOut(p);
@@ -278,7 +279,8 @@
         const p = db.posts.find(x => x.id === id); if (!p) return;
         if (!me || (me.role !== 'admin' && p.authorId !== me.id)) throw new Error('내 글만 지울 수 있어요.');
         db.posts = db.posts.filter(x => x.id !== id);
-        db.comments = db.comments.filter(c => c.target !== id); save();
+        db.comments = db.comments.filter(c => c.target !== id);
+        db.showcase = (db.showcase || []).filter(x => x.postId !== String(id)); save();
       },
       async toggleLike(id) {
         if (!isMem()) throw new Error('로그인한 회원만 공감할 수 있어요.');
@@ -381,6 +383,17 @@
         if (!me || (me.role !== 'admin' && me.role !== 'author' && r.authorId !== me.id)) throw new Error('내 사진만 지울 수 있어요.');
         db.showcase = db.showcase.filter(x => x.id !== id); save();
       },
+      async showcaseFromPost(postId, images, caption) {
+        if (!isMem()) throw new Error('로그인한 회원만 할 수 있어요.');
+        db.showcase = db.showcase || []; postId = String(postId);
+        const cur = db.showcase.find(x => x.postId === postId), writer = me.role === 'admin' || me.role === 'author';
+        images = (images || []).slice(0, 10);
+        if (!images.length) { db.showcase = db.showcase.filter(x => x.postId !== postId); save(); return { removed: !!cur }; }
+        if (cur) { const same = JSON.stringify(cur.images) === JSON.stringify(images); Object.assign(cur, { images, caption: String(caption || '').slice(0, 500), status: writer || same ? cur.status : 'pending' }); save(); return { id: cur.id, status: cur.status }; }
+        const r = { id: uid(), author: me.nick, authorId: me.id, caption: String(caption || '').slice(0, 500), images, likes: 0, status: writer ? 'ok' : 'pending', created: new Date().toISOString(), postId };
+        db.showcase.push(r); save(); return { id: r.id, status: r.status };
+      },
+      async showcaseOfPost(postId) { const r = (db.showcase || []).find(x => x.postId === String(postId)); return r ? { id: r.id, status: r.status } : null; },
       async setShowcaseStatus(id, status) { needAdmin(); const r = (db.showcase || []).find(x => x.id === id); if (r) { r.status = status === 'ok' ? 'ok' : 'pending'; save(); } },
       async likeShowcase(id, on) { if (!isMem()) throw new Error('로그인한 회원만 공감할 수 있어요.'); const r = (db.showcase || []).find(x => x.id === id); if (r) { r.likes = Math.max(0, (r.likes || 0) + (on ? 1 : -1)); save(); } },
       async submitScore(d) {
@@ -475,7 +488,7 @@
       id: r.id, board: r.board, title: r.title, body: r.body, tags: r.tags || [], pinned: !!r.pinned,
       author: r.author_nick || '', authorId: r.author_id || null,
       views: r.views || 0, created: r.created_at, updated: r.updated_at,
-      publishAt: r.publish_at || null, scheduled: !!r.publish_at && new Date(r.publish_at) > new Date(),
+      publishAt: r.publish_at || null, scheduled: !!r.publish_at && new Date(r.publish_at) > new Date(), license: r.license || 'by-nc',
       likes: ((likes.find(l => l.post_id === r.id) || {}).n) | 0,
       liked: mineLikes.has(r.id),
       comments: cm.filter(c => c.target === r.id && c.status === 'ok').length
@@ -709,9 +722,11 @@
         if (!title || !body) throw new Error('제목과 내용을 입력해 주세요.');
         const row = { board: d.board, title, body, tags: d.tags || [], pinned: !!d.pinned };
         if ('publishAt' in d) row.publish_at = d.publishAt || null;
-        let r;
-        if (d.id) r = await sb.from('posts').update(Object.assign(row, { updated_at: new Date().toISOString() })).eq('id', d.id).select().single();
-        else r = await sb.from('posts').insert(row).select().single();
+        if (d.license) row.license = d.license;
+        const go = rw => d.id ? sb.from('posts').update(Object.assign({}, rw, { updated_at: new Date().toISOString() })).eq('id', d.id).select().single() : sb.from('posts').insert(rw).select().single();
+        let r = await go(row);
+        if (r.error && /license/i.test(r.error.message || '') && /column|schema cache/i.test(r.error.message || '')) { delete row.license; r = await go(row); }   // v25 전
+        if (r.error && /[가-힣]/.test(r.error.message || '')) throw new Error(authMsg(r.error.message));
         return postOut(must(r), [], []);
       },
       async deletePost(id) { must(await sb.from('posts').delete().eq('id', id)); },
@@ -793,8 +808,8 @@
       },
       async listShowcase() {
         const r = await sb.from('showcase_posts').select('*').order('created_at', { ascending: false });
-        if (r.error) throw new Error('출사 사진 갤러리를 불러오지 못했어요. v15_showcase.sql을 실행했는지 확인해 주세요.');
-        return r.data.map(x => ({ id: x.id, author: x.author_nick, authorId: x.author_id, caption: x.caption, images: x.images || [], likes: x.likes || 0, status: x.status || 'ok', created: x.created_at }));
+        if (r.error) throw new Error('사진 갤러리를 불러오지 못했어요. v15_showcase.sql을 실행했는지 확인해 주세요.');
+        return r.data.map(x => ({ id: x.id, author: x.author_nick, authorId: x.author_id, caption: x.caption, images: x.images || [], likes: x.likes || 0, status: x.status || 'ok', created: x.created_at, postId: x.post_id || null }));
       },
       async setShowcaseStatus(id, status) {
         if (!['ok', 'pending'].includes(status)) throw new Error('잘못된 상태예요.');
@@ -808,6 +823,13 @@
         return { ...r.data, status: r.data.status || 'ok' };
       },
       async deleteShowcase(id) { must(await sb.from('showcase_posts').delete().eq('id', id)); },
+      /* 글의 사진을 갤러리에도: images 가 비면 갤러리에서 빼요 (v25) */
+      async showcaseFromPost(postId, images, caption) {
+        const r = await sb.rpc('showcase_from_post', { p_post: String(postId), p_images: (images || []).slice(0, 10), p_caption: String(caption || '').slice(0, 500) });
+        if (r.error) throw new Error(/function .*showcase_from_post|schema cache/i.test(r.error.message) ? '갤러리 연동이 아직 준비되지 않았어요. (v25_license_gallery.sql 실행 필요)' : authMsg(r.error.message));
+        return r.data || {};
+      },
+      async showcaseOfPost(postId) { const r = await sb.from('showcase_posts').select('id,status').eq('post_id', String(postId)).maybeSingle(); return r.error ? null : r.data; },
       async likeShowcase(id, on) { const r = await sb.rpc('showcase_like', { pid: id, up: !!on }); if (r.error) throw new Error(authMsg(r.error.message)); },
       async submitScore(d) {
         const r = await sb.rpc('submit_score', { p_game: 'subway', p_course: d.course, p_train: d.train, p_score: Math.max(0, Math.round(d.score)), p_grade: String(d.grade || '').slice(0, 4) });

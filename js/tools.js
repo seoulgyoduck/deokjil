@@ -34,7 +34,7 @@
     setTitle('덕후 도구');
     main().innerHTML = `${head('덕후 도구', '덕질할 때 쓰는 작은 도구들이에요.')}
       <div class="tool-grid">
-        <a href="#/photos"><b>📷 사진 모아보기</b><br><small>글에 올라온 사진만 모아 봐요.</small></a>
+        <a href="#/showcase"><b>📸 사진 갤러리</b><br><small>올린 사진과 글 속 사진을 한곳에서 봐요.</small></a>
         <a href="#/quiz"><b>🚉 역 이름 퀴즈</b><br><small>초성 힌트로 역 이름 맞히기 (10문제)</small></a>
         <a href="#/stats"><b>📊 탑승 통계</b><br><small>내 노선도 기록으로 보는 탑승 현황</small></a>
       </div>
