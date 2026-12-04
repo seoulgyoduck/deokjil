@@ -39,6 +39,7 @@
     <a class="me-btn nbtn" id="bDm" href="#/messages" title="쪽지" aria-label="쪽지" hidden>✉<b class="cm-badge" hidden></b></a>
     <button class="me-btn" id="meBtn" type="button" hidden></button>
     <button class="theme-btn" id="themeBtn" type="button" aria-label="어두운 모드" aria-pressed="false">🌙</button>
+    <button class="hamb" id="menuBtn" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="tree"><i aria-hidden="true"></i></button>
   </div>
   <div class="site-bar">
     <nav class="menubar" aria-label="메뉴">
@@ -49,6 +50,7 @@
 </header>
 <div class="sign-wrap" data-nosnippet><span class="sign-pole l" aria-hidden="true"></span><span class="sign-pole r" aria-hidden="true"></span><button class="sign-strip" id="signBtn" type="button" aria-pressed="true" aria-label="표지판 조명 켜기·끄기" title="클릭하면 조명을 껐다 켤 수 있어요"><svg class="arr l" viewBox="0 0 128 152" aria-hidden="true" focusable="false" shape-rendering="crispEdges"><path d="M64 152 L128 88 L128 45 L80 93 L80 0 L48 0 L48 93 L0 45 L0 88 Z"/></svg><span class="sign-txt"><span class="t-pc">교통 · 덕질 방면 열차 타는곳</span><span class="t-mo">덕질 방면 열차 타는곳</span></span><svg class="arr r" viewBox="0 0 128 152" aria-hidden="true" focusable="false" shape-rendering="crispEdges"><path d="M64 152 L128 88 L128 45 L80 93 L80 0 L48 0 L48 93 L0 45 L0 88 Z"/></svg></button></div>
 <script>(function(){var b=document.getElementById("signBtn");if(!b)return;function set(on){b.setAttribute("aria-pressed",on?"true":"false");b.classList.toggle("off",!on);}var on=true;try{on=localStorage.getItem("sign-light")!=="off";}catch(e){}set(on);b.addEventListener("click",function(){on=!on;set(on);try{localStorage.setItem("sign-light",on?"on":"off");}catch(e){}});})();</script>
+<div class="menu-scrim" id="menuScrim" hidden></div>
 <div class="wbody">
   <nav id="tree" aria-label="게시판" data-nosnippet></nav>
   <main id="content" tabindex="-1"><div class="loading" data-nosnippet>⏳ 불러오는 중…</div><div id="seoIntro" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"><h1>덕질역 - 버스·철도 덕질 기록소</h1><p>버스·철도를 좋아하는 사람들의 커뮤니티 덕질역. 버스 탑사기, 철도 탑승기, 출사 사진, 교통 이야기를 함께 쓰고 나눠요. 장터·출석체크·나의 노선도까지.</p></div></main>

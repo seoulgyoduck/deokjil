@@ -412,7 +412,32 @@
     const l = await A.listPosts(); if (!l.length) return alertBox('아직 글이 없어요.');
     location.hash = '#/post/' + l[Math.floor(Math.random() * l.length)].id;
   }
+  /* 휴대폰: 오른쪽에서 나오는 메뉴 */
+  const mobile = () => window.matchMedia('(max-width: 760px)').matches;
+  function setMenu(open) {
+    const btn = $('#menuBtn'), tree = $('#tree'), scrim = $('#menuScrim'); if (!btn || !tree) return;
+    open = !!open && mobile();
+    document.body.classList.toggle('menu-open', open);
+    btn.setAttribute('aria-expanded', String(open)); btn.setAttribute('aria-label', open ? '메뉴 닫기' : '메뉴 열기');
+    if (scrim) scrim.hidden = !mobile();
+    tree.setAttribute('aria-hidden', String(mobile() && !open));
+    if (open) { const f = tree.querySelector('.ti.on, .ti'); if (f) setTimeout(() => f.focus({ preventScroll: true }), 50); }
+  }
+  function bindMenu() {
+    const btn = $('#menuBtn'); if (!btn) return;
+    btn.onclick = () => { const open = !document.body.classList.contains('menu-open'); setMenu(open); if (!open) btn.focus(); };
+    $('#menuScrim').onclick = () => { setMenu(false); btn.focus(); };
+    $('#tree').addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('menu-open')) { setMenu(false); btn.focus(); } });
+    window.addEventListener('hashchange', () => setMenu(false));
+    window.matchMedia('(max-width: 760px)').addEventListener('change', () => setMenu(false));
+    let x0 = null;   // 오른쪽으로 밀면 닫혀요
+    $('#tree').addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+    $('#tree').addEventListener('touchend', e => { if (x0 != null && e.changedTouches[0].clientX - x0 > 70) setMenu(false); x0 = null; }, { passive: true });
+    setMenu(false);
+  }
   function bindChrome() {
+    bindMenu();
     $('#mRandom').onclick = randomPost;
     $('#sform').onsubmit = e => { e.preventDefault(); const q = $('#q').value.trim(); if (q) location.hash = '#/search/' + encodeURIComponent(q); };
   }

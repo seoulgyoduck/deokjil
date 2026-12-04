@@ -214,20 +214,10 @@ kbd { display: inline-block; padding: 0 6px; border: 1px solid var(--line); bord
 #tree .ti-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border: 0; border-radius: 10px; font-size: 12px; text-align: center; box-shadow: none; white-space: nowrap; }
 #tree .ti-tile b { font-size: 20px; font-weight: 400; line-height: 1.2; }
 #tree .ti-tile.on { box-shadow: none; }
-@media (max-width: 760px) {
-  /* 휴대폰: 원래처럼 옆으로 넘기는 칩 한 줄 */
-  .ti-grp, .ti-grid { display: contents; }
-  .ti-grp[hidden] { display: contents; }
-  .ti-fold i, .ti-qh { display: none; }
-  .ti-fold { width: auto; pointer-events: none; }
-  #tree .ti-write { margin: 0; padding: 6px 14px; border-radius: 18px; }
-  #tree .ti-tile { flex-direction: row; gap: 4px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 18px; font-size: 14px; }
-  #tree .ti-tile b { font-size: 14px; }
-}
+
 #tree .ti-discord span { color: #5865f2; font-weight: 700; }
 #tree .ti-tile .dc-px { display: block; margin: 2px auto 3px; }
 html[data-theme=dark] #tree .ti-discord span { color: #8f98ff; }
-@media (max-width: 760px) { #tree .ti-tile .dc-px { display: inline-block; margin: 0; vertical-align: -.15em; } }
 
 /* 경기버스 (협력: 경기버스 한눈에) */
 .gb-sub { font-size: 14px; color: var(--ink2); font-weight: 400; }
@@ -258,3 +248,41 @@ a.gb-card:hover, .gb-card:hover { border-color: var(--blue); }
 .gb-arr { margin-bottom: 12px; } .gb-veh { padding: 8px 0; border-top: 1px solid var(--line); } .gb-veh small { color: var(--ink2); }
 .gb-min { font-size: 22px; font-weight: 700; color: #e5484d; margin: 0 4px; }
 .gb-help p { margin: 4px 0; }
+
+/* ---- 휴대폰: 오른쪽에서 왼쪽으로 나오는 햄버거 메뉴 ---- */
+.hamb { display: none; }
+.menu-scrim { display: none; }
+@media (max-width: 760px) {
+  .hamb { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 0; border-radius: 12px; background: var(--bg); color: var(--ink); cursor: pointer; padding: 0; flex: none; order: 99; }
+  .hamb i, .hamb i::before, .hamb i::after { display: block; width: 18px; height: 2px; border-radius: 2px; background: currentColor; position: relative; transition: transform .25s, background .25s; }
+  .hamb i::before, .hamb i::after { content: ''; position: absolute; left: 0; }
+  .hamb i::before { top: -6px; } .hamb i::after { top: 6px; }
+  body.menu-open .hamb i { background: transparent; }
+  body.menu-open .hamb i::before { transform: translateY(6px) rotate(45deg); }
+  body.menu-open .hamb i::after { transform: translateY(-6px) rotate(-45deg); }
+
+  html body #tree {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 60; display: block;
+    width: min(86vw, 320px); max-width: none; height: 100%; margin: 0; padding: 0 0 calc(16px + env(safe-area-inset-bottom));
+    overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    background: var(--face); border: 0; border-radius: 18px 0 0 18px; box-shadow: -10px 0 30px rgba(0, 0, 0, .18);
+    transform: translateX(105%); transition: transform .28s cubic-bezier(.2, .8, .2, 1); visibility: hidden;
+  }
+  body.menu-open #tree { transform: translateX(0); visibility: visible; }
+  html body #tree::before { display: block; position: sticky; top: 0; z-index: 1; padding: calc(14px + env(safe-area-inset-top)) 16px 14px; border-radius: 18px 0 0 0; }
+  html body #tree .ti { display: block; flex: none; white-space: nowrap; background: none; border: 0; border-bottom: 1px solid var(--line2); border-radius: 0; padding: 11px 18px; box-shadow: none; font-size: 15px; }
+  html body #tree .ti.on { background: var(--blue-lt, #e8f3ff); color: var(--blue); box-shadow: inset 4px 0 0 var(--blue); }
+  html body #tree .ti-cat { display: block; padding: 8px 18px; }
+  html body #tree .ti-fold { display: flex; pointer-events: auto; }
+  html body #tree .ti-fold i, html body #tree .ti-qh { display: inline; }
+  html body #tree .ti-grp { display: block; } html body #tree .ti-grp[hidden] { display: none; }
+  html body #tree .ti-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 6px 8px 10px; }
+  html body #tree .ti-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 2px; border: 0; border-radius: 10px; font-size: 12px; text-align: center; box-shadow: none; }
+  html body #tree .ti-tile b { font-size: 22px; }
+  html body #tree .ti-tile .dc-px { display: block; margin: 2px auto 3px; }
+  html body #tree .ti-write { margin: 12px 14px 8px; padding: 11px; border-radius: 12px; text-align: center; background: var(--blue); color: #fff; border: 0; }
+  .menu-scrim { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, .38); opacity: 0; pointer-events: none; transition: opacity .25s; }
+  body.menu-open .menu-scrim { opacity: 1; pointer-events: auto; }
+  body.menu-open { overflow: hidden; }
+}
+@media (prefers-reduced-motion: reduce) { html body #tree, .menu-scrim, .hamb i, .hamb i::before, .hamb i::after { transition: none; } }
