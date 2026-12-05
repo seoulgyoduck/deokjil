@@ -308,3 +308,8 @@ a.gb-card:hover, .gb-card:hover { border-color: var(--blue); }
 .mt-l { text-align: right; padding-right: 8px; } .mt-r { padding-left: 8px; }
 .mt-train { display: inline-block; margin: 1px 2px; padding: 0 6px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; }
 .mt-train small { color: var(--ink2); } .mt-train.exp { border-color: #e5484d; } .mt-train.last { background: var(--ink); color: var(--face); }
+.mt-lines { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.mt-chip { padding: 4px 12px; border-radius: 999px; border: 2px solid var(--lc); color: var(--ink); background: var(--face); text-decoration: none; font-size: 13px; white-space: nowrap; }
+.mt-chip:hover { background: color-mix(in srgb, var(--lc) 15%, var(--face)); }
+.mt-chip.on { background: var(--lc); color: #fff; font-weight: 700; }
+.mt-seg { margin: 14px 0 4px; font-weight: 700; color: var(--ink2); font-size: 13px; text-align: center; }
