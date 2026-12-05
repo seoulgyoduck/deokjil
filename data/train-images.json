@@ -3,7 +3,7 @@
   "name": "Train Front View (curoka)",
   "url": "https://trainfrontview.sakura.ne.jp/"
  },
- "note": "열차 그림: 列車アイコン集 Train Front View(curoka) 의 아이콘을 img/trains/ 에 받아 써요 (사이트 규정: 비영리 무료, 이용 신고 필요, 특정 그림에 직접 링크 금지 → 직접 올려 둠, 아이콘 모음으로 다시 공개 금지). lines[노선] = [{type 차종, image 그림, match 편성 번호 정규식들, default 기본}]. 고르는 순서: 제보한 차종 → 편성 번호가 match 에 맞는 차종 → default.",
+ "note": "열차 그림: 列車アイコン集 Train Front View(curoka) 의 아이콘을 img/trains/ 에 받아 써요 (사이트 규정: 비영리 무료, 이용 신고 마침(2026-12), 특정 그림에 직접 링크 금지 → 직접 올려 둠, 아이콘 모음으로 다시 공개 금지). lines[노선] = [{type 차종, image 그림, match 편성 번호 정규식들, default 기본}]. 고르는 순서: 제보한 차종 → 편성 번호가 match 에 맞는 차종 → default.",
  "lines": {
   "1호선": [
    {
