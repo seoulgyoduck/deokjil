@@ -362,7 +362,7 @@
       else if (p === 'author') { buildTree(''); await viewAuthor(a); }
       else if (p === 'search') { buildTree(''); await viewSearch(a, 'q'); }
       else if (p === 'tag') { buildTree(''); await viewSearch(a, 'tag'); }
-      else if (p === 'photos') { location.replace('#/showcase/posts' + (a ? '/' + encodeURIComponent(a) : '')); return; }   // 예전 '사진 모아보기' 주소
+      else if (p === 'photos') { location.replace('#/showcase'); return; }   // 예전 '사진 모아보기' 주소
       else if (p === 'showcase') { buildTree('showcase'); setAddr('', '사진 갤러리'); await window.Showcase.route(a, b); }
       else if (p === 'games') {
         buildTree('games'); setAddr('', '미니게임');

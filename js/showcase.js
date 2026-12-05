@@ -30,14 +30,9 @@
     <span class="sc-ph"><img referrerpolicy="no-referrer" src="${esc(p.images[0])}" alt="">${p.images.length > 1 ? `<i class="sc-multi">▣ ${p.images.length}</i>` : ''}${p.status === 'pending' ? '<i class="sc-wait">🕓 승인 대기</i>' : `<i class="sc-hrt${liked ? ' on' : ''}">${liked ? '♥' : '♡'}</i>`}</span>
     <span class="sc-t">${esc(p.caption ? p.caption.split('\n')[0] : (p.author || '덕질역'))}</span><span class="sc-s">${esc(p.author || '덕질역')} · ${fmtDate(p.created)}${p.likes ? ` · ♥ ${p.likes}` : ''}</span></button>`;
 
-  const TABS = tab => `<h2 class="page-title">📸 사진 갤러리</h2>
-    <div class="tabs sc-tabs" role="tablist"><a class="tab${tab === 'posts' ? '' : ' on'}" role="tab" href="#/showcase">📸 갤러리</a><a class="tab${tab === 'posts' ? ' on' : ''}" role="tab" href="#/showcase/posts">📝 글 속 사진</a></div>`;
-  async function route(tab, board) {
-    if (tab === 'posts') {
-      const el = document.getElementById('content');
-      el.innerHTML = TABS('posts') + '<div id="phBox"><div class="loading">⏳ 사진 모으는 중…</div></div>';
-      return window.Photos.renderInto(document.getElementById('phBox'), board ? decodeURIComponent(board) : '', window.SITE_CONFIG);
-    }
+  const TABS = () => '<h2 class="page-title">📸 사진 갤러리</h2>';
+  async function route(tab) {
+    if (tab === 'posts') { location.replace('#/showcase'); return; }   // 예전 '글 속 사진' 탭 주소
     return view();
   }
   async function view() {

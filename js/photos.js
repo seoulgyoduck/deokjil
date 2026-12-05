@@ -22,22 +22,13 @@
   const card = x => `<a class="ph-card" href="#/post/${esc(x.pid)}"><div class="ph-img"><img loading="lazy" referrerpolicy="no-referrer" src="${esc(x.url)}" alt=""></div><div class="ph-meta"><b>${esc(x.title)}</b><span>${fmtShort(x.created)}</span></div></a>`;
 
   /* 사진 갤러리의 "글 속 사진" 칸에 그려요 (box: 그릴 곳) */
-  async function renderInto(box, boardId, C) {
-    const all = await collect();
-    const boards = [...new Set(all.map(x => x.board))];
-    const list = boardId ? all.filter(x => x.board === boardId) : all;
-    const nameOf = id => ((C && C.boards) || []).find(b => b.id === id)?.name || id;
-    box.innerHTML = `<p class="hint">글에 올린 사진을 모두 모았어요. 사진을 누르면 그 글로 가요. (사진 ${all.length}장)</p>
-      <div class="ride-chips ph-chips"><a class="chip${boardId ? '' : ' on'}" href="#/showcase/posts">전체</a>${boards.map(b => `<a class="chip${boardId === b ? ' on' : ''}" href="#/showcase/posts/${encodeURIComponent(b)}">${esc(nameOf(b))}</a>`).join('')}</div>
-      ${list.length ? `<div class="ph-grid">${list.map(card).join('')}</div>` : '<div class="empty">아직 글에 올린 사진이 없어요 📷</div>'}`;
-  }
   async function homeStrip(el) {
     if (!el) return;
     try {
       const all = (await collect()).slice(0, 8);
       if (!all.length) return;
-      el.innerHTML = `<div class="ph-strip"><div class="ph-strip-h"><b>📷 최근 사진</b><a href="#/showcase/posts">전체 보기 →</a></div><div class="ph-row">${all.map(card).join('')}</div></div>`;
+      el.innerHTML = `<div class="ph-strip"><div class="ph-strip-h"><b>📷 최근 사진</b><a href="#/showcase">사진 갤러리 →</a></div><div class="ph-row">${all.map(card).join('')}</div></div>`;
     } catch (e) {}
   }
-  window.Photos = { renderInto, homeStrip, imagesOf };
+  window.Photos = { homeStrip, imagesOf };
 })();
