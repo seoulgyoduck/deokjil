@@ -29,7 +29,6 @@
   }
   const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
   const norm = s => String(s || '').replace(/역$/, '').replace(/\s+/g, '');
-  const mmss = s => s == null ? '' : s < 60 ? `${s}초` : `${Math.floor(s / 60)}분${s % 60 ? ' ' + (s % 60) + '초' : ''}`;
 
   async function view() {
     let cur = getSt();
@@ -47,35 +46,47 @@
     X.content.querySelectorAll('[data-go]').forEach(b => b.onclick = () => pick(b.dataset.go, false));
     api('/status').then(s => { if (!s.configured) $('#mtStatus').innerHTML = '<div class="msg info">🔧 실시간 지하철 서버의 인증키를 준비하고 있어요. 곧 이용할 수 있어요.</div>'; })
       .catch(e => { $('#mtStatus').innerHTML = `<div class="msg err">⚠ ${esc(e.message)}</div>`; });
-    let first = true;
+    let first = true, last = null;
     function pick(s, scroll) {
       cur = s; setSt(s);
       X.content.querySelectorAll('#mtLine li').forEach(li => li.classList.toggle('on', li.dataset.st === s));
       if (scroll) { const li = X.content.querySelector(`#mtLine li[data-st="${CSS.escape(s)}"]`); if (li) li.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-      loadArr();
+      drawArr();
       if (!first) $('#mtArr').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       first = false;
     }
-    async function loadArr() {
+    /* 역별 도착: 서울 API를 따로 부르지 않고(하루 1,000회 한도) 열차 위치로 "몇 정거장 전"을 계산해요 */
+    const idx = name => LINE.stations.indexOf(norm(name));
+    function arrivalsAt(i, dir) {
+      if (!last) return [];
+      const end = LINE.stations.length - 1;
+      return last.trains.filter(tr => tr.direction === dir).map(tr => {
+        const ti = idx(tr.station); if (ti < 0) return null;
+        let te = idx(tr.terminal); if (te < 0) te = dir === '상행' ? 0 : end;
+        const d = dir === '상행' ? ti - i : i - ti;
+        if (d < 0 || (dir === '상행' ? te > i : te < i)) return null;      // 이미 지나갔거나 이 역 전에 끝나는 열차
+        if (d === 0 && tr.state === '출발') return null;
+        return { tr, d };
+      }).filter(Boolean).sort((a, b) => a.d - b.d).slice(0, 3);
+    }
+    const msgOf = ({ tr, d }) => d === 0 ? (tr.state === '진입' ? '진입 중' : tr.state || '도착') : d === 1 ? `전역 ${tr.state || ''} (${tr.station})` : `${d}정거장 전 (${tr.station})`;
+    function drawArr() {
       const box = $('#mtArr'); if (!box) return;
-      const s = cur;
-      if (!box.dataset.st || box.dataset.st !== s) box.innerHTML = `<div class="loading">⏳ ${esc(s)}역 도착정보 확인 중…</div>`;
-      box.dataset.st = s;
-      try {
-        const d = await api('/arrivals?line=' + LINE.id + '&station=' + encodeURIComponent(s));
-        if (cur !== s) return;
-        const side = dir => { const l = d.arrivals.filter(a => a.direction === dir).slice(0, 3);
-          return `<div class="mt-dir"><b>${dir === '상행' ? '◀ 상행 · ' + LINE.up : '하행 · ' + LINE.down + ' ▶'}</b>${l.length ? l.map(a => `<div class="mt-a">
-            <div><span class="mt-term">${esc(a.terminal || a.towards.split('행')[0])}행</span>${a.express ? ' <span class="mt-exp">급행</span>' : ''}${a.lastTrain ? ' <span class="mt-last">막차</span>' : ''}</div>
-            <div class="mt-msg">${esc(a.message || a.state)}${a.seconds ? ` <small>(${mmss(a.seconds)})</small>` : ''}</div>
-            ${a.at ? `<small>지금: ${esc(a.at)}</small>` : ''}</div>`).join('') : '<div class="empty">도착 예정 열차가 없어요.</div>'}</div>`; };
-        box.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">🚉 ${esc(s)}역</h3><small>${new Date(d.updatedAt).toLocaleTimeString('ko-KR')} 기준 · 20초마다 새로 고침</small></div>
-          <div class="mt-dirs">${side('상행')}${side('하행')}</div>`;
-      } catch (e) { box.innerHTML = `<div class="msg err">⚠ ${esc(e.message)}</div>`; }
+      const s = cur, i = LINE.stations.indexOf(s);
+      if (!last) { box.innerHTML = `<div class="loading">⏳ ${esc(s)}역 도착정보 확인 중…</div>`; return; }
+      const side = dir => { const l = arrivalsAt(i, dir);
+        return `<div class="mt-dir"><b>${dir === '상행' ? '◀ 상행 · ' + LINE.up : '하행 · ' + LINE.down + ' ▶'}</b>${l.length ? l.map(a => `<div class="mt-a">
+          <div><span class="mt-term">${esc(a.tr.terminal)}행</span>${a.tr.express ? ' <span class="mt-exp">급행</span>' : ''}${a.tr.lastTrain ? ' <span class="mt-last">막차</span>' : ''}</div>
+          <div class="mt-msg">${esc(msgOf(a))}</div></div>`).join('') : '<div class="empty">다가오는 열차가 없어요.</div>'}</div>`; };
+      box.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">🚉 ${esc(s)}역</h3><small>${new Date(last.fetchedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} 위치 기준</small></div>
+        ${last.notice ? `<div class="hint">${esc(last.notice)}</div>` : ''}
+        <div class="mt-dirs">${side('상행')}${side('하행')}</div>
+        <div class="hint">열차 위치로 계산한 "몇 정거장 전"이에요. 급행은 일부 역을 지나쳐요.</div>`;
     }
     async function loadPos() {
       try {
         const d = await api('/positions?line=' + encodeURIComponent(LINE.name));
+        last = d;
         const at = new Map(); d.trains.forEach(tr => { const k = norm(tr.station); (at.get(k) || at.set(k, []).get(k)).push(tr); });
         X.content.querySelectorAll('#mtLine li').forEach(li => {
           const list = at.get(li.dataset.st) || [];
@@ -83,11 +94,12 @@
           li.querySelector('.mt-l').innerHTML = list.filter(x => x.direction === '상행').map(mark).join('');
           li.querySelector('.mt-r').innerHTML = list.filter(x => x.direction === '하행').map(mark).join('');
         });
-        const u = $('#mtUpd'); if (u) u.textContent = `운행 ${d.trains.length}대 · ${new Date(d.updatedAt).toLocaleTimeString('ko-KR')} 기준`;
-      } catch (e) { const u = $('#mtUpd'); if (u) u.textContent = '⚠ ' + e.message; }
+        const u = $('#mtUpd'); if (u) u.textContent = `운행 ${d.trains.length}대 · ${new Date(d.fetchedAt).toLocaleTimeString('ko-KR')} 기준 · 약 ${Math.round((d.refreshSec || 90) / 60 * 10) / 10}분마다 새로 받아요`;
+        drawArr();
+      } catch (e) { const u = $('#mtUpd'); if (u) u.textContent = '⚠ ' + e.message; const box = $('#mtArr'); if (box && !last) box.innerHTML = `<div class="msg err">⚠ ${esc(e.message)}</div>`; }
     }
     pick(cur, false); loadPos();
-    timer = setInterval(() => { if (document.hidden || !$('#mtLine')) return; loadPos(); loadArr(); }, 20000);
+    timer = setInterval(() => { if (document.hidden || !$('#mtLine')) return; loadPos(); }, 60000);
   }
   window.addEventListener('hashchange', () => { if (!/^#\/metro/.test(location.hash)) stop(); });
   window.Metro = { init: ctx => { X = ctx; }, route: async () => { stop(); await view(); } };
