@@ -11,6 +11,14 @@
   const needLogin = () => { const m = me(); if (!m || !A.isMember()) throw new Error('로그인한 회원만 할 수 있어요.'); return m; };
   const M = () => C.market || {};
   const LIVE = ['selling', 'reserved', 'sold'];
+  const kstDay = d => new Date((d ? d.getTime() : Date.now()) + 9 * 36e5).toISOString().slice(0, 10);
+  const fmOut = r => ({ id: r.id, line: r.line, trainNo: r.train_no ?? r.trainNo, formation: r.formation, carType: r.car_type ?? r.carType ?? '', station: r.station || '', note: r.note || '',
+    reporterId: r.reporter_id ?? r.reporterId, reporter: r.reporter_nick ?? r.reporter ?? '', day: r.day, created: r.created_at ?? r.created });
+  function checkFormation(d) {
+    if (!/^[0-9A-Za-z]{2,8}$/.test(String(d.trainNo || ''))) throw new Error('열차번호를 확인해 주세요.');
+    if (!/^[0-9A-Za-z가-힣 _-]{1,16}$/.test(String(d.formation || '').trim())) throw new Error('편성 번호는 16자 이내로 적어 주세요. (예: 451, 3x48)');
+    if (String(d.note || '').length > 100) throw new Error('메모는 100자까지 쓸 수 있어요.');
+  }
 
   function marketCheck(d) {
     const v = {
@@ -47,7 +55,7 @@
 
   /* ====================== 로컬 데모 ====================== */
   function local() {
-    const db = () => { const d = X.db(); ['market', 'marketReviews', 'marketReports', 'routeMarks', 'trips'].forEach(k => { d[k] = d[k] || []; }); return d; };
+    const db = () => { const d = X.db(); ['market', 'marketReviews', 'marketReports', 'routeMarks', 'trips', 'formations'].forEach(k => { d[k] = d[k] || []; }); return d; };
     const user = id => X.userById(id);
     const row = i => { const m = me(); return Object.assign({}, i, { mine: !!m && i.sellerId === m.id, isBuyer: !!m && i.buyerId === m.id }); };
     return {
@@ -121,7 +129,23 @@
       async routeMarkDel(kind, key) { const m = needLogin(); X.db().routeMarks = db().routeMarks.filter(r => !(r.userId === m.id && r.kind === kind && r.key === String(key).toLowerCase())); X.save(); },
       async trips() { const m = needLogin(); return db().trips.filter(t => t.userId === m.id).sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created)); },
       async tripAdd(d) { const m = needLogin(); const t = Object.assign(cleanTrip(d), { id: X.uid(), userId: m.id, created: new Date().toISOString() }); db().trips.push(t); X.save(); return t; },
-      async tripDel(id) { const m = needLogin(); X.db().trips = db().trips.filter(t => !(t.userId === m.id && t.id === id)); X.save(); }
+      async tripDel(id) { const m = needLogin(); X.db().trips = db().trips.filter(t => !(t.userId === m.id && t.id === id)); X.save(); },
+
+      async formationToday(line) { return db().formations.filter(f => f.line === line && f.day === kstDay()).slice().reverse().map(fmOut); },
+      async formationHistory(line, formation) { return db().formations.filter(f => f.line === line && f.formation === formation).slice(-30).reverse().map(fmOut); },
+      async formationReport(d) {
+        const m = needLogin(); checkFormation(d);
+        if (db().formations.some(f => f.reporterId === m.id && f.line === d.line && f.trainNo === d.trainNo && Date.now() - new Date(f.created) < 30 * 60e3)) throw new Error('이 열차는 조금 전에 제보했어요. 30분 뒤에 다시 할 수 있어요.');
+        const r = { id: X.uid(), line: d.line, trainNo: String(d.trainNo), formation: String(d.formation).trim(), carType: String(d.carType || '').trim(), station: d.station || '', note: String(d.note || '').trim(), reporterId: m.id, reporter: m.nick, day: kstDay(), created: new Date().toISOString() };
+        db().formations.push(r);
+        const D = X.db(); D.pointLog = D.pointLog || [];
+        if (D.pointLog.filter(x => x.userId === m.id && x.reason === 'formation' && kstDay(new Date(x.created)) === kstDay()).length < 10) {
+          const u = X.userById(m.id);
+          if (u) { u.points = (u.points || 0) + 3; u.exp = (u.exp || 0) + 3; D.pointLog.push({ userId: m.id, delta: 3, reason: 'formation', ref: r.id, created: new Date().toISOString() }); X.setMe(u); }
+        }
+        X.save(); return fmOut(r);
+      },
+      async formationDelete(id) { const m = needLogin(); X.db().formations = db().formations.filter(f => !(f.id === id && (f.reporterId === m.id || m.role === 'admin'))); X.save(); }
     };
   }
 
@@ -209,7 +233,20 @@
         const r = ok(await sb.from('route_trips').insert({ user_id: m.id, trip_date: t.date, legs: t.legs, note: t.note }).select().single());
         return { id: r.id, date: r.trip_date, legs: r.legs, note: r.note, created: r.created_at };
       },
-      async tripDel(id) { const m = needLogin(); ok(await sb.from('route_trips').delete().eq('user_id', m.id).eq('id', id)); }
+      async tripDel(id) { const m = needLogin(); ok(await sb.from('route_trips').delete().eq('user_id', m.id).eq('id', id)); },
+
+      async formationToday(line) {
+        const r = await sb.from('formation_reports').select('*').eq('line', line).eq('day', kstDay()).order('created_at', { ascending: false }).limit(500);
+        if (r.error) { if (/formation_reports|schema cache|relation/i.test(r.error.message)) return []; throw err(r.error); }
+        return r.data.map(fmOut);
+      },
+      async formationHistory(line, formation) { return ok(await sb.from('formation_reports').select('*').eq('line', line).eq('formation', formation).order('created_at', { ascending: false }).limit(30)).map(fmOut); },
+      async formationReport(d) {
+        needLogin(); checkFormation(d);
+        const r = ok(await sb.rpc('report_formation', { p_line: d.line, p_train_no: String(d.trainNo), p_formation: String(d.formation).trim(), p_car_type: String(d.carType || ''), p_station: String(d.station || ''), p_note: String(d.note || '') }));
+        return fmOut(Array.isArray(r) ? r[0] : r);
+      },
+      async formationDelete(id) { needLogin(); ok(await sb.from('formation_reports').delete().eq('id', id)); }
     };
   }
 

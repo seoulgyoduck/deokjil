@@ -23,7 +23,7 @@
   const canWriteBoard = b => !!b && (!(b.staff || b.id === 'notice') || isStaff());
   const busy = async (btn, fn) => { if (btn) btn.disabled = true; try { return await fn(); } finally { if (btn) btn.disabled = false; } };
   const errLine = (el, e) => { const l = el.querySelector('.err-line'); if (l) l.textContent = '⚠ ' + (e && e.message || e); else alertBox(e.message || e, '오류', '⚠️'); };
-  const REASON = { post: '글쓰기', comment: '댓글', checkin: '출석체크', shop: '상점', staff: '운영진', market: '장터' };
+  const REASON = { post: '글쓰기', comment: '댓글', checkin: '출석체크', shop: '상점', staff: '운영진', market: '장터', formation: '편성제보' };
 
   /* ---------- 닉네임 꾸미기 (등급 아이콘 · 칭호 · 색) ---------- */
   async function loadProfiles() { try { pmap = await A.profileMap(); } catch (e) { pmap = new Map(); } return pmap; }

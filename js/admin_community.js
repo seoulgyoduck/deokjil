@@ -7,7 +7,7 @@
   'use strict';
   const A = window.API, C = window.SITE_CONFIG, K = window.Common;
   const { esc, fmtDate, fmtShort, openWin, alertBox, confirmBox, askText } = K;
-  const KIND = { post: '📝 글', comment: '💬 댓글', user: '👤 회원', market: '🛒 장터' };
+  const KIND = { post: '📝 글', comment: '💬 댓글', user: '👤 회원', market: '🛒 장터', formation: '🚇 편성제보' };
   const busy = async (b, fn) => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } };
   const fail = e => alertBox(e.message || e, '오류', '⚠️');
 
@@ -19,6 +19,7 @@
     const target = g => {
       if (g.kind === 'post') { const p = posts.find(x => String(x.id) === String(g.id)); return p ? `<a href="main.html#/post/${esc(p.id)}" target="_blank" rel="noopener">${esc(p.title)}</a> <small>(${esc(p.author)})</small>` : '<small>(지워진 글)</small>'; }
       if (g.kind === 'user') { const u = users.find(x => x.id === g.id); return u ? `<a href="main.html#/user/${encodeURIComponent(u.nick)}" target="_blank" rel="noopener">${esc(u.nick)}</a>` : '<small>(탈퇴한 회원)</small>'; }
+      if (g.kind === 'formation') return `<small>편성제보 #${esc(g.id)}</small> <a href="main.html#/metro" target="_blank" rel="noopener">지하철 실시간</a>`;
       if (g.kind === 'market') return `<a href="main.html#/market/${esc(g.id)}" target="_blank" rel="noopener">판매글 보기</a>`;
       return `<small>댓글 #${esc(String(g.id).slice(0, 8))}</small> <a href="#/comments/all">댓글 관리에서 찾기</a>`;
     };
@@ -28,13 +29,14 @@
       ${list.length ? list.map(g => `<div class="panel raised" data-k="${esc(g.kind)}" data-id="${esc(g.id)}">
         <div class="row" style="justify-content:space-between;flex-wrap:wrap"><b>${KIND[g.kind] || g.kind} · ${target(g)}</b><span class="badge">${g.list.length}건</span></div>
         <ul style="margin:6px 0 8px 18px">${g.list.map(r => `<li><b>${esc(r.reason)}</b>${r.note ? ' — ' + esc(r.note) : ''} <small>(${esc(r.reporter)} · ${fmtDate(r.created)})</small></li>`).join('')}</ul>
-        ${g.done ? '<small>✅ 처리함</small>' : `<div class="row" style="flex-wrap:wrap">${g.kind === 'post' ? '<button class="btn sm danger" type="button" data-a="delpost">글 삭제</button>' : ''}${g.kind === 'comment' ? '<button class="btn sm danger" type="button" data-a="delcmt">댓글 삭제</button>' : ''}${g.kind === 'market' ? '<button class="btn sm danger" type="button" data-a="delmk">판매글 삭제</button>' : ''}
+        ${g.done ? '<small>✅ 처리함</small>' : `<div class="row" style="flex-wrap:wrap">${g.kind === 'post' ? '<button class="btn sm danger" type="button" data-a="delpost">글 삭제</button>' : ''}${g.kind === 'comment' ? '<button class="btn sm danger" type="button" data-a="delcmt">댓글 삭제</button>' : ''}${g.kind === 'market' ? '<button class="btn sm danger" type="button" data-a="delmk">판매글 삭제</button>' : ''}${g.kind === 'formation' ? '<button class="btn sm danger" type="button" data-a="delfm">제보 삭제</button>' : ''}
           <button class="btn sm" type="button" data-a="done">✓ 처리함 (그대로 두기)</button></div>`}</div>`).join('') : '<div class="empty">들어온 신고가 없어요. 🎉</div>'}`;
     main.querySelectorAll('[data-a]').forEach(b => b.onclick = () => busy(b, async () => {
       const box = b.closest('[data-k]'), k = box.dataset.k, id = box.dataset.id, a = b.dataset.a;
       try {
         if (a === 'delpost') { if (!(await confirmBox('신고된 글을 삭제할까요?', '글 삭제', '삭제', '취소'))) return; await A.deletePost(id); }
         if (a === 'delcmt') { if (!(await confirmBox('신고된 댓글을 삭제할까요?', '댓글 삭제', '삭제', '취소'))) return; await A.deleteComment(id); }
+        if (a === 'delfm') { if (!(await confirmBox('신고된 편성제보를 지울까요?', '제보 삭제', '삭제', '취소'))) return; await A.formationDelete(isNaN(+id) ? id : +id); }
         if (a === 'delmk') { const n = await askText('판매글 삭제', '사유 (판매자에게 알림으로 가요)'); if (n === null) return; await A.marketStaff(id, 'remove', n); }
         await A.reportDone(k, id); viewReports(main, all);
       } catch (e) { fail(e); }
