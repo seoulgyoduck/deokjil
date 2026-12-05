@@ -325,4 +325,5 @@ button.mt-train b { font-weight: 700; }
 .mt-trwin { padding: 12px 14px; max-height: 75vh; overflow-y: auto; }
 .mt-fmitem { padding: 6px 0; border-top: 1px solid var(--line); } .mt-fmitem small { color: var(--ink2); } .mt-fmitem a { font-size: 12px; margin-left: 6px; }
 .mt-fmform .row { flex-wrap: wrap; gap: 6px; } .mt-fmform .input { flex: 1; min-width: 120px; } .mt-fmform > .input { width: 100%; margin-top: 6px; }
-.mt-img { margin: 0 0 8px; text-align: center; } .mt-img img { max-width: 100%; max-height: 160px; } .mt-img figcaption { font-size: 12px; color: var(--ink2); }
+.mt-img { margin: 0 0 8px; text-align: center; } .mt-img img { width: 80px; height: 96px; image-rendering: pixelated; object-fit: contain; }
+.mt-ico { width: 14px; height: 17px; vertical-align: -4px; margin-right: 3px; image-rendering: pixelated; } .mt-img figcaption { font-size: 12px; color: var(--ink2); }

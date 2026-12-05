@@ -35,10 +35,15 @@
     try { const r = await fetch('data/train-images.json', { cache: 'no-cache' }); IMAGES = r.ok ? await r.json() : {}; } catch (e) { IMAGES = {}; }
     return IMAGES;
   }
-  /* 차종 그림: data/train-images.json 의 lines[노선] = [{ type, image }] 에서 차종(없으면 첫 번째) 그림 */
-  function imageFor(line, carType) {
-    const list = ((IMAGES || {}).lines || {})[line] || [];
-    const hit = (carType && list.find(x => x.image && (x.type === carType || carType.includes(x.type) || x.type.includes(carType)))) || list.find(x => x.image);
+  /* 차종 그림: data/train-images.json 의 lines[노선] = [{ type, image, match, default }]
+     고르는 순서: 제보한 차종 → 편성 번호가 match(정규식)에 맞는 차종 → default(없으면 첫 번째) */
+  function imageFor(line, carType, formation) {
+    const list = (((IMAGES || {}).lines || {})[line] || []).filter(x => x.image);
+    const ct = String(carType || '').trim(), fm = String(formation || '').trim().toUpperCase();
+    const re = r => { try { return new RegExp(r, 'i'); } catch (e) { return null; } };
+    const hit = (ct && (list.find(x => x.type === ct) || list.find(x => ct.includes(x.type) || x.type.includes(ct))))
+      || (fm && list.find(x => (x.match || []).some(r => { const m = re(r); return m && m.test(fm); })))
+      || list.find(x => x.default) || list[0];
     return hit ? { src: hit.image, type: hit.type } : null;
   }
   const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
@@ -78,7 +83,8 @@
       const formation = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || 0)[0];
       return { formation, count: cnt[formation], carType: (l.find(f => f.formation === formation && f.carType) || {}).carType || '' };
     }
-    const fmTag = no => { const b = fmBest(no); return b ? ` <span class="mt-fm">${esc(b.formation)}편성${b.count > 1 ? ' ×' + b.count : ''}</span>` : ''; };
+    const fmTag = no => { const b = fmBest(no); if (!b) return ''; const im = imageFor(L.name, b.carType, b.formation);
+      return ` <span class="mt-fm">${im ? `<img class="mt-ico" src="${esc(im.src)}" alt="" title="${esc(im.type)}">` : ''}${esc(b.formation)}편성${b.count > 1 ? ' ×' + b.count : ''}</span>`; };
     async function loadFm() { try { fms = await window.API.formationToday(L.name); } catch (e) { fms = []; } drawFm(); }
     function drawFm() {
       const box = $('#mtFm'); if (!box) return;
@@ -91,11 +97,11 @@
     /* 열차 창: 오늘 이 열차의 편성 제보 · 그림 · 제보하기 */
     function openTrain(no) {
       const tr = (last && last.trains.find(t => t.trainNo === String(no))) || (mins && mins.arrivals.find(a => a.trainNo === String(no))) || {};
-      const list = fms.filter(f => f.trainNo === String(no)), best = fmBest(no), img = imageFor(L.name, best && best.carType);
+      const list = fms.filter(f => f.trainNo === String(no)), best = fmBest(no), img = imageFor(L.name, best && best.carType, best && best.formation);
       const me = window.API.me && window.API.me(), member = window.API.isMember && window.API.isMember();
       const types = (((IMAGES || {}).lines || {})[L.name] || []).map(x => x.type);
       const w = window.Common.openWin({ title: `🚇 ${L.name} ${no}번 열차`, width: 420, html: `<div class="mt-trwin">
-        ${img ? `<figure class="mt-img"><img src="${esc(img.src)}" alt="${esc(img.type)}" referrerpolicy="no-referrer" loading="lazy"><figcaption>${esc(img.type)}${IMAGES.credit && IMAGES.credit.name ? ` · 그림 ${esc(IMAGES.credit.name)}` : ''}</figcaption></figure>` : ''}
+        ${img ? `<figure class="mt-img"><img src="${esc(img.src)}" alt="${esc(img.type)}" loading="lazy"><figcaption><b>${esc(img.type)}</b>${best ? '' : ' <small>(제보 전 기본 그림)</small>'}${IMAGES.credit && IMAGES.credit.name ? `<br><small>그림 <a href="${esc(IMAGES.credit.url || '#')}" target="_blank" rel="noopener">${esc(IMAGES.credit.name)}</a></small>` : ''}</figcaption></figure>` : ''}
         <p>${tr.terminal ? `<b>${esc(tr.terminal)}행</b>` : ''}${tr.station ? ` · 지금 ${esc(tr.station)} ${esc(tr.state || '')}` : tr.at ? ` · 지금 ${esc(tr.at)}` : ''}${tr.express ? ' · <span class="mt-exp">급행</span>' : ''}</p>
         <div class="sub-title"><span>오늘 제보 ${list.length}</span></div>
         ${list.length ? list.map(f => `<div class="mt-fmitem"><b>${esc(f.formation)}편성</b>${f.carType ? ` <small>${esc(f.carType)}</small>` : ''}${f.station ? ` <small>@${esc(f.station)}</small>` : ''}${f.note ? `<div>${esc(f.note)}</div>` : ''}
@@ -119,6 +125,8 @@
         } catch (e) { h.innerHTML = `<div class="msg err">⚠ ${esc(e.message)}</div>`; }
       });
       const f = el.querySelector('.mt-fmform');
+      if (f) { const fig = el.querySelector('.mt-img'), prev = () => { const p = imageFor(L.name, f.carType.value, f.formation.value); if (fig && p) { const im = fig.querySelector('img'); im.src = p.src; im.alt = p.type; fig.querySelector('figcaption b').textContent = p.type; } };
+        f.formation.oninput = prev; f.carType.oninput = prev; }
       if (f) f.onsubmit = async e => { e.preventDefault(); const btn = f.querySelector('[type=submit]'); btn.disabled = true;
         try { await window.API.formationReport({ line: L.name, trainNo: no, formation: f.formation.value, carType: f.carType.value, station: tr.station || tr.at || '', note: f.note.value });
           w.close(); await loadFm(); if (window.API.refresh) window.API.refresh().catch(() => {}); renderMarks(); drawArr(); window.Common.alertBox(`${no}번 열차를 ${f.formation.value.trim()}편성으로 제보했어요. +3P`, '편성제보', '🚇'); }

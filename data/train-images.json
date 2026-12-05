@@ -1,5 +1,240 @@
 {
-  "credit": { "name": "", "url": "" },
-  "note": "편성제보 창에 보일 열차 그림. lines[노선 이름] = [{ type: 차종 이름(제보의 차종과 맞춰요), image: 그림 주소 }]. 그림을 쓸 수 있다는 사용 조건을 확인한 뒤에 채워요. credit 에 출처 이름과 주소를 적으면 화면에 출처가 표시돼요.",
-  "lines": {}
+ "credit": {
+  "name": "Train Front View (curoka)",
+  "url": "https://trainfrontview.sakura.ne.jp/"
+ },
+ "note": "열차 그림: 列車アイコン集 Train Front View(curoka) 의 아이콘을 img/trains/ 에 받아 써요 (사이트 규정: 비영리 무료, 이용 신고 필요, 특정 그림에 직접 링크 금지 → 직접 올려 둠, 아이콘 모음으로 다시 공개 금지). lines[노선] = [{type 차종, image 그림, match 편성 번호 정규식들, default 기본}]. 고르는 순서: 제보한 차종 → 편성 번호가 match 에 맞는 차종 → default.",
+ "lines": {
+  "1호선": [
+   {
+    "type": "코레일 311000호대",
+    "image": "img/trains/kr311002.png",
+    "match": [
+     "^311"
+    ],
+    "default": true
+   },
+   {
+    "type": "코레일 312000호대",
+    "image": "img/trains/kr312000.png",
+    "match": [
+     "^312"
+    ]
+   },
+   {
+    "type": "코레일 341000호대",
+    "image": "img/trains/kr341900.png",
+    "match": [
+     "^341"
+    ]
+   },
+   {
+    "type": "서울교통공사 1000호대",
+    "image": "img/trains/kr-sw1003.png",
+    "match": [
+     "^1-?\\d{2}$"
+    ]
+   }
+  ],
+  "2호선": [
+   {
+    "type": "2000호대 신형",
+    "image": "img/trains/kr-sw2020.png",
+    "default": true
+   },
+   {
+    "type": "2000호대 VVVF",
+    "image": "img/trains/kr-sw2006.png"
+   },
+   {
+    "type": "2000호대 2차 VVVF",
+    "image": "img/trains/kr-sw2003.png"
+   }
+  ],
+  "3호선": [
+   {
+    "type": "3000호대 신형",
+    "image": "img/trains/kr-sw3100.png",
+    "default": true
+   },
+   {
+    "type": "3000호대 VVVF",
+    "image": "img/trains/kr-sw3004.png"
+   },
+   {
+    "type": "코레일 311000호대",
+    "image": "img/trains/kr311002.png",
+    "match": [
+     "^31[12]"
+    ]
+   }
+  ],
+  "4호선": [
+   {
+    "type": "4000호대 신형",
+    "image": "img/trains/kr-sw4080.png",
+    "match": [
+     "^4-?(0[1-9]|1\\d|2[0-6])$"
+    ],
+    "default": true
+   },
+   {
+    "type": "4000호대 VVVF",
+    "image": "img/trains/kr-sw4000.png",
+    "match": [
+     "^4[5-8]\\d$"
+    ]
+   },
+   {
+    "type": "코레일 341000호대",
+    "image": "img/trains/kr341001.png",
+    "match": [
+     "^341"
+    ]
+   }
+  ],
+  "5호선": [
+   {
+    "type": "5000호대 신형",
+    "image": "img/trains/kr-sw5100.png",
+    "default": true
+   },
+   {
+    "type": "5000호대",
+    "image": "img/trains/kr-sw5001.png"
+   }
+  ],
+  "6호선": [
+   {
+    "type": "6000호대",
+    "image": "img/trains/kr-sw6001.png",
+    "default": true
+   }
+  ],
+  "7호선": [
+   {
+    "type": "7000호대 신형",
+    "image": "img/trains/kr-sw7100.png",
+    "default": true
+   },
+   {
+    "type": "7000호대",
+    "image": "img/trains/kr-sw7001.png"
+   }
+  ],
+  "8호선": [
+   {
+    "type": "8000호대 신형",
+    "image": "img/trains/kr-sw8100.png",
+    "default": true
+   },
+   {
+    "type": "8000호대",
+    "image": "img/trains/kr-sw8003.png"
+   }
+  ],
+  "9호선": [
+   {
+    "type": "9000호대",
+    "image": "img/trains/kr-sw9000.png",
+    "default": true
+   }
+  ],
+  "경의중앙선": [
+   {
+    "type": "코레일 361000호대",
+    "image": "img/trains/kr361001.png",
+    "match": [
+     "^361"
+    ],
+    "default": true
+   },
+   {
+    "type": "코레일 311000호대",
+    "image": "img/trains/kr311001.png",
+    "match": [
+     "^31[12]"
+    ]
+   }
+  ],
+  "공항철도": [
+   {
+    "type": "공항철도 1000호대",
+    "image": "img/trains/kr-arex1000.png",
+    "match": [
+     "^1\\d{3}$"
+    ],
+    "default": true
+   },
+   {
+    "type": "공항철도 2000호대 (직통)",
+    "image": "img/trains/kr-arex2000.png",
+    "match": [
+     "^2\\d{3}$"
+    ]
+   },
+   {
+    "type": "공항철도 신형",
+    "image": "img/trains/kr-arex2100.png"
+   }
+  ],
+  "경춘선": [
+   {
+    "type": "코레일 361000호대",
+    "image": "img/trains/kr361001g.png",
+    "match": [
+     "^361"
+    ],
+    "default": true
+   }
+  ],
+  "수인분당선": [
+   {
+    "type": "코레일 351000호대",
+    "image": "img/trains/kr351000.png",
+    "match": [
+     "^351"
+    ],
+    "default": true
+   },
+   {
+    "type": "코레일 351000호대 (옛 도색)",
+    "image": "img/trains/kr351002.png"
+   }
+  ],
+  "신분당선": [
+   {
+    "type": "신분당선 전동차",
+    "image": "img/trains/kr-sbd101.png",
+    "default": true
+   }
+  ],
+  "우이신설선": [
+   {
+    "type": "우이신설선 경전철",
+    "image": "img/trains/kr-ui100.png",
+    "default": true
+   }
+  ],
+  "서해선": [
+   {
+    "type": "코레일 391000호대",
+    "image": "img/trains/kr391000.png",
+    "match": [
+     "^391"
+    ],
+    "default": true
+   }
+  ],
+  "경강선": [
+   {
+    "type": "코레일 381000호대",
+    "image": "img/trains/kr381000.png",
+    "match": [
+     "^381"
+    ],
+    "default": true
+   }
+  ]
+ }
 }
