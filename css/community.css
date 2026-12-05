@@ -300,12 +300,12 @@ a.gb-card:hover, .gb-card:hover { border-color: var(--blue); }
 .mt-last { display: inline-block; padding: 0 6px; border-radius: 6px; background: var(--ink); color: var(--face); font-size: 11px; }
 .mt-legend { display: flex; justify-content: space-between; color: var(--ink2); font-size: 12px; margin: 0 4px 4px; }
 .mt-line { list-style: none; margin: 0; padding: 0; }
-.mt-line li { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 34px; position: relative; }
+.mt-line li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; min-height: 34px; position: relative; }
 .mt-line li::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 6px; margin-left: -3px; background: var(--lc); z-index: 0; }
 .mt-line li:first-child::before { top: 50%; } .mt-line li:last-child::before { bottom: 50%; }
 .mt-name { position: relative; z-index: 1; min-width: 108px; padding: 3px 10px; border: 3px solid var(--lc); border-radius: 999px; background: var(--face); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
 .mt-line li.on .mt-name { background: var(--lc); color: #fff; font-weight: 700; }
-.mt-l { text-align: right; padding-right: 8px; } .mt-r { padding-left: 8px; }
+.mt-l, .mt-r { min-width: 0; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; } .mt-l { justify-content: flex-end; padding-right: 8px; } .mt-r { justify-content: flex-start; padding-left: 8px; }
 .mt-train { display: inline-block; margin: 1px 2px; padding: 0 6px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; }
 .mt-train small { color: var(--ink2); } .mt-train.exp { border-color: #e5484d; } .mt-train.last { background: var(--ink); color: var(--face); }
 .mt-lines { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
@@ -327,3 +327,16 @@ button.mt-train b { font-weight: 700; }
 .mt-fmform .row { flex-wrap: wrap; gap: 6px; } .mt-fmform .input { flex: 1; min-width: 120px; } .mt-fmform > .input { width: 100%; margin-top: 6px; }
 .mt-img { margin: 0 0 8px; text-align: center; } .mt-img img { width: 80px; height: 96px; image-rendering: pixelated; object-fit: contain; }
 .mt-ico { width: 14px; height: 17px; vertical-align: -4px; margin-right: 3px; image-rendering: pixelated; } .mt-img figcaption { font-size: 12px; color: var(--ink2); }
+
+/* 노선도 열차: (그림) 1234 인천 / 둘째 줄 편성 */
+button.mt-train { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 2px 8px 2px 4px; border-radius: 10px; line-height: 1.25; max-width: 100%; }
+.mt-l button.mt-train { align-items: flex-end; }
+.mt-tr1 { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.mt-tr2 { font-size: 11px; font-weight: 700; color: var(--blue); padding-left: 21px; white-space: nowrap; }
+.mt-l .mt-tr2 { padding-left: 0; }
+.mt-expm { font-style: normal; font-size: 10px; font-weight: 700; color: #e5484d; }
+.mt-train.last .mt-tr2 { color: inherit; }
+.mt-ico { width: 16px; height: 19px; object-fit: contain; vertical-align: -5px; margin-right: 2px; image-rendering: pixelated; flex: none; }
+.mt-ico.logo { width: 16px; height: 16px; vertical-align: -3px; image-rendering: auto; border-radius: 4px; }
+.mt-img.logo img { width: 64px; height: 64px; image-rendering: auto; border-radius: 14px; }
+.mt-fmrow .mt-ico { margin-right: 4px; }
