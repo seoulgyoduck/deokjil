@@ -9,7 +9,7 @@
   'use strict';
   const C = window.SITE_CONFIG, { esc } = window.Common;
   const $ = (s, r = document) => r.querySelector(s);
-  let X = null, timer = null, LINES = null, IMAGES = null;
+  let X = null, timer = null, LINES = null;
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
   const LINE_KEY = 'deokjil_metro_line', ST_KEY = 'deokjil_metro_stations';
   const norm = s => String(s || '').replace(/\(.*?\)/g, '').replace(/역$/, '').replace(/\s+/g, '');
@@ -30,38 +30,12 @@
     LINES = (await r.json()).lines;
     return LINES;
   }
-  async function loadImages() {
-    if (IMAGES) return IMAGES;
-    try { const r = await fetch('data/train-images.json', { cache: 'no-cache' }); IMAGES = r.ok ? await r.json() : {}; } catch (e) { IMAGES = {}; }
-    return IMAGES;
-  }
-  /* 차종 그림: data/train-images.json — lines[노선] = { base, list: [{ type, image, nums, maker, series, default, approx }] }
-     편성 번호 읽기: "341B35"·"312B16" → 계열 341·312 + 번호 35·16 / "W401"·"D-451"·"4-51"·"451"·"51" → 제작사 글자 + 번호 451
-     고르는 순서: 제보한 차종 → 계열+번호 → 제작사 글자까지 맞는 것 → 번호만 맞는 것(목록 위쪽 먼저) → default */
-  function parseFm(fm, base) {
-    const s = String(fm || '').toUpperCase().replace(/[\s×]/g, '').replace(/편성$/, '');
-    let m = s.match(/^(3\d\d)[A-Z](\d{1,3})$/);
-    if (m) return { series: m[1], num: +m[2] };
-    m = s.match(/^([A-Z]{0,2})-?(\d)?[-X]?(\d{1,3})$/);
-    if (!m) return null;
-    let num = +((m[2] || '') + m[3]);
-    if (base && num < 100) num += base;
-    return { maker: m[1] || '', num };
-  }
-  const inNums = (nums, n) => (nums || []).some(r => { const [a, b] = String(r).split('-').map(Number); return n >= a && n <= (b || a); });
-  function imageFor(line, carType, formation) {
-    const L = ((IMAGES || {}).lines || {})[line] || {}, list = (Array.isArray(L) ? L : L.list || []).filter(x => x.image);
-    const ct = String(carType || '').trim(), p = parseFm(formation, L.base);
-    let hit = ct && (list.find(x => x.type === ct) || list.find(x => ct.length > 2 && (ct.includes(x.type) || x.type.includes(ct))));
-    if (!hit && p && p.series) hit = list.find(x => x.series === p.series && inNums(x.nums, p.num));
-    if (!hit && p && !p.series) {
-      const plain = list.filter(x => !x.series && x.nums && inNums(x.nums, p.num));
-      hit = (p.maker && plain.find(x => x.maker === p.maker)) || plain.find(x => !p.maker || !x.maker) || plain[0];
-    }
-    hit = hit || list.find(x => x.default) || list[0];
-    return hit ? { src: hit.image, type: hit.type, approx: !!hit.approx } : null;
-  }
-  const typesOf = line => { const L = ((IMAGES || {}).lines || {})[line] || {}; return [...new Set((Array.isArray(L) ? L : L.list || []).map(x => x.type))]; };
+  /* 열차 그림은 js/train_images.js (운영진 센터에서 바꾼 값 먼저, 없으면 data/train-images.json) */
+  const TI = () => window.TrainImages;
+  const loadImages = () => TI() ? TI().load() : Promise.resolve({});
+  const imageFor = (line, carType, formation) => TI() ? TI().imageFor(line, carType, formation) : null;
+  const typesOf = line => TI() ? TI().typesOf(line) : [];
+  const credit = () => (TI() ? TI().credit() : {}) || {};
   const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
   const mmss = sec => sec >= 60 ? `${Math.floor(sec / 60)}분${sec % 60 ? ' ' + (sec % 60) + '초' : ''} 후` : `${sec}초 후`;
 
@@ -85,7 +59,7 @@
       ${L.segments.map((sg, si) => `${sg.name ? `<div class="mt-seg">${esc(sg.name)}</div>` : ''}<ol class="mt-line" data-seg="${si}" style="--lc:${esc(L.color)}">${sg.stations.map(s => `<li data-st="${esc(s)}"><span class="mt-l"></span><button type="button" class="mt-name" data-go="${esc(s)}">${esc(s)}</button><span class="mt-r"></span></li>`).join('')}</ol>`).join('')}
       <div class="sub-title"><span>📋 오늘의 편성제보</span><small>열차를 누르면 제보할 수 있어요 · 제보 +3P</small></div>
       <div id="mtFm"></div>
-      <div class="gb-credit">자료: 서울 열린데이터광장 실시간 지하철 정보 · 열차 위치는 역 기준이에요. 실제 운행과 조금 다를 수 있어요. · 편성은 회원 제보예요.${IMAGES && IMAGES.credit && IMAGES.credit.name ? ` · 열차 그림: <a href="${esc(IMAGES.credit.url || '#')}" target="_blank" rel="noopener">${esc(IMAGES.credit.name)}</a>` : ''}</div>`;
+      <div class="gb-credit">자료: 서울 열린데이터광장 실시간 지하철 정보 · 열차 위치는 역 기준이에요. 실제 운행과 조금 다를 수 있어요. · 편성은 회원 제보예요.${credit().name ? ` · 열차 그림: <a href="${esc(credit().url || '#')}" target="_blank" rel="noopener">${esc(credit().name)}</a>` : ''}</div>`;
     $('#mtFind').onsubmit = e => { e.preventDefault(); const q = norm(e.target.q.value); const s = all.find(x => x === q) || all.find(x => x.includes(q)); if (s) pick(s, true); else alert(L.name + '에 없는 역이에요.'); };
     X.content.querySelectorAll('[data-go]').forEach(b => b.onclick = () => pick(b.dataset.go, false));
     api('/status').then(s => { if (!s.configured) $('#mtStatus').innerHTML = '<div class="msg info">🔧 실시간 지하철 서버의 인증키를 준비하고 있어요. 곧 이용할 수 있어요.</div>'; })
@@ -117,7 +91,7 @@
       const me = window.API.me && window.API.me(), member = window.API.isMember && window.API.isMember();
       const types = typesOf(L.name);
       const w = window.Common.openWin({ title: `🚇 ${L.name} ${no}번 열차`, width: 420, html: `<div class="mt-trwin">
-        ${img ? `<figure class="mt-img"><img src="${esc(img.src)}" alt="${esc(img.type)}" loading="lazy"><figcaption><b>${esc(img.type)}</b> <small class="mt-imgnote">${best ? (img.approx ? '(비슷한 그림)' : '') : '(제보 전 기본 그림)'}</small>${IMAGES.credit && IMAGES.credit.name ? `<br><small>그림 <a href="${esc(IMAGES.credit.url || '#')}" target="_blank" rel="noopener">${esc(IMAGES.credit.name)}</a></small>` : ''}</figcaption></figure>` : ''}
+        ${img ? `<figure class="mt-img"><img src="${esc(img.src)}" alt="${esc(img.type)}" loading="lazy"><figcaption><b>${esc(img.type)}</b> <small class="mt-imgnote">${best ? (img.approx ? '(비슷한 그림)' : '') : '(제보 전 기본 그림)'}</small>${credit().name && /img\/trains\//.test(img.src) ? `<br><small>그림 <a href="${esc(credit().url || '#')}" target="_blank" rel="noopener">${esc(credit().name)}</a></small>` : ''}</figcaption></figure>` : ''}
         <p>${tr.terminal ? `<b>${esc(tr.terminal)}행</b>` : ''}${tr.station ? ` · 지금 ${esc(tr.station)} ${esc(tr.state || '')}` : tr.at ? ` · 지금 ${esc(tr.at)}` : ''}${tr.express ? ' · <span class="mt-exp">급행</span>' : ''}</p>
         <div class="sub-title"><span>오늘 제보 ${list.length}</span></div>
         ${list.length ? list.map(f => `<div class="mt-fmitem"><b>${esc(f.formation)}편성</b>${f.carType ? ` <small>${esc(f.carType)}</small>` : ''}${f.station ? ` <small>@${esc(f.station)}</small>` : ''}${f.note ? `<div>${esc(f.note)}</div>` : ''}

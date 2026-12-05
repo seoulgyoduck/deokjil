@@ -4,7 +4,7 @@
   "url": "https://trainfrontview.sakura.ne.jp/"
  },
  "note": "열차 그림: 列車アイコン集 Train Front View(curoka) 아이콘을 img/trains/ 에 받아 써요 (비영리 무료, 이용 신고 마침(2026-12), 특정 그림 직접 링크 금지 → 직접 올려 둠, 아이콘 모음으로 재공개 금지). 편성 자료: IT위키(나무위키 미러) 각 차량 문서, 2026-12 기준.",
- "howto": "lines[노선] = { base: 두 자리로 적었을 때 붙일 백의 자리, list: [{ type, image, nums: [\"401-426\", \"214\"], maker: 제작사 글자(W 우진·D 다원·R 로템·C 옛 차), series: 코레일 계열(311·341·351…, 341B35 의 341), default, approx: 비슷한 그림 }] }. 고르는 순서: 제보한 차종 → 계열+번호 → 제작사 글자까지 맞는 것 → 번호만 맞는 것(위에 적은 것 먼저) → default.",
+ "howto": "lines[노선] = { base: 두 자리로 적었을 때 붙일 백의 자리, list: [{ type 차종, image 그림, ranges \"D450~D470, 214, 341B01~341B30\", default, approx 비슷한 그림 }] }. 운영진 센터 > 🚇 편성 그림에서 바꾸면 site_settings.data.trainImages 에 노선별로 저장되고 이 파일보다 먼저 써요. 고르는 순서: 제보한 차종 → 코레일 계열+번호 → 제작사 글자+번호 → 번호만(목록 위쪽 먼저) → default.",
  "lines": {
   "1호선": {
    "base": 100,
@@ -12,106 +12,68 @@
     {
      "type": "311000호대 1세대 (납작이)",
      "image": "img/trains/kr311000.png",
-     "series": "311",
-     "nums": [
-      "01-41"
-     ]
+     "ranges": "311B01~311B41"
     },
     {
      "type": "311000호대 2세대 (동글이)",
      "image": "img/trains/kr311002.png",
-     "series": "311",
-     "nums": [
-      "42-65"
-     ]
+     "ranges": "311B42~311B65"
     },
     {
      "type": "311000호대 3세대 (뱀눈이)",
      "image": "img/trains/kr321000.png",
-     "series": "311",
-     "nums": [
-      "66-94"
-     ]
+     "ranges": "311B66~311B94"
     },
     {
      "type": "311000호대 삼눈이",
      "image": "img/trains/kr331000.png",
-     "series": "311",
-     "nums": [
-      "95-99"
-     ]
+     "ranges": "311B95~311B99"
     },
     {
      "type": "311000호대 삼눈이",
      "image": "img/trains/kr331000.png",
-     "series": "312",
-     "nums": [
-      "01-03"
-     ]
+     "ranges": "312B01~312B03"
     },
     {
      "type": "312000호대 4세대 (주둥이)",
      "image": "img/trains/kr312000.png",
-     "series": "312",
-     "nums": [
-      "04-15"
-     ]
+     "ranges": "312B04~312B15"
     },
     {
      "type": "312000호대 5세대 (큐브)",
      "image": "img/trains/kr312900.png",
-     "series": "312",
-     "nums": [
-      "16-56"
-     ]
+     "ranges": "312B16~312B56"
     },
     {
      "type": "319000호대",
      "image": "img/trains/kr311002.png",
-     "series": "319",
-     "nums": [
-      "01-20"
-     ],
+     "ranges": "319B01~319B20",
      "approx": true
     },
     {
      "type": "341000호대 (4호선 직결)",
      "image": "img/trains/kr341001.png",
-     "series": "341",
-     "nums": [
-      "01-30"
-     ]
+     "ranges": "341B01~341B30"
     },
     {
      "type": "341000호대 유선형",
      "image": "img/trains/kr341003.png",
-     "series": "341",
-     "nums": [
-      "31-60"
-     ]
+     "ranges": "341B31~341B60"
     },
     {
      "type": "서울교통공사 1000호대 VVVF",
      "image": "img/trains/kr-sw1003.png",
-     "maker": "C",
-     "nums": [
-      "101-110"
-     ]
+     "ranges": "C101~C110"
     },
     {
      "type": "서울교통공사 1000호대 저항제어",
      "image": "img/trains/kr-sw1000on.png",
-     "nums": [
-      "111-116"
-     ]
+     "ranges": "111~116"
     },
     {
      "type": "서울교통공사 1000호대 신형 (우진)",
      "image": "img/trains/kr-sw1003.png",
-     "maker": "W",
-     "nums": [
-      "101-117"
-     ],
+     "ranges": "W101~W117",
      "approx": true
     },
     {
@@ -127,48 +89,27 @@
     {
      "type": "2000호대 VVVF 1차 (2005)",
      "image": "img/trains/kr-sw2001.png",
-     "nums": [
-      "201-205",
-      "257"
-     ]
+     "ranges": "201~205, 257"
     },
     {
      "type": "2000호대 VVVF 2차 (2007)",
      "image": "img/trains/kr-sw2003.png",
-     "nums": [
-      "215-231",
-      "258-272"
-     ]
+     "ranges": "215~231, 258~272"
     },
     {
      "type": "2000호대 VVVF 3차 (다원 2017)",
      "image": "img/trains/kr-sw2010.png",
-     "maker": "D",
-     "nums": [
-      "206-213",
-      "239-244",
-      "285-292"
-     ]
+     "ranges": "D206~D213, D239~D244, D285~D292"
     },
     {
      "type": "2000호대 VVVF 4차 (로템 2019)",
      "image": "img/trains/kr-sw2020.png",
-     "maker": "R",
-     "nums": [
-      "214",
-      "232-238",
-      "256",
-      "273-284",
-      "293"
-     ]
+     "ranges": "R214, R232~R238, R256, R273~R284, R293"
     },
     {
      "type": "2000호대 VVVF 5차 (다원 2020·신정지선)",
      "image": "img/trains/kr-sw2010.png",
-     "maker": "D",
-     "nums": [
-      "245-248"
-     ]
+     "ranges": "D245~D248"
     },
     {
      "type": "2000호대 VVVF",
@@ -183,43 +124,28 @@
     {
      "type": "3000호대 VVVF 2차 (다원 2020)",
      "image": "img/trains/kr-sw3100.png",
-     "maker": "D",
-     "nums": [
-      "316-320",
-      "334-335",
-      "341-348"
-     ]
+     "ranges": "D316~D320, D334~D335, D341~D348"
     },
     {
      "type": "3000호대 VVVF 1차 (로템 2009)",
      "image": "img/trains/kr-sw3004.png",
-     "nums": [
-      "301-349"
-     ]
+     "ranges": "301~349"
     },
     {
      "type": "3000호대 VVVF 3차 (우진)",
      "image": "img/trains/kr-sw3100.png",
-     "maker": "W",
-     "nums": [
-      "350-354"
-     ],
+     "ranges": "W350~W354",
      "approx": true
     },
     {
      "type": "코레일 3000호대 신형 (일산선)",
      "image": "img/trains/kr3060.png",
-     "nums": [
-      "368-370",
-      "387-399"
-     ]
+     "ranges": "368~370, 387~399"
     },
     {
      "type": "코레일 3000호대 1세대 (일산선)",
      "image": "img/trains/kr3002.png",
-     "nums": [
-      "371-386"
-     ]
+     "ranges": "371~386"
     },
     {
      "type": "3000호대 VVVF",
@@ -234,59 +160,38 @@
     {
      "type": "4000호대 5차 (우진 2024)",
      "image": "img/trains/kr-sw4000n.png",
-     "maker": "W",
-     "nums": [
-      "401-426"
-     ]
+     "ranges": "W401~W426"
     },
     {
      "type": "4000호대 4차 (다원 2022)",
      "image": "img/trains/kr-sw4050.png",
-     "maker": "D",
-     "nums": [
-      "450-470"
-     ]
+     "ranges": "D450~D470"
     },
     {
      "type": "4000호대 6차 (우진 2027)",
      "image": "img/trains/kr-sw4000n.png",
-     "maker": "W",
-     "nums": [
-      "471-473"
-     ],
+     "ranges": "W471~W473",
      "approx": true
     },
     {
      "type": "4000호대 3차 (로템 2020·진접선)",
      "image": "img/trains/kr-sw4080.png",
-     "maker": "R",
-     "nums": [
-      "481-485"
-     ]
+     "ranges": "R481~R485"
     },
     {
      "type": "4000호대 1~2차 (퇴역)",
      "image": "img/trains/kr-sw4000.png",
-     "maker": "C",
-     "nums": [
-      "401-471"
-     ]
+     "ranges": "C401~C471"
     },
     {
      "type": "코레일 341000호대",
      "image": "img/trains/kr341001.png",
-     "series": "341",
-     "nums": [
-      "01-30"
-     ]
+     "ranges": "341B01~341B30"
     },
     {
      "type": "코레일 341000호대 유선형",
      "image": "img/trains/kr341003.png",
-     "series": "341",
-     "nums": [
-      "31-60"
-     ]
+     "ranges": "341B31~341B60"
     },
     {
      "type": "4000호대 신형",
@@ -301,32 +206,22 @@
     {
      "type": "5000호대 4차 (우진 2023)",
      "image": "img/trains/kr-sw5100.png",
-     "maker": "W",
-     "nums": [
-      "501-525"
-     ]
+     "ranges": "W501~W525"
     },
     {
      "type": "5000호대 1~2차",
      "image": "img/trains/kr-sw5001.png",
-     "maker": "C",
-     "nums": [
-      "501-576"
-     ]
+     "ranges": "C501~C576"
     },
     {
      "type": "5000호대 1~2차",
      "image": "img/trains/kr-sw5001.png",
-     "nums": [
-      "526-576"
-     ]
+     "ranges": "526~576"
     },
     {
      "type": "5000호대 3차 (로템)",
      "image": "img/trains/kr-sw5002.png",
-     "nums": [
-      "577-581"
-     ]
+     "ranges": "577~581"
     },
     {
      "type": "5000호대",
@@ -341,18 +236,13 @@
     {
      "type": "6000호대 2차 (우진)",
      "image": "img/trains/kr-sw6001.png",
-     "maker": "W",
-     "nums": [
-      "601-623"
-     ],
+     "ranges": "W601~W623",
      "approx": true
     },
     {
      "type": "6000호대 1차",
      "image": "img/trains/kr-sw6001.png",
-     "nums": [
-      "601-641"
-     ]
+     "ranges": "601~641"
     },
     {
      "type": "6000호대",
@@ -367,47 +257,32 @@
     {
      "type": "7000호대 5차 (우진)",
      "image": "img/trains/kr-sw7100.png",
-     "maker": "W",
-     "nums": [
-      "701-740"
-     ]
+     "ranges": "W701~W740"
     },
     {
      "type": "7000호대 1차",
      "image": "img/trains/kr-sw7001.png",
-     "maker": "C",
-     "nums": [
-      "701-717"
-     ]
+     "ranges": "C701~C717"
     },
     {
      "type": "7000호대 5차 (우진)",
      "image": "img/trains/kr-sw7100.png",
-     "nums": [
-      "701-717"
-     ]
+     "ranges": "701~717"
     },
     {
      "type": "7000호대 2차",
      "image": "img/trains/kr-sw7001.png",
-     "nums": [
-      "718-763"
-     ]
+     "ranges": "718~763"
     },
     {
      "type": "7000호대 3차 (인천 연장)",
      "image": "img/trains/kr-sw7002.png",
-     "nums": [
-      "764-770"
-     ]
+     "ranges": "764~770"
     },
     {
      "type": "7000호대 증차 (다원)",
      "image": "img/trains/kr-sw7100.png",
-     "maker": "D",
-     "nums": [
-      "771-773"
-     ],
+     "ranges": "D771~D773",
      "approx": true
     },
     {
@@ -423,41 +298,27 @@
     {
      "type": "8000호대 별내선 (우진 2024)",
      "image": "img/trains/kr-sw8100.png",
-     "maker": "W",
-     "nums": [
-      "821-829"
-     ]
+     "ranges": "W821~W829"
     },
     {
      "type": "8000호대 1~2차",
      "image": "img/trains/kr-sw8003.png",
-     "maker": "C",
-     "nums": [
-      "801-822"
-     ]
+     "ranges": "C801~C822"
     },
     {
      "type": "8000호대 1~2차",
      "image": "img/trains/kr-sw8003.png",
-     "nums": [
-      "801-820"
-     ]
+     "ranges": "801~820"
     },
     {
      "type": "8000호대 신형 (우진)",
      "image": "img/trains/kr-sw8100.png",
-     "maker": "W",
-     "nums": [
-      "801-805"
-     ]
+     "ranges": "W801~W805"
     },
     {
      "type": "8000호대 신형 (다원)",
      "image": "img/trains/kr-sw8100.png",
-     "maker": "D",
-     "nums": [
-      "806-820"
-     ],
+     "ranges": "D806~D820",
      "approx": true
     },
     {
@@ -482,82 +343,52 @@
     {
      "type": "311000호대 1세대 (납작이)",
      "image": "img/trains/kr311000.png",
-     "series": "311",
-     "nums": [
-      "01-41"
-     ]
+     "ranges": "311B01~311B41"
     },
     {
      "type": "311000호대 2세대 (동글이)",
      "image": "img/trains/kr311002.png",
-     "series": "311",
-     "nums": [
-      "42-65"
-     ]
+     "ranges": "311B42~311B65"
     },
     {
      "type": "311000호대 3세대 (뱀눈이)",
      "image": "img/trains/kr321000.png",
-     "series": "311",
-     "nums": [
-      "66-94"
-     ]
+     "ranges": "311B66~311B94"
     },
     {
      "type": "311000호대 삼눈이",
      "image": "img/trains/kr331000.png",
-     "series": "311",
-     "nums": [
-      "95-99"
-     ]
+     "ranges": "311B95~311B99"
     },
     {
      "type": "311000호대 삼눈이",
      "image": "img/trains/kr331000.png",
-     "series": "312",
-     "nums": [
-      "01-03"
-     ]
+     "ranges": "312B01~312B03"
     },
     {
      "type": "312000호대 4세대 (주둥이)",
      "image": "img/trains/kr312000.png",
-     "series": "312",
-     "nums": [
-      "04-15"
-     ]
+     "ranges": "312B04~312B15"
     },
     {
      "type": "312000호대 5세대 (큐브)",
      "image": "img/trains/kr312900.png",
-     "series": "312",
-     "nums": [
-      "16-56"
-     ]
+     "ranges": "312B16~312B56"
     },
     {
      "type": "321000호대",
      "image": "img/trains/kr321000.png",
-     "series": "321",
-     "nums": [
-      "01-39"
-     ]
+     "ranges": "321C01~321C39"
     },
     {
      "type": "331000호대",
      "image": "img/trains/kr331000.png",
-     "series": "331",
-     "nums": [
-      "01-29"
-     ]
+     "ranges": "331C01~331C29"
     },
     {
      "type": "361000호대",
      "image": "img/trains/kr361000.png",
-     "series": "361",
-     "nums": [
-      "01-17"
-     ]
+     "ranges": "361C01~361C17"
     },
     {
      "type": "코레일 321000호대",
@@ -571,23 +402,17 @@
     {
      "type": "1000호대 (직통열차)",
      "image": "img/trains/kr-arex1000.png",
-     "nums": [
-      "101-106"
-     ]
+     "ranges": "101~106"
     },
     {
      "type": "2000호대 (일반열차)",
      "image": "img/trains/kr-arex2000.png",
-     "nums": [
-      "201-222"
-     ]
+     "ranges": "201~222"
     },
     {
      "type": "2000호대 3차 (일반열차)",
      "image": "img/trains/kr-arex2100.png",
-     "nums": [
-      "223-231"
-     ]
+     "ranges": "223~231"
     },
     {
      "type": "2000호대 (일반열차)",
@@ -601,10 +426,7 @@
     {
      "type": "361000호대",
      "image": "img/trains/kr361001g.png",
-     "series": "361",
-     "nums": [
-      "01-17"
-     ],
+     "ranges": "361C01~361C17",
      "default": true
     }
    ]
@@ -614,52 +436,32 @@
     {
      "type": "351000호대 1세대 (퇴역)",
      "image": "img/trains/kr351001.png",
-     "series": "351",
-     "nums": [
-      "01-22"
-     ]
+     "ranges": "351F01~351F22"
     },
     {
      "type": "351000호대 2세대 (2003)",
      "image": "img/trains/kr351002.png",
-     "series": "351",
-     "nums": [
-      "23-28"
-     ]
+     "ranges": "351F23~351F28"
     },
     {
      "type": "351000호대 3세대",
      "image": "img/trains/kr351000.png",
-     "series": "351",
-     "nums": [
-      "29-43",
-      "61-78"
-     ]
+     "ranges": "351F29~351F43, 351F61~351F78"
     },
     {
      "type": "351000호대 4세대 (주둥이)",
      "image": "img/trains/kr351040.png",
-     "series": "351",
-     "nums": [
-      "44-60",
-      "79-87"
-     ]
+     "ranges": "351F44~351F60, 351F79~351F87"
     },
     {
      "type": "341000호대",
      "image": "img/trains/kr341001.png",
-     "series": "341",
-     "nums": [
-      "01-30"
-     ]
+     "ranges": "341B01~341B30"
     },
     {
      "type": "341000호대 유선형",
      "image": "img/trains/kr341003.png",
-     "series": "341",
-     "nums": [
-      "31-60"
-     ]
+     "ranges": "341B31~341B60"
     },
     {
      "type": "코레일 351000호대",
@@ -691,18 +493,12 @@
     {
      "type": "391000호대 1차 (2018)",
      "image": "img/trains/kr391001.png",
-     "series": "391",
-     "nums": [
-      "01-07"
-     ]
+     "ranges": "391G01~391G07"
     },
     {
      "type": "391000호대 2~3차",
      "image": "img/trains/kr391000.png",
-     "series": "391",
-     "nums": [
-      "08-18"
-     ]
+     "ranges": "391G08~391G18"
     },
     {
      "type": "코레일 391000호대",
@@ -716,13 +512,464 @@
     {
      "type": "371000호대",
      "image": "img/trains/kr371000.png",
-     "series": "371",
-     "nums": [
-      "01-22"
-     ],
+     "ranges": "371G01~371G22",
      "default": true
     }
    ]
   }
- }
+ },
+ "library": [
+  {
+   "file": "img/trains/kr1003.png",
+   "group": "코레일 광역전철 (311·321·331·341·361000호대)"
+  },
+  {
+   "file": "img/trains/kr1002.png",
+   "group": "코레일 광역전철 (311·321·331·341·361000호대)"
+  },
+  {
+   "file": "img/trains/kr311002.png",
+   "group": "코레일 광역전철 (311·321·331·341·361000호대)"
+  },
+  {
+   "file": "img/trains/kr311001.png",
+   "group": "코레일 광역전철 (311·321·331·341·361000호대)"
+  },
+  {
+   "file": "img/trains/kr311000.png",
+   "group": "코레일 광역전철 (311·321·331·341·361000호대)"
+  },
+  {
+   "file": "img/trains/kr321000.png",
+   "group": "코레일 광역전철 (311·321·331·341·361000호대)"
+  },
+  {
+   "file": "img/trains/kr331000.png",
+   "group": "코레일 광역전철 (311·321·331·341·361000호대)"
+  },
+  {
+   "file": "img/trains/kr361001.png",
+   "group": "코레일 광역전철 (311·321·331·341·361000호대)"
+  },
+  {
+   "file": "img/trains/kr341900.png",
+   "group": "코레일 광역전철 (311·321·331·341·361000호대)"
+  },
+  {
+   "file": "img/trains/kr312000.png",
+   "group": "코레일 광역전철 (311·321·331·341·361000호대)"
+  },
+  {
+   "file": "img/trains/kr312900.png",
+   "group": "코레일 광역전철 (311·321·331·341·361000호대)"
+  },
+  {
+   "file": "img/trains/kr3900or.png",
+   "group": "일산선 코레일 3000호대 외"
+  },
+  {
+   "file": "img/trains/kr3060.png",
+   "group": "일산선 코레일 3000호대 외"
+  },
+  {
+   "file": "img/trains/kr3002.png",
+   "group": "일산선 코레일 3000호대 외"
+  },
+  {
+   "file": "img/trains/kr3001.png",
+   "group": "일산선 코레일 3000호대 외"
+  },
+  {
+   "file": "img/trains/kr3000sw.png",
+   "group": "일산선 코레일 3000호대 외"
+  },
+  {
+   "file": "img/trains/kr341040.png",
+   "group": "안산과천선 341000호대 외"
+  },
+  {
+   "file": "img/trains/kr341003.png",
+   "group": "안산과천선 341000호대 외"
+  },
+  {
+   "file": "img/trains/kr341001.png",
+   "group": "안산과천선 341000호대 외"
+  },
+  {
+   "file": "img/trains/kr341002.png",
+   "group": "안산과천선 341000호대 외"
+  },
+  {
+   "file": "img/trains/kr2000kgw.png",
+   "group": "안산과천선 341000호대 외"
+  },
+  {
+   "file": "img/trains/kr2001.png",
+   "group": "안산과천선 341000호대 외"
+  },
+  {
+   "file": "img/trains/kr2000.png",
+   "group": "안산과천선 341000호대 외"
+  },
+  {
+   "file": "img/trains/kr351040.png",
+   "group": "수인분당선 351000호대"
+  },
+  {
+   "file": "img/trains/kr351000.png",
+   "group": "수인분당선 351000호대"
+  },
+  {
+   "file": "img/trains/kr351001.png",
+   "group": "수인분당선 351000호대"
+  },
+  {
+   "file": "img/trains/kr351002.png",
+   "group": "수인분당선 351000호대"
+  },
+  {
+   "file": "img/trains/kr361000.png",
+   "group": "경춘선 361000호대"
+  },
+  {
+   "file": "img/trains/kr361001g.png",
+   "group": "경춘선 361000호대"
+  },
+  {
+   "file": "img/trains/kr381000.png",
+   "group": "코레일 381000호대"
+  },
+  {
+   "file": "img/trains/kr381001.png",
+   "group": "코레일 381000호대"
+  },
+  {
+   "file": "img/trains/kr391900.png",
+   "group": "서해선 391000호대"
+  },
+  {
+   "file": "img/trains/kr391000.png",
+   "group": "서해선 391000호대"
+  },
+  {
+   "file": "img/trains/kr391001.png",
+   "group": "서해선 391000호대"
+  },
+  {
+   "file": "img/trains/kr392000.png",
+   "group": "대경선 392000호대"
+  },
+  {
+   "file": "img/trains/kr393000.png",
+   "group": "충청권 광역전철"
+  },
+  {
+   "file": "img/trains/kr1001.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr1000.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr1001n.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr5000.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr5001.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr1000n.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr1004.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr1004l.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr1000o.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr5001dg.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr1000no.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr5000dg.png",
+   "group": "코레일 옛 1000·5000호대"
+  },
+  {
+   "file": "img/trains/kr-arex2000.png",
+   "group": "공항철도"
+  },
+  {
+   "file": "img/trains/kr-arex1000.png",
+   "group": "공항철도"
+  },
+  {
+   "file": "img/trains/kr-arex1000or.png",
+   "group": "공항철도"
+  },
+  {
+   "file": "img/trains/kr-arex2100.png",
+   "group": "공항철도"
+  },
+  {
+   "file": "img/trains/kr-sw1002.png",
+   "group": "서울교통공사 1호선"
+  },
+  {
+   "file": "img/trains/kr-sw1003.png",
+   "group": "서울교통공사 1호선"
+  },
+  {
+   "file": "img/trains/kr1000sw.png",
+   "group": "서울교통공사 1호선"
+  },
+  {
+   "file": "img/trains/kr-sw1000on.png",
+   "group": "서울교통공사 1호선"
+  },
+  {
+   "file": "img/trains/kr1000nsw.png",
+   "group": "서울교통공사 1호선"
+  },
+  {
+   "file": "img/trains/kr-sw9000.png",
+   "group": "9호선"
+  },
+  {
+   "file": "img/trains/kr-sw2020.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-sw2010.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-sw2001.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-sw2003.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-sw2006.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-sw2002.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-tg2000.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-sw1004.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-sw1001.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-sw2004.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-sw2000.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-sw2005.png",
+   "group": "서울교통공사 2호선"
+  },
+  {
+   "file": "img/trains/kr-sw3100.png",
+   "group": "서울교통공사 3호선"
+  },
+  {
+   "file": "img/trains/kr-sw3004.png",
+   "group": "서울교통공사 3호선"
+  },
+  {
+   "file": "img/trains/kr-sw3005.png",
+   "group": "서울교통공사 3호선"
+  },
+  {
+   "file": "img/trains/kr-sw3003.png",
+   "group": "서울교통공사 3호선"
+  },
+  {
+   "file": "img/trains/kr-sw3001.png",
+   "group": "서울교통공사 3호선"
+  },
+  {
+   "file": "img/trains/kr-sw3000.png",
+   "group": "서울교통공사 3호선"
+  },
+  {
+   "file": "img/trains/kr-sw3002.png",
+   "group": "서울교통공사 3호선"
+  },
+  {
+   "file": "img/trains/kr-sw4050.png",
+   "group": "서울교통공사 4호선"
+  },
+  {
+   "file": "img/trains/kr-sw4080.png",
+   "group": "서울교통공사 4호선"
+  },
+  {
+   "file": "img/trains/kr-sw4000.png",
+   "group": "서울교통공사 4호선"
+  },
+  {
+   "file": "img/trains/kr4000sw.png",
+   "group": "서울교통공사 4호선"
+  },
+  {
+   "file": "img/trains/kr-sw4000n.png",
+   "group": "서울교통공사 4호선"
+  },
+  {
+   "file": "img/trains/kr-sw5100.png",
+   "group": "서울교통공사 5호선"
+  },
+  {
+   "file": "img/trains/kr-sw5002.png",
+   "group": "서울교통공사 5호선"
+  },
+  {
+   "file": "img/trains/kr-sw5001.png",
+   "group": "서울교통공사 5호선"
+  },
+  {
+   "file": "img/trains/kr-sw5000.png",
+   "group": "서울교통공사 5호선"
+  },
+  {
+   "file": "img/trains/kr-sw6001.png",
+   "group": "서울교통공사 6호선"
+  },
+  {
+   "file": "img/trains/kr6000sw.png",
+   "group": "서울교통공사 6호선"
+  },
+  {
+   "file": "img/trains/kr-sw7100.png",
+   "group": "서울교통공사 7호선"
+  },
+  {
+   "file": "img/trains/kr-sw001.png",
+   "group": "서울교통공사 7호선"
+  },
+  {
+   "file": "img/trains/kr-sw7000g2.png",
+   "group": "서울교통공사 7호선"
+  },
+  {
+   "file": "img/trains/kr-sw7001.png",
+   "group": "서울교통공사 7호선"
+  },
+  {
+   "file": "img/trains/kr-sw7002.png",
+   "group": "서울교통공사 7호선"
+  },
+  {
+   "file": "img/trains/kr7000sw.png",
+   "group": "서울교통공사 7호선"
+  },
+  {
+   "file": "img/trains/kr-sw7000.png",
+   "group": "서울교통공사 7호선"
+  },
+  {
+   "file": "img/trains/kr-sw8100.png",
+   "group": "서울교통공사 8호선"
+  },
+  {
+   "file": "img/trains/kr-sw8003.png",
+   "group": "서울교통공사 8호선"
+  },
+  {
+   "file": "img/trains/kr-sw8002.png",
+   "group": "서울교통공사 8호선"
+  },
+  {
+   "file": "img/trains/kr-sw8000.png",
+   "group": "서울교통공사 8호선"
+  },
+  {
+   "file": "img/trains/kr-sw8001.png",
+   "group": "서울교통공사 8호선"
+  },
+  {
+   "file": "img/trains/kr-gtxa001.png",
+   "group": "GTX-A"
+  },
+  {
+   "file": "img/trains/kr-ui100.png",
+   "group": "우이신설선"
+  },
+  {
+   "file": "img/trains/kr-gmp1000.png",
+   "group": "김포골드라인"
+  },
+  {
+   "file": "img/trains/kr-swsl300.png",
+   "group": "신림선"
+  },
+  {
+   "file": "img/trains/kr-uc1000.png",
+   "group": "인천 지하철"
+  },
+  {
+   "file": "img/trains/kr-uc1001.png",
+   "group": "인천 지하철"
+  },
+  {
+   "file": "img/trains/kr-uc1000wm.png",
+   "group": "인천 지하철"
+  },
+  {
+   "file": "img/trains/kr-uc2000.png",
+   "group": "인천 지하철"
+  },
+  {
+   "file": "img/trains/kr-sbd100.png",
+   "group": "신분당선"
+  },
+  {
+   "file": "img/trains/kr-sbd101.png",
+   "group": "신분당선"
+  },
+  {
+   "file": "img/trains/kr-ylel100.png",
+   "group": "용인·의정부 경전철"
+  },
+  {
+   "file": "img/trains/kr-uline0.png",
+   "group": "용인·의정부 경전철"
+  },
+  {
+   "file": "img/trains/kr371000.png",
+   "group": "경강선 371000호대"
+  }
+ ]
 }
