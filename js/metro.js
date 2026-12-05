@@ -76,7 +76,7 @@
     /* 열차 그림: 편성 제보가 있으면 그 편성 그림, 없으면 덕질역 아이콘 */
     const LOGO = { src: 'images/logo.png', type: '덕질역', logo: true };
     const trainImg = no => { const b = fmBest(no); return (b && imageFor(L.name, b.carType, b.formation)) || LOGO; };
-    const icoHtml = no => { const im = trainImg(no); return `<img class="mt-ico${im.logo ? ' logo' : ''}" src="${esc(im.src)}" alt="" title="${esc(im.logo ? '편성 정보 없음' : im.type)}">`; };
+    const icoHtml = no => { const im = trainImg(no); return `<img class="mt-ico${im.logo ? ' mt-dj' : ''}" src="${esc(im.src)}" alt="" title="${esc(im.logo ? '편성 정보 없음' : im.type)}">`; };
     const fmTag = no => { const b = fmBest(no); return b ? ` <span class="mt-fm">${esc(b.formation)}편성${b.count > 1 ? ' ×' + b.count : ''}</span>` : ''; };
     async function loadFm() { try { fms = await window.API.formationToday(L.name); } catch (e) { fms = []; } drawFm(); }
     function drawFm() {
@@ -94,7 +94,7 @@
       const me = window.API.me && window.API.me(), member = window.API.isMember && window.API.isMember();
       const types = typesOf(L.name);
       const w = window.Common.openWin({ title: `🚇 ${L.name} ${no}번 열차`, width: 420, html: `<div class="mt-trwin">
-        ${img ? `<figure class="mt-img${img.logo ? ' logo' : ''}"><img src="${esc(img.src)}" alt="${esc(img.type)}" loading="lazy"><figcaption><b>${esc(img.type)}</b> <small class="mt-imgnote">${best ? (img.approx ? '(비슷한 그림)' : '') : '아직 편성 제보가 없어요'}</small>${credit().name && /img\/trains\//.test(img.src) ? `<br><small>그림 <a href="${esc(credit().url || '#')}" target="_blank" rel="noopener">${esc(credit().name)}</a></small>` : ''}</figcaption></figure>` : ''}
+        ${img ? `<figure class="mt-img${img.logo ? ' mt-dj' : ''}"><img src="${esc(img.src)}" alt="${esc(img.type)}" loading="lazy"><figcaption><b>${esc(img.type)}</b> <small class="mt-imgnote">${best ? (img.approx ? '(비슷한 그림)' : '') : '아직 편성 제보가 없어요'}</small>${credit().name && /img\/trains\//.test(img.src) ? `<br><small>그림 <a href="${esc(credit().url || '#')}" target="_blank" rel="noopener">${esc(credit().name)}</a></small>` : ''}</figcaption></figure>` : ''}
         <p>${tr.terminal ? `<b>${esc(tr.terminal)}행</b>` : ''}${tr.station ? ` · 지금 ${esc(tr.station)} ${esc(tr.state || '')}` : tr.at ? ` · 지금 ${esc(tr.at)}` : ''}${tr.express ? ' · <span class="mt-exp">급행</span>' : ''}</p>
         <div class="sub-title"><span>오늘 제보 ${list.length}</span></div>
         ${list.length ? list.map(f => `<div class="mt-fmitem"><b>${esc(f.formation)}편성</b>${f.carType ? ` <small>${esc(f.carType)}</small>` : ''}${f.station ? ` <small>@${esc(f.station)}</small>` : ''}${f.note ? `<div>${esc(f.note)}</div>` : ''}
@@ -121,7 +121,7 @@
       if (f) { const fig = el.querySelector('.mt-img'), prev = () => {
           if (!fig) return;
           const typed = f.formation.value.trim() || f.carType.value.trim(), p = typed ? (imageFor(L.name, f.carType.value, f.formation.value) || LOGO) : img;
-          const im = fig.querySelector('img'); im.src = p.src; im.alt = p.type; fig.classList.toggle('logo', !!p.logo);
+          const im = fig.querySelector('img'); im.src = p.src; im.alt = p.type; fig.classList.toggle('mt-dj', !!p.logo);
           fig.querySelector('figcaption b').textContent = p.type;
           const nt = fig.querySelector('.mt-imgnote'); if (nt) nt.textContent = typed ? (p.approx ? '(비슷한 그림)' : '') : best ? (img.approx ? '(비슷한 그림)' : '') : '아직 편성 제보가 없어요';
         };

@@ -337,6 +337,6 @@ button.mt-train { display: inline-flex; flex-direction: column; align-items: fle
 .mt-expm { font-style: normal; font-size: 10px; font-weight: 700; color: #e5484d; }
 .mt-train.last .mt-tr2 { color: inherit; }
 .mt-ico { width: 16px; height: 19px; object-fit: contain; vertical-align: -5px; margin-right: 2px; image-rendering: pixelated; flex: none; }
-.mt-ico.logo { width: 16px; height: 16px; vertical-align: -3px; image-rendering: auto; border-radius: 4px; }
-.mt-img.logo img { width: 64px; height: 64px; image-rendering: auto; border-radius: 14px; }
+.mt-ico.mt-dj { width: 16px; height: 16px; vertical-align: -3px; image-rendering: auto; border-radius: 4px; }
+.mt-img.mt-dj img { width: 64px; height: 64px; image-rendering: auto; border-radius: 14px; }
 .mt-fmrow .mt-ico { margin-right: 4px; }
