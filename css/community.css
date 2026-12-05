@@ -332,10 +332,16 @@ button.mt-train b { font-weight: 700; }
 button.mt-train { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 2px 8px 2px 4px; border-radius: 10px; line-height: 1.25; max-width: 100%; }
 .mt-l button.mt-train { align-items: flex-end; }
 .mt-tr1 { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
-.mt-tr2 { font-size: 11px; font-weight: 700; color: var(--blue); padding-left: 21px; white-space: nowrap; }
+.mt-tr2 { font-size: 11px; font-weight: 700; color: var(--blue); padding-left: 21px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; }
+.mt-tr2 > * { white-space: nowrap; }
+.mt-l .mt-tr2 { justify-content: flex-end; }
 .mt-l .mt-tr2 { padding-left: 0; }
 .mt-expm { font-style: normal; font-size: 10px; font-weight: 700; color: #e5484d; }
 .mt-train.last .mt-tr2 { color: inherit; }
+.mt-lastm { font-style: normal; font-size: 10px; font-weight: 700; margin-right: 4px; padding: 0 4px; border-radius: 4px; background: #e5484d; color: #fff; }
+.mt-op { display: inline-block; font-style: normal; font-size: 10px; font-weight: 800; line-height: 14px; min-width: 14px; padding: 0 3px; margin: 0 2px; border-radius: 4px; text-align: center; color: #fff; vertical-align: middle; }
+.mt-op.k { background: #1f5fbf; }
+.mt-op.s { background: #2e9e4f; }
 .mt-ico { width: 16px; height: 19px; object-fit: contain; vertical-align: -5px; margin-right: 2px; image-rendering: pixelated; flex: none; }
 .mt-ico.mt-dj { width: 16px; height: 16px; vertical-align: -3px; image-rendering: auto; border-radius: 4px; }
 .mt-img.mt-dj img { width: 64px; height: 64px; image-rendering: auto; border-radius: 14px; }

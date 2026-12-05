@@ -1,7 +1,7 @@
 /* ==========================================================
    admin_trains.js — 운영진 센터 > 🚇 편성 그림 (#/trains)
    노선마다 "이 편성 범위는 이 그림"을 정해요. 그림은 img/trains/ 의 아이콘에서 고르거나 직접 올려요.
-   저장하면 site_settings.data.trainImages.lines[노선] = { base, list: [{ type, image, ranges, default, approx }] }
+   저장하면 site_settings.data.trainImages.lines[노선] = { base, list: [{ type, image, ranges, default, approx, op }] }
    → 실시간 지하철 화면(js/train_images.js)이 data/train-images.json 보다 먼저 써요.
    ========================================================== */
 (function () {
@@ -65,6 +65,7 @@
       <input class="input" data-k="ranges" value="${esc(r.ranges || '')}" placeholder="편성 범위 (예: D450~D470, 214)" style="flex:2 1 220px;min-width:180px${bad.length ? ';border-color:#e5484d' : ''}">
       <label title="기본 그림" style="white-space:nowrap"><input type="radio" name="trDef" data-k="default"${r.default ? ' checked' : ''}> ⭐</label>
       <label title="비슷한 그림" style="white-space:nowrap"><input type="checkbox" data-k="approx"${r.approx ? ' checked' : ''}> ≈</label>
+      ${TI().SHARED.includes(cur) ? `<select class="input" data-k="op" title="운영 회사 (K차·S차)" style="width:auto;padding:2px 4px"><option value=""${!r.op ? ' selected' : ''}>자동</option><option value="K"${r.op === 'K' ? ' selected' : ''}>K 코레일</option><option value="S"${r.op === 'S' ? ' selected' : ''}>S 서울교통공사</option></select>` : ''}
       <span style="white-space:nowrap"><button class="btn sm" type="button" data-mv="-1" title="위로">↑</button><button class="btn sm" type="button" data-mv="1" title="아래로">↓</button><button class="btn sm danger" type="button" data-del title="지우기">🗑</button></span>
       ${bad.length ? `<small style="flex-basis:100%;color:#e5484d">못 읽는 범위: ${esc(bad.join(', '))}</small>` : ''}</div>`;
   }
@@ -79,6 +80,7 @@
         inp.oninput = inp.onchange = () => {
           if (k === 'default') { L.list.forEach(x => delete x.default); r.default = true; }
           else if (k === 'approx') { if (inp.checked) r.approx = true; else delete r.approx; }
+          else if (k === 'op') { if (inp.value) r.op = inp.value; else delete r.op; }
           else r[k] = inp.value;
           touch(); if (k === 'ranges') { const bad = badOf(r.ranges, L.base); inp.style.borderColor = bad.length ? '#e5484d' : ''; } test();
           const sv = main.querySelector('#trSave'); if (sv) sv.textContent = '💾 저장' + (dirty.size > 1 ? ` (${dirty.size}개 노선)` : '');
@@ -109,7 +111,7 @@
         if (!d.list.length) probs.push(`${n}: 줄이 하나는 있어야 해요. (기본값으로 돌리려면 ↺ 버튼)`);
       });
       if (probs.length) { err.innerHTML = probs.map(esc).join('<br>'); return; }
-      const ch = {}; dirty.forEach(n => { ch[n] = { base: edit[n].base, list: edit[n].list.map(r => { const o = { type: String(r.type).trim(), image: r.image, ranges: String(r.ranges || '').trim() }; if (r.default) o.default = true; if (r.approx) o.approx = true; return o; }) }; });
+      const ch = {}; dirty.forEach(n => { ch[n] = { base: edit[n].base, list: edit[n].list.map(r => { const o = { type: String(r.type).trim(), image: r.image, ranges: String(r.ranges || '').trim() }; if (r.default) o.default = true; if (r.approx) o.approx = true; if (r.op === 'K' || r.op === 'S') o.op = r.op; return o; }) }; });
       try { await save(ch); const n = dirty.size; dirty.clear(); draw(main); alertBox(`${n}개 노선의 편성 그림을 저장했어요. 실시간 지하철 화면에 바로 반영돼요.`, '저장', '💾'); }
       catch (e) { err.textContent = '⚠ ' + e.message; }
     };
@@ -118,7 +120,7 @@
       if (!t.value.trim()) { out.innerHTML = ''; return; }
       const saved = TI().overrides(), tmp = Object.assign({}, saved, { [cur]: L });
       TI().setOverrides(tmp); const im = TI().imageFor(cur, '', t.value); TI().setOverrides(saved);
-      out.innerHTML = im ? `<img src="${esc(im.src)}" alt="" style="width:24px;height:29px;vertical-align:middle;image-rendering:pixelated"> <small>${esc(im.type)}${im.approx ? ' (비슷)' : ''}</small>` : '<small>그림 없음</small>';
+      out.innerHTML = im ? `<img src="${esc(im.src)}" alt="" style="width:24px;height:29px;vertical-align:middle;image-rendering:pixelated"> <small>${esc(im.type)}${im.approx ? ' (비슷)' : ''}${im.op ? ` · ${im.op}차` : ''}</small>` : '<small>그림 없음</small>';
     }
     t.oninput = test;
   }

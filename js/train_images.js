@@ -3,7 +3,7 @@
    기본값: data/train-images.json
    운영진 센터 > 🚇 편성 그림에서 바꾼 노선은 site_settings.data.trainImages.lines[노선] 에 저장되고,
    그 노선은 파일 대신 저장한 값을 써요.
-   규칙 하나: { type 차종, image 그림 주소, ranges "D450~D470, 214, 341B01~341B30", default, approx }
+   규칙 하나: { type 차종, image 그림 주소, ranges "D450~D470, 214, 341B01~341B30", default, approx, op 'K'|'S' }
    ========================================================== */
 (function () {
   'use strict';
@@ -45,6 +45,7 @@
     const L = lineData(line), list = L.list.filter(x => x && x.image);
     const ct = String(carType || '').trim(), p = parseFm(formation, L.base);
     let hit = ct && (list.find(x => x.type === ct) || list.find(x => ct.length > 2 && (ct.includes(x.type) || x.type.includes(ct))));
+    const matched = () => !!hit;
     if (!hit && p) {
       const rs = list.map(x => ({ x, r: parseRanges(x.ranges, L.base).list }));
       const has = (r, f) => r.some(z => f(z) && p.num >= z.a && p.num <= z.b);
@@ -53,8 +54,19 @@
         || (rs.find(o => has(o.r, z => !z.series && (!p.maker || !z.maker))) || {}).x
         || (rs.find(o => has(o.r, z => !z.series)) || {}).x;
     }
+    const op = opOf(line, matched() ? hit : null, p);
     hit = hit || list.find(x => x.default) || list[0];
-    return hit ? { src: hit.image, type: hit.type, approx: !!hit.approx } : null;
+    return hit ? { src: hit.image, type: hit.type, approx: !!hit.approx, op } : null;
+  }
+  /* 코레일 차(K)·서울교통공사 차(S) — 두 회사가 같이 다니는 1·3·4호선만. 규칙의 op 가 있으면 그것,
+     없으면 코레일 계열 번호(341B…)·차종 이름의 "코레일"이면 K, 나머지 맞은 규칙은 S. 편성을 모르면 '' */
+  const SHARED = ['1호선', '3호선', '4호선'];
+  function opOf(line, rule, p) {
+    if (!SHARED.includes(line) || !p) return '';
+    if (rule && (rule.op === 'K' || rule.op === 'S')) return rule.op;
+    if (p.series) return 'K';
+    if (rule) return /코레일/.test(rule.type || '') ? 'K' : 'S';
+    return /^[WDRC]$/.test(p.maker) ? 'S' : '';
   }
   const typesOf = line => [...new Set(lineData(line).list.map(x => x.type).filter(Boolean))];
 
@@ -69,7 +81,8 @@
     return loading;
   }
   window.TrainImages = {
-    load, parseFm, parseRanges, imageFor, typesOf, lineData,
+    load, parseFm, parseRanges, imageFor, typesOf, lineData, SHARED,
+    opFor: (line, carType, formation) => (imageFor(line, carType, formation) || {}).op || '',
     file: () => FILE || {}, overrides: () => OVR,
     credit: () => (FILE || {}).credit || {}, library: () => (FILE || {}).library || [],
     setOverrides(o) { OVR = o || {}; }
