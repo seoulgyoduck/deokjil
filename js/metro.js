@@ -35,17 +35,33 @@
     try { const r = await fetch('data/train-images.json', { cache: 'no-cache' }); IMAGES = r.ok ? await r.json() : {}; } catch (e) { IMAGES = {}; }
     return IMAGES;
   }
-  /* 차종 그림: data/train-images.json 의 lines[노선] = [{ type, image, match, default }]
-     고르는 순서: 제보한 차종 → 편성 번호가 match(정규식)에 맞는 차종 → default(없으면 첫 번째) */
-  function imageFor(line, carType, formation) {
-    const list = (((IMAGES || {}).lines || {})[line] || []).filter(x => x.image);
-    const ct = String(carType || '').trim(), fm = String(formation || '').trim().toUpperCase();
-    const re = r => { try { return new RegExp(r, 'i'); } catch (e) { return null; } };
-    const hit = (ct && (list.find(x => x.type === ct) || list.find(x => ct.includes(x.type) || x.type.includes(ct))))
-      || (fm && list.find(x => (x.match || []).some(r => { const m = re(r); return m && m.test(fm); })))
-      || list.find(x => x.default) || list[0];
-    return hit ? { src: hit.image, type: hit.type } : null;
+  /* 차종 그림: data/train-images.json — lines[노선] = { base, list: [{ type, image, nums, maker, series, default, approx }] }
+     편성 번호 읽기: "341B35"·"312B16" → 계열 341·312 + 번호 35·16 / "W401"·"D-451"·"4-51"·"451"·"51" → 제작사 글자 + 번호 451
+     고르는 순서: 제보한 차종 → 계열+번호 → 제작사 글자까지 맞는 것 → 번호만 맞는 것(목록 위쪽 먼저) → default */
+  function parseFm(fm, base) {
+    const s = String(fm || '').toUpperCase().replace(/[\s×]/g, '').replace(/편성$/, '');
+    let m = s.match(/^(3\d\d)[A-Z](\d{1,3})$/);
+    if (m) return { series: m[1], num: +m[2] };
+    m = s.match(/^([A-Z]{0,2})-?(\d)?[-X]?(\d{1,3})$/);
+    if (!m) return null;
+    let num = +((m[2] || '') + m[3]);
+    if (base && num < 100) num += base;
+    return { maker: m[1] || '', num };
   }
+  const inNums = (nums, n) => (nums || []).some(r => { const [a, b] = String(r).split('-').map(Number); return n >= a && n <= (b || a); });
+  function imageFor(line, carType, formation) {
+    const L = ((IMAGES || {}).lines || {})[line] || {}, list = (Array.isArray(L) ? L : L.list || []).filter(x => x.image);
+    const ct = String(carType || '').trim(), p = parseFm(formation, L.base);
+    let hit = ct && (list.find(x => x.type === ct) || list.find(x => ct.length > 2 && (ct.includes(x.type) || x.type.includes(ct))));
+    if (!hit && p && p.series) hit = list.find(x => x.series === p.series && inNums(x.nums, p.num));
+    if (!hit && p && !p.series) {
+      const plain = list.filter(x => !x.series && x.nums && inNums(x.nums, p.num));
+      hit = (p.maker && plain.find(x => x.maker === p.maker)) || plain.find(x => !p.maker || !x.maker) || plain[0];
+    }
+    hit = hit || list.find(x => x.default) || list[0];
+    return hit ? { src: hit.image, type: hit.type, approx: !!hit.approx } : null;
+  }
+  const typesOf = line => { const L = ((IMAGES || {}).lines || {})[line] || {}; return [...new Set((Array.isArray(L) ? L : L.list || []).map(x => x.type))]; };
   const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
   const mmss = sec => sec >= 60 ? `${Math.floor(sec / 60)}분${sec % 60 ? ' ' + (sec % 60) + '초' : ''} 후` : `${sec}초 후`;
 
@@ -99,9 +115,9 @@
       const tr = (last && last.trains.find(t => t.trainNo === String(no))) || (mins && mins.arrivals.find(a => a.trainNo === String(no))) || {};
       const list = fms.filter(f => f.trainNo === String(no)), best = fmBest(no), img = imageFor(L.name, best && best.carType, best && best.formation);
       const me = window.API.me && window.API.me(), member = window.API.isMember && window.API.isMember();
-      const types = (((IMAGES || {}).lines || {})[L.name] || []).map(x => x.type);
+      const types = typesOf(L.name);
       const w = window.Common.openWin({ title: `🚇 ${L.name} ${no}번 열차`, width: 420, html: `<div class="mt-trwin">
-        ${img ? `<figure class="mt-img"><img src="${esc(img.src)}" alt="${esc(img.type)}" loading="lazy"><figcaption><b>${esc(img.type)}</b>${best ? '' : ' <small>(제보 전 기본 그림)</small>'}${IMAGES.credit && IMAGES.credit.name ? `<br><small>그림 <a href="${esc(IMAGES.credit.url || '#')}" target="_blank" rel="noopener">${esc(IMAGES.credit.name)}</a></small>` : ''}</figcaption></figure>` : ''}
+        ${img ? `<figure class="mt-img"><img src="${esc(img.src)}" alt="${esc(img.type)}" loading="lazy"><figcaption><b>${esc(img.type)}</b> <small class="mt-imgnote">${best ? (img.approx ? '(비슷한 그림)' : '') : '(제보 전 기본 그림)'}</small>${IMAGES.credit && IMAGES.credit.name ? `<br><small>그림 <a href="${esc(IMAGES.credit.url || '#')}" target="_blank" rel="noopener">${esc(IMAGES.credit.name)}</a></small>` : ''}</figcaption></figure>` : ''}
         <p>${tr.terminal ? `<b>${esc(tr.terminal)}행</b>` : ''}${tr.station ? ` · 지금 ${esc(tr.station)} ${esc(tr.state || '')}` : tr.at ? ` · 지금 ${esc(tr.at)}` : ''}${tr.express ? ' · <span class="mt-exp">급행</span>' : ''}</p>
         <div class="sub-title"><span>오늘 제보 ${list.length}</span></div>
         ${list.length ? list.map(f => `<div class="mt-fmitem"><b>${esc(f.formation)}편성</b>${f.carType ? ` <small>${esc(f.carType)}</small>` : ''}${f.station ? ` <small>@${esc(f.station)}</small>` : ''}${f.note ? `<div>${esc(f.note)}</div>` : ''}
@@ -110,7 +126,7 @@
           <a href="javascript:void 0" data-hist="${esc(f.formation)}">이 편성 기록</a></div>`).join('') : '<div class="empty">아직 제보가 없어요.</div>'}
         <div id="mtHist"></div>
         ${member ? `<form class="mb-form mt-fmform"><div class="sub-title"><span>✍ 편성 제보하기</span></div>
-          <div class="row"><input class="input" name="formation" maxlength="16" placeholder="편성 번호 (예: 451, 3x48)" required>
+          <div class="row"><input class="input" name="formation" maxlength="16" placeholder="편성 번호 (예: D451, 341B35)" required>
           <input class="input" name="carType" maxlength="20" list="mtTypes" placeholder="차종 (선택)"><datalist id="mtTypes">${types.map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
           <input class="input" name="note" maxlength="100" placeholder="메모 (선택, 예: 랩핑 열차)">
           <div class="err-line" role="alert"></div><div class="dlg-btns"><button class="btn primary" type="submit">제보하기 (+3P)</button></div></form>`
@@ -125,7 +141,7 @@
         } catch (e) { h.innerHTML = `<div class="msg err">⚠ ${esc(e.message)}</div>`; }
       });
       const f = el.querySelector('.mt-fmform');
-      if (f) { const fig = el.querySelector('.mt-img'), prev = () => { const p = imageFor(L.name, f.carType.value, f.formation.value); if (fig && p) { const im = fig.querySelector('img'); im.src = p.src; im.alt = p.type; fig.querySelector('figcaption b').textContent = p.type; } };
+      if (f) { const fig = el.querySelector('.mt-img'), prev = () => { const p = imageFor(L.name, f.carType.value, f.formation.value); if (fig && p) { const im = fig.querySelector('img'); im.src = p.src; im.alt = p.type; fig.querySelector('figcaption b').textContent = p.type; const nt = fig.querySelector('.mt-imgnote'); if (nt) nt.textContent = p.approx ? '(비슷한 그림)' : (f.formation.value || f.carType.value) ? '' : nt.textContent; } };
         f.formation.oninput = prev; f.carType.oninput = prev; }
       if (f) f.onsubmit = async e => { e.preventDefault(); const btn = f.querySelector('[type=submit]'); btn.disabled = true;
         try { await window.API.formationReport({ line: L.name, trainNo: no, formation: f.formation.value, carType: f.carType.value, station: tr.station || tr.at || '', note: f.note.value });
