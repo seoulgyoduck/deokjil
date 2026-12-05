@@ -21,6 +21,7 @@
 - `css/theme.css` 전체 스타일 · `about/ansh/` 포트폴리오 · `sw.js`/`manifest.webmanifest`/`offline.html` PWA
 - `v15~v26_*.sql`, `restore_backup_posts.sql`: Supabase SQL Editor에서 사람이 직접 실행하는 마이그레이션 (v15 갤러리, v16 사진 보관함 권한, v17 게임 랭킹, v18 회원제, v19 운영진용 회원 이메일 조회 `member_emails()`, v20 로그인 주소 찾기 `login_email()`, v21 예전 닉네임 계정의 로그인 주소를 연동 이메일로 `adopt_linked_email()`+트리거, v22 커뮤니티(회원 전용 활동·글쓰기 권한·포인트·알림·쪽지 등), v23 장터·노선도, v24 게시판별 운영진 전용 `board_staff_only()`, v25 글 저작권 `posts.license`·글 사진을 갤러리에도 `showcase_from_post()`, v26 경기버스 도착 예정 기록 `bus_arrival_history`)
 - `js/bus.js` 경기버스(`#/bus`, 협력: 경기버스 한눈에 https://ggbusweb.rest/) — 서버는 `supabase/functions/gg-bus`(협력 사이트 Express `server/bus.ts`를 Deno로 옮김, GBIS 인증키는 함수 비밀값 `GBIS_SERVICE_KEY` 등), 차량 모델표 `data/gg-vehicle-models.json`(함수가 사이트에서 받아 씀), 지도는 Leaflet+OSM
+- `js/metro.js` 수인분당선 실시간(`#/metro`, 노선도 위 열차 위치 + 역별 상·하행 도착) — 서버는 `supabase/functions/metro`(서울 열린데이터광장 실시간 지하철, 인증키는 함수 비밀값 `SEOUL_SUBWAY_KEY`, 같은 질문은 15초 저장). 다른 노선은 함수의 `LINES`와 화면의 `LINE`에 더하면 됨
 - `privacy.html` 개인정보처리방침 (Google OAuth 동의 화면에 등록한 주소)
 
 ## 규칙·주의
