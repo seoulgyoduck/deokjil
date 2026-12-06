@@ -70,12 +70,6 @@
     const db = () => { const d = X.db(); ['market', 'marketReviews', 'marketReports', 'routeMarks', 'trips', 'formations', 'trainSeats', 'trainTickets'].forEach(k => { d[k] = d[k] || []; }); return d; };
     const user = id => X.userById(id);
     const row = i => { const m = me(); return Object.assign({}, i, { mine: !!m && i.sellerId === m.id, isBuyer: !!m && i.buyerId === m.id }); };
-    const one = d => Array.isArray(d) ? d[0] : d;
-    const trainRpc = async (fn, args) => {
-      const r = await sb.rpc(fn, args);
-      if (r.error) { if (/function .* does not exist|schema cache/i.test(r.error.message)) throw new Error('덕질호 발매기가 아직 준비되지 않았어요. (v35_train_multi.sql 실행 필요)'); throw err(r.error); }
-      return r.data;
-    };
     return {
       async marketList(o) {
         o = o || {}; const low = String(o.q || '').toLowerCase();
@@ -223,6 +217,12 @@
     const ok = r => { if (r.error) throw err(r.error); return r.data; };
     const row = x => { const m = me(); return { id: x.id, sellerId: x.seller_id, seller: x.seller_nick, title: x.title, category: x.category, price: x.price, cond: x.cond, method: x.method, region: x.region, body: x.body, images: x.images || [],
       status: x.status, buyer: x.buyer_nick, hiddenWhy: x.hidden_why, views: x.views || 0, created: x.created_at, bumped: x.bumped_at, mine: !!m && x.seller_id === m.id, isBuyer: !!m && x.buyer_id === m.id }; };
+    const one = d => Array.isArray(d) ? d[0] : d;
+    const trainRpc = async (fn, args) => {
+      const r = await sb.rpc(fn, args);
+      if (r.error) { if (/function .* does not exist|schema cache/i.test(r.error.message)) throw new Error('덕질호 발매기가 아직 준비되지 않았어요. (v35_train_multi.sql 실행 필요)'); throw err(r.error); }
+      return r.data;
+    };
     return {
       async marketList(o) {
         o = o || {};
