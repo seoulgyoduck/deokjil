@@ -284,13 +284,14 @@
       const near = nd.edges.map(e => e.a === nd ? e.b : e.a);
       info.innerHTML = `<button type="button" class="mm-x" aria-label="닫기">✕</button><b class="mm-name">${esc(nd.name)}</b>${nd.lines.length > 1 ? ' <small class="gb-tag">환승역</small>' : ''}
         <div class="mm-ls">${nd.lines.map(l => { const L = M.lines.find(x => x.name === l); return `<a class="mt-chip" style="--lc:${esc(L.color)}" href="#/metro/${encodeURIComponent(l)}" data-go="${esc(l)}">${esc(l)} 실시간 ›</a>`; }).join('')}</div>
-        <div class="mm-ls"><button type="button" class="btn sm" data-set="from">🟢 여기서 출발</button><button type="button" class="btn sm" data-set="to">🔴 여기로 도착</button></div>
+        <div class="mm-ls"><button type="button" class="btn sm" data-set="from">🟢 여기서 출발</button><button type="button" class="btn sm" data-set="to">🔴 여기로 도착</button>${window.MetroLive ? '<button type="button" class="btn sm" data-sinfo>🚻 역 정보</button>' : ''}</div>
         ${window.MetroLive ? `<div class="mm-ls">${nd.lines.map(l => `<button type="button" class="btn sm ml-favbtn" data-fav="${esc(l)}">${window.MetroLive.isFav({ t: 'st', line: l, st: nd.name }) ? '⭐' : '☆'} ${esc(l)}</button>`).join('')}</div>` : ''}
         <small class="hint">이웃 역: ${near.map(n => `<a href="#/metro/map/${encodeURIComponent(n.key)}" data-near="${esc(n.key)}">${esc(n.name)}</a>`).join(' · ') || '-'}</small>`;
       info.hidden = false;
       info.querySelector('.mm-x').onclick = hideInfo;
       info.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { const f = $('#mmRoute'); f[b.dataset.set].value = nd.name; picked[b.dataset.set] = nd; hideInfo(); if (f.from.value && f.to.value) f.requestSubmit(); });
       info.querySelectorAll('[data-go]').forEach(a => a.onclick = () => { try { const m = JSON.parse(localStorage.getItem('deokjil_metro_stations') || '{}'); m[a.dataset.go] = nd.name; localStorage.setItem('deokjil_metro_stations', JSON.stringify(m)); } catch (e) {} });
+      const si = info.querySelector('[data-sinfo]'); if (si) si.onclick = () => window.MetroLive.openStationInfo(nd.lines, nd.name);
       info.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => { const ML = window.MetroLive, f = { t: 'st', line: b.dataset.fav, st: nd.name }, on = ML.toggleFav(f); b.textContent = (on ? '⭐ ' : '☆ ') + f.line; ML.toast(on ? `⭐ ${esc(nd.name)} ${esc(f.line)}을(를) 홈 즐겨찾기 알림판에 담았어요.` : '☆ 즐겨찾기에서 뺐어요.'); });
       info.querySelectorAll('[data-near]').forEach(a => a.onclick = ev => { ev.preventDefault(); const n = M.byKey.get(a.dataset.near); center(n); select(n); });
     }
@@ -348,6 +349,8 @@
       const plusP = ML.plusPath(legs[0].from, legs[legs.length - 1].alight, ML.atStr(), pref === 'xfer' ? 'transfer' : 'duration').catch(e => ({ err: e }));
       const exitP = new Map(); const exitsOf = st => exitP.get(st) || exitP.set(st, ML.exits(st).catch(e => ({ err: e }))).get(st);
       legs.forEach(g => exitsOf(g.alight)); exitsOf(legs[0].from);
+      const railP = new Map(); const railOf = (line, st) => { const k = line + '|' + st; return railP.get(k) || railP.set(k, ML.railStation(line, st).catch(() => null)).get(k); };
+      legs.forEach(g => railOf(g.line, g.alight));
       const P = await plusP;
       const xfSec = st => { const t = P && !P.err && (P.transfers || []).find(x => ML.norm(x.station) === ML.norm(st) && x.sec); return t ? t.sec : null; };
       const apiLeg = g => P && !P.err && (P.legs || []).find(x => ML.norm(x.from) === ML.norm(g.from) && ML.norm(x.to) === ML.norm(g.alight));
@@ -363,12 +366,14 @@
         if (!pick) { pick = { sec: ready + 180 }; how = 'guess'; approx = true; }
         const ride = al && al.sec ? al.sec : g.ride;
         const dep = pick.sec, arr = dep + ride;
-        const walk = nx ? (xfSec(g.alight) ?? 240) : 0, walkKnown = nx && xfSec(g.alight) != null;
+        const rs = await railOf(g.line, g.alight), rt = nx && xfSec(g.alight) == null ? ML.railTransfer(rs, nx.line) : null;
+        const walk = nx ? (xfSec(g.alight) ?? (rt ? rt.sec : 240)) : 0, walkKnown = nx && (xfSec(g.alight) != null || !!rt);
         const later = how === 'live' ? list.filter(x => x !== pick && x.sec > pick.sec).slice(0, 2) : [];
         const ex = await exitsOf(g.alight), exArr = Array.isArray(ex) ? ex : [];
-        const doors = nx ? ML.doorsFor(exArr, g.line, g.after, 'xf', nx.line) : ML.doorsFor(exArr, g.line, g.after, 'out');
+        let doors = nx ? ML.doorsFor(exArr, g.line, g.after, 'xf', nx.line) : ML.doorsFor(exArr, g.line, g.after, 'out'), doorSrc = '';
+        if (!doors.length && rs) { doors = ML.railDoors(rs).slice(0, 4); doorSrc = doors.length ? 'rail' : ''; }
         const lastBad = lt && lt.ms < t0 + dep * 1000 - 60e3;
-        rows.push({ g, nx, pick, how, later, dep, arr, ride, walk, walkKnown, doors, exErr: !Array.isArray(ex), lt, lastBad, wait: i ? Math.max(0, dep - ready) : dep });
+        rows.push({ g, nx, pick, how, later, dep, arr, ride, walk, walkKnown, rt, doors, doorSrc, exErr: !Array.isArray(ex) && !doorSrc && !rt, lt, lastBad, wait: i ? Math.max(0, dep - ready) : dep });
         ready = arr + walk;
       }
       if (!alive()) return;
@@ -385,13 +390,15 @@
           ${x.later.length ? `<div class="ml-later">그다음: ${x.later.map(y => `${M(y.sec)}분 후${y.terminal ? ' <small>' + esc(y.terminal) + '행</small>' : ''}`).join(' · ')}</div>` : ''}
           <div class="ml-ride">🚃 ${x.g.stops}개 역 · 약 ${M(x.ride)}분 → <b>${esc(x.g.alight)}</b> ${T(x.arr)} 도착</div>
           ${x.lt ? `<div class="ml-last">🌙 ${ML.lastTxt(x.lt)}</div>` : ''}
-          ${x.nx ? `<div class="ml-xf">🔁 <b>${esc(x.g.alight)}</b>에서 ${esc(x.nx.line)}(으)로 환승 · 이동 ${x.walkKnown ? '' : '약 '}${M(x.walk)}분${x.walkKnown ? '' : ' <small>(어림)</small>'}
-            ${x.doors.length ? `<div class="ml-doors"><small>빠른환승</small> ${ML.doorHtml(x.doors)}</div>` : ''}</div>`
-            : x.doors.length ? `<div class="ml-doors"><small>빠른하차</small> ${ML.doorHtml(x.doors)}</div>` : ''}
+          ${x.nx ? `<div class="ml-xf">🔁 <b>${esc(x.g.alight)}</b>에서 ${esc(x.nx.line)}(으)로 환승 · 이동 ${x.walkKnown ? '' : '약 '}${M(x.walk)}분${x.rt ? ` <small>(환승 거리 ${x.rt.dist}m)</small>` : x.walkKnown ? '' : ' <small>(어림)</small>'}
+            ${x.doors.length ? `<div class="ml-doors"><small>${x.doorSrc ? '계단·엘리베이터 가까운 문' : '빠른환승'}</small> ${ML.doorHtml(x.doors)}</div>` : ''}</div>`
+            : x.doors.length ? `<div class="ml-doors"><small>빠른하차${x.doorSrc ? ' (계단·엘리베이터 가까운 문)' : ''}</small> ${ML.doorHtml(x.doors)}</div>` : ''}
+          <button type="button" class="ml-bell" data-sinfo="${esc(x.g.line)}|${esc(x.g.alight)}">🚻 ${esc(x.g.alight)}역 정보</button>
         </li>`).join('')}</ol>
         <div class="ml-foot">${ML.bellHtml({ label: favItem.from + ' → ' + favItem.to, legs: favItem.legs })}
-          <small class="hint">다음 열차는 서울시 실시간 도착정보(안 되면 열차 위치)로, 환승 이동 시간·빠른환승/하차 문은 서울교통공사 정보로 보여 줘요.${pErr || exErr ? ' 서울교통공사 정보를 아직 못 받아서 환승 이동은 4분으로 어림했어요.' : ''}</small></div></div>`;
+          <small class="hint">다음 열차는 서울시 실시간 도착정보(안 되면 열차 위치)로, 환승 이동 시간·빠른환승/하차 문은 서울교통공사 정보(없으면 레일포털 환승 거리·계단/엘리베이터 가까운 문)로 보여 줘요.${pErr && exErr ? ' 환승 정보를 아직 못 받아서 환승 이동은 4분으로 어림했어요.' : ''}</small></div></div>`;
       bindHead(); ML.bindBells(box);
+      box.querySelectorAll('[data-sinfo]').forEach(b => b.onclick = () => { const [l, s] = b.dataset.sinfo.split('|'); ML.openStationInfo([l], s); });
     }
     function showRoute(r, move) {
       const old = $('.mm-route-g', g); if (old) old.remove();

@@ -3,6 +3,7 @@
 // · 시각표는 노선 × 요일(7 토 · 8 평일 · 9 휴일)마다 한 번 받아 DB(rail_timetable)에 저장하고 모두가 같이 봐요.
 //   없거나 14일 넘게 지난 시각표를 누가 열면 그때 뒤에서 새로 받아요(역마다 1번씩 부르므로 노선 하나에 역 수만큼).
 // · 노선 구성(역 코드)은 subwayRouteInfo 로 받아 사이트 노선(data/metro-lines.json)과 역 이름으로 짝지어요.
+// · 역 정보: /functions/v1/rail/station?line=4호선&station=사당 (빠른하차 계단·승강기 차량번호, 환승 거리, 화장실, 엘리베이터, 출구)
 // · 주소: /functions/v1/rail/timetable?line=4호선&day=8   /functions/v1/rail/congestion?line=4호선&station=사당   /functions/v1/rail/status
 const API = "https://openapi.kric.go.kr/openapi/";
 const TIMEOUT_MS = 10000;
@@ -231,6 +232,44 @@ async function congestion(line: string, station: string) {
   return { ok: true, line, station, rows, fetchedAt: new Date().toISOString() };
 }
 
+/* ---------- 역 정보 (편의·교통약자) — 역마다 30일 저장 ----------
+   빠른하차(인접 계단·승강기 차량번호), 환승 거리, 화장실, 엘리베이터, 출구별 주요 시설. 운영사 상관없이 레일포털에 있는 역 모두 */
+const ST_OPS: [string, string][] = [
+  ["transfer", "convenientInfo/stationTransferInfo"], ["stairCar", "vulnerableUserInfo/stationStairCarNumber"], ["elevCar", "vulnerableUserInfo/stationElevatorCarNumber"],
+  ["toilet", "convenientInfo/stationToilet"], ["elevator", "convenientInfo/stationElevator"], ["gate", "convenientInfo/stationGateInfo"],
+];
+const conv: Record<string, (r: Row) => Row> = {
+  transfer: (r) => ({ line: s(r.chtnLn), dist: Number(s(r.chtnDst)) || null, from: s(r.stLocCont), to: s(r.clsLocCont) }),
+  stairCar: (r) => ({ plf: s(r.plfNo), car: s(r.carOrdr), door: s(r.carEtrcNo), kind: s(r.trnClsfNm) }),
+  elevCar: (r) => ({ plf: s(r.plfNo), car: s(r.carOrdr), door: s(r.carEtrcNo), kind: s(r.trnClsfNm) }),
+  toilet: (r) => ({ gate: s(r.gateInotDvNm), floor: s(r.stinFlor), ground: s(r.grndDvNm), exit: s(r.exitNo), loc: s(r.dtlLoc), sex: s(r.mlFmlDvNm), n: Number(s(r.toltNum)) || null, diaper: Number(s(r.diapExchNum)) || 0 }),
+  elevator: (r) => ({ exit: s(r.exitNo), loc: s(r.dtlLoc), from: [s(r.grndDvNmFr), s(r.runStinFlorFr)].filter(Boolean).join(" "), to: [s(r.grndDvNmTo), s(r.runStinFlorTo)].filter(Boolean).join(" ") }),
+  gate: (r) => ({ exit: s(r.exitNo), fac: s(r.impFaclNm), dist: s(r.dst) }),
+};
+async function stationInfo(line: string, station: string) {
+  const ls = await lines(), L = ls.find((l) => l.name === line);
+  if (!L || !stationsOf(L).includes(station)) throw new ApiError(400, "STATION", "이 노선에 없는 역이에요.");
+  const k = `stinfo:${line}:${station}`, c = await cacheGet(k);
+  if (c && Date.now() - c.at < 30 * 864e5) return { ok: true, line, station, ...(c.data as Row), fetchedAt: new Date(c.at).toISOString() };
+  if (!key()) return { ok: true, line, station, configured: false };
+  const mine = mapLine(await routes(), ls, line).filter((x) => norm(x.nm) === norm(station)).slice(0, 2);
+  if (!mine.length) return { ok: true, line, station, notFound: true };
+  if ((await takeCalls(mine.length * ST_OPS.length)) < mine.length * ST_OPS.length) throw new ApiError(429, "LIMIT", "오늘 레일포털 호출 한도를 다 썼어요.");
+  const out: Record<string, Row[]> = {}, missing: string[] = [];
+  let keyErr = 0;
+  await Promise.all(ST_OPS.map(async ([name, op]) => {
+    out[name] = [];
+    for (const st of mine) {
+      try { out[name].push(...(await kric(op, { railOprIsttCd: st.op, lnCd: st.ln, stinCd: st.cd })).map(conv[name])); }
+      catch (e) { if (e instanceof ApiError && e.code === "KEY") { keyErr++; if (!missing.includes(name)) missing.push(name); } else if (e instanceof ApiError && e.code === "LIMIT") throw e; }
+    }
+    const seen = new Set<string>(); out[name] = out[name].filter((x) => { const j = JSON.stringify(x); return !seen.has(j) && seen.add(j); });
+  }));
+  const data = { ...out, missing, op: mine[0].op };
+  if (keyErr < ST_OPS.length * mine.length) await cacheSet(k, data);      // 하나라도 받았으면 저장(신청 안 한 것은 missing)
+  return { ok: true, line, station, ...data, fetchedAt: new Date().toISOString() };
+}
+
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, OPTIONS" };
 const json = (b: unknown, status = 200, maxAge = 0) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": maxAge ? `public, max-age=${maxAge}` : "no-store" } });
 
@@ -246,6 +285,7 @@ Deno.serve(async (req) => {
       const d = await timetable(u.searchParams.get("line") ?? "", Number(u.searchParams.get("day")));
       return json(d, 200, d.data && !d.building ? 600 : 0);
     }
+    if (path === "/station") return json(await stationInfo(u.searchParams.get("line") ?? "", u.searchParams.get("station") ?? ""), 200, 3600);
     if (path === "/congestion") return json(await congestion(u.searchParams.get("line") ?? "", u.searchParams.get("station") ?? ""), 200, 3600);
     return json({ ok: false, message: "없는 주소예요." }, 404);
   } catch (e) {
