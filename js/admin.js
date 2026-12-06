@@ -107,7 +107,7 @@
   /* ---------- 틀 ---------- */
   const NAV = [
     ['#/', '📊', '대시보드'], ['#/posts', '📝', '글 관리'], ['#/new', '✏️', '새 글 쓰기'], ['#/boards', '🗂️', '게시판'],
-    ['#/comments', '💬', '댓글 관리', 'pending'], ['#/gallery', '📸', '사진 승인', 'photos'], ['#/reports', '🚨', '신고', 'reports'], ['#/inquiries', '📮', '문의', 'inquiries'], ['#/market', '🛒', '장터'], ['#/members', '👥', '회원'], ['#/memo', '📨', '쪽지'], ['#/design', '🎨', '디자인'], ['#/code', '🧩', '코드'], ['#/trains', '🖼️', '편성 그림'], ['#/subway', '🚇', '지하철 운전'], ['#/settings', '⚙️', '설정']
+    ['#/comments', '💬', '댓글 관리', 'pending'], ['#/gallery', '📸', '사진 승인', 'photos'], ['#/reports', '🚨', '신고', 'reports'], ['#/inquiries', '📮', '문의', 'inquiries'], ['#/market', '🛒', '장터'], ['#/members', '👥', '회원'], ['#/memo', '📨', '쪽지'], ['#/design', '🎨', '디자인'], ['#/code', '🧩', '코드'], ['#/trains', '🖼️', '편성 그림'], ['#/tickets', '🎫', '덕질호 승차권'], ['#/subway', '🚇', '지하철 운전'], ['#/settings', '⚙️', '설정']
   ];
   const NAV_AUTHOR = [['#/posts', '📝', '내 글'], ['#/new', '✏️', '새 글 쓰기']];
   function buildShell() {
@@ -151,6 +151,7 @@
       else if (p === 'members') { await viewUsers(); if (window.AdminCommunity) await window.AdminCommunity.decorateMembers(main); }
       else if (window.AdminCommunity && window.AdminCommunity.handles(p)) await window.AdminCommunity.view(p, main, a);
       else if (window.AdminTrains && window.AdminTrains.handles(p)) await window.AdminTrains.view(main);
+      else if (window.AdminTickets && window.AdminTickets.handles(p)) await window.AdminTickets.view(main);
       else if (p === 'comments') await viewComments(a || (pending ? 'pending' : 'all'));
       else if (p === 'design') await window.AdminCode.viewDesign(main);
       else if (p === 'code') await window.AdminCode.viewCode(main);

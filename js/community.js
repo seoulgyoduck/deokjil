@@ -253,7 +253,7 @@
   }
 
   /* ---------- 알림 ---------- */
-  const KIND = { comment: '💬', reply: '↪', dm: '✉', inquiry: '📮', system: '📢', market: '🛒' };
+  const KIND = { comment: '💬', reply: '↪', dm: '✉', inquiry: '📮', system: '📢', market: '🛒', train: '🚄' };
   async function viewNotifications() {
     if (!guard('🔔 알림')) return;
     X.buildTree(''); X.setAddr('', '알림');

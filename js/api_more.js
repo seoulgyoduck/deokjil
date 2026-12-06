@@ -186,6 +186,27 @@
         r.boarded = r.boarded || new Date().toISOString(); X.save(); return ticketOut(r);
       },
       async trainRefund(id) { const m = needLogin(); X.db().trainTickets = db().trainTickets.filter(x => !(x.userId === m.id && x.id === id)); X.save(); },
+      async trainAdmin(action, o) {
+        const m = needLogin(); if (m.role !== 'admin') throw new Error('운영진만 할 수 있어요.'); o = o || {};
+        const D = X.db(), T = db().trainTickets, back = t => { if (o.giveBack && t.fare) { const u = X.userById(t.userId); if (u) u.points = (u.points || 0) + t.fare; } };
+        const t = o.id != null ? T.find(x => x.id === o.id) : null;
+        if (['board', 'unboard', 'move', 'refund'].includes(action) && !t) throw new Error('승차권을 찾을 수 없어요.');
+        let n = 0;
+        if (action === 'board') { t.boarded = t.boarded || new Date().toISOString(); n = 1; }
+        else if (action === 'unboard') { t.boarded = null; n = 1; }
+        else if (action === 'move') {
+          const car = +o.car, seat = String(o.seat || '').trim().toUpperCase();
+          if (!(car >= 1 && car <= 40) || !/^([1-9]|1[0-5])[A-D]$/.test(seat)) throw new Error('좌석을 확인해 주세요. (예: 5호차 12C)');
+          if (car === 9 && seat === '9D') throw new Error('9호차 9D는 봉인된 자리예요.');
+          if (T.some(x => x.car === car && x.seat === seat && x !== t)) throw new Error('그 좌석엔 이미 승객이 있어요.');
+          t.car = car; t.seat = seat; n = 1;
+        } else if (action === 'refund') { back(t); D.trainTickets = T.filter(x => x !== t); n = 1; }
+        else if (action === 'refund_waiting') { const w = T.filter(x => !x.boarded); w.forEach(back); D.trainTickets = T.filter(x => x.boarded); n = w.length; }
+        else if (action === 'reset_all') { T.forEach(back); n = T.length; D.trainTickets = []; }
+        else if (action === 'clear_role') { const r = db().trainSeats.find(x => x.userId === o.uid); if (r) { r.role = ''; n = 1; } }
+        else throw new Error('모르는 작업이에요.');
+        X.save(); return n;
+      },
       async trainRole(role) {
         const m = needLogin(); if (!TRAIN_ROLES.includes(role || '')) throw new Error('고를 수 없는 역할이에요.');
         let r = db().trainSeats.find(x => x.userId === m.id); if (!r) { r = { userId: m.id }; db().trainSeats.push(r); }
@@ -307,6 +328,12 @@
       },
       async trainBoard(id) { needLogin(); return ticketOut(one(await trainRpc('board_train', { p_id: id }))); },
       async trainRefund(id) { needLogin(); await trainRpc('refund_train_ticket', { p_id: id }); },
+      async trainAdmin(action, o) {
+        needLogin(); o = o || {};
+        const r = await sb.rpc('train_admin', { p_action: action, p_id: o.id ?? null, p_car: o.car ?? null, p_seat: o.seat ?? null, p_give_back: !!o.giveBack, p_uid: o.uid ?? null });
+        if (r.error) { if (/function .* does not exist|schema cache/i.test(r.error.message)) throw new Error('v36_train_admin.sql 을 먼저 실행해 주세요.'); throw err(r.error); }
+        return r.data;
+      },
       async trainRole(role) { needLogin(); if (!TRAIN_ROLES.includes(role || '')) throw new Error('고를 수 없는 역할이에요.'); await trainRpc('set_train_role', { p_role: role || '' }); },
       async formationDelete(id) { needLogin(); ok(await sb.from('formation_reports').delete().eq('id', id)); }
     };
