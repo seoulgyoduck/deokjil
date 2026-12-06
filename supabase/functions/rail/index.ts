@@ -1,0 +1,256 @@
+// 덕질역 — 수도권 전철 열차 시각표 · 혼잡도 (레일포털 = 국가철도공단 철도산업정보센터 Open API)
+// · 인증키는 함수 비밀값 KRIC_SERVICE_KEY 에만 있어요(브라우저로 보내지 않아요).
+// · 시각표는 노선 × 요일(7 토 · 8 평일 · 9 휴일)마다 한 번 받아 DB(rail_timetable)에 저장하고 모두가 같이 봐요.
+//   없거나 14일 넘게 지난 시각표를 누가 열면 그때 뒤에서 새로 받아요(역마다 1번씩 부르므로 노선 하나에 역 수만큼).
+// · 노선 구성(역 코드)은 subwayRouteInfo 로 받아 사이트 노선(data/metro-lines.json)과 역 이름으로 짝지어요.
+// · 주소: /functions/v1/rail/timetable?line=4호선&day=8   /functions/v1/rail/congestion?line=4호선&station=사당   /functions/v1/rail/status
+const API = "https://openapi.kric.go.kr/openapi/";
+const TIMEOUT_MS = 10000;
+const DAILY_LIMIT = Number(Deno.env.get("KRIC_DAILY_LIMIT") ?? "0") || 9000;
+const STALE_DAYS = 14;
+const LINES_URL = Deno.env.get("METRO_LINES_URL") ?? "https://deokjil.xyz/data/metro-lines.json";
+const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const key = () => Deno.env.get("KRIC_SERVICE_KEY")?.trim() || "";
+const db = (path: string, init: RequestInit = {}) => fetch(`${SB_URL}/rest/v1/${path}`, { ...init, headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
+
+type Row = Record<string, unknown>;
+class ApiError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
+const s = (v: unknown) => (typeof v === "string" || typeof v === "number") && String(v).trim() !== "" ? String(v).trim() : "";
+const norm = (x: string) => String(x || "").replace(/\(.*?\)/g, "").replace(/역$/, "").replace(/\s+/g, "");
+
+/* ---------- 사이트 노선 ---------- */
+type Line = { name: string; segments: { stations: string[] }[] };
+let LINES: Line[] | null = null;
+async function lines(): Promise<Line[]> {
+  if (!LINES) {
+    const r = await fetch(LINES_URL, { signal: AbortSignal.timeout(6000) });
+    LINES = (await r.json() as { lines: Line[] }).lines;
+  }
+  return LINES;
+}
+const stationsOf = (l: Line) => [...new Set(l.segments.flatMap((sg) => sg.stations))];
+
+/* ---------- DB ---------- */
+async function cacheGet(k: string): Promise<{ data: unknown; at: number } | null> {
+  try {
+    const r = await db(`rail_cache?key=eq.${encodeURIComponent(k)}&select=data,fetched_at`);
+    const rows = r.ok ? await r.json() as Row[] : [];
+    return rows[0] ? { data: rows[0].data, at: Date.parse(String(rows[0].fetched_at)) } : null;
+  } catch { return null; }
+}
+async function cacheSet(k: string, data: unknown) {
+  await db("rail_cache?on_conflict=key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ key: k, data, fetched_at: new Date().toISOString() }) }).catch(() => {});
+}
+async function takeCalls(n: number): Promise<number> {
+  try {
+    const r = await db("rpc/rail_take_calls", { method: "POST", body: JSON.stringify({ p_n: n, p_limit: DAILY_LIMIT }) });
+    return r.ok ? Number(await r.json()) || 0 : 0;
+  } catch { return 0; }
+}
+
+/* ---------- 레일포털 부르기 ---------- */
+/* 응답 모양이 서비스마다 조금 달라서, 안쪽에서 객체 배열을 찾아 꺼내요 */
+function rowsOf(d: unknown): Row[] {
+  if (Array.isArray(d)) return d.every((x) => x && typeof x === "object" && !Array.isArray(x)) ? d as Row[] : [];
+  if (d && typeof d === "object") {
+    for (const k of ["body", "items", "item", "data", "list", "response", "result"]) {
+      const v = (d as Row)[k];
+      if (v !== undefined) { const r = rowsOf(v); if (r.length) return r; }
+    }
+    for (const v of Object.values(d as Row)) { if (v && typeof v === "object") { const r = rowsOf(v); if (r.length) return r; } }
+    const o = d as Row;
+    if (o.stinCd || o.trnNo) return [o];
+  }
+  return [];
+}
+async function kric(path: string, params: Record<string, string>): Promise<Row[]> {
+  const u = new URL(API + path);
+  u.searchParams.set("serviceKey", key());
+  u.searchParams.set("format", "json");
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  let r: Response;
+  try { r = await fetch(u, { signal: AbortSignal.timeout(TIMEOUT_MS) }); }
+  catch { throw new ApiError(502, "UPSTREAM", "레일포털 서버에 연결하지 못했어요."); }
+  const txt = await r.text();
+  let d: Row; try { d = JSON.parse(txt); } catch { throw new ApiError(502, "UPSTREAM", "레일포털 응답을 읽지 못했어요."); }
+  const h = (d.header ?? (d.response as Row)?.header ?? {}) as Row;
+  const code = s(h.resultCode);
+  if (code && !/^0+$/.test(code)) {
+    if (code === "03" || /없/.test(s(h.resultMsg))) return [];       // 자료 없음
+    if (code === "22") throw new ApiError(429, "LIMIT", "레일포털 하루 호출 한도를 다 썼어요.");
+    if (code === "30" || code === "20" || code === "31") throw new ApiError(503, "KEY", "레일포털 인증키를 확인해 주세요. (" + s(h.resultMsg) + ")");
+    throw new ApiError(502, "UPSTREAM", "레일포털 오류: " + (s(h.resultMsg) || code));
+  }
+  return rowsOf(d);
+}
+
+/* ---------- 노선 구성: 레일포털 선코드 ↔ 사이트 노선 ---------- */
+type Stin = { op: string; ln: string; cd: string; nm: string; ord: number; rout: string };
+const LN_GUESS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "A1", "AR", "B1", "D1", "E1", "G1", "GJ", "I1", "I2", "K1", "K2", "K3", "K4", "K5", "KK", "KS", "S1", "S2", "SB", "SH", "SL", "SU", "U1", "UI", "UL", "W1", "WS", "GP", "GG", "YI", "U", "E", "G", "K", "B", "A", "S", "I", "SS"];
+async function routes(): Promise<Stin[]> {
+  const c = await cacheGet("routes");
+  if (c && Date.now() - c.at < 30 * 864e5 && Array.isArray(c.data) && c.data.length) return c.data as Stin[];
+  const conv = (r: Row): Stin => ({ op: s(r.railOprIsttCd), ln: s(r.lnCd), cd: s(r.stinCd), nm: s(r.stinNm), ord: Number(s(r.stinConsOrdr)) || 0, rout: s(r.routNm) });
+  let all: Stin[] = [];
+  try { all = (await kric("trainUseInfo/subwayRouteInfo", { mreaWideCd: "01" })).map(conv); } catch (e) { if (e instanceof ApiError && e.code !== "UPSTREAM") throw e; }
+  if (new Set(all.map((x) => x.ln)).size < 5) {     // 선코드 없이 안 주면 하나씩
+    const got = await takeCalls(LN_GUESS.length);
+    for (const ln of LN_GUESS.slice(0, got)) {
+      try { all.push(...(await kric("trainUseInfo/subwayRouteInfo", { mreaWideCd: "01", lnCd: ln })).map(conv)); } catch (e) { if (e instanceof ApiError && e.code !== "UPSTREAM") throw e; }
+    }
+  }
+  const seen = new Set<string>();
+  all = all.filter((x) => x.cd && x.nm && x.op && x.ln && !seen.has(x.op + x.ln + x.cd) && seen.add(x.op + x.ln + x.cd));
+  if (all.length) await cacheSet("routes", all);
+  return all;
+}
+/* 선코드 묶음마다 사이트 노선 중 역 이름이 가장 많이 겹치는 노선에 붙여요 */
+function mapLine(all: Stin[], ls: Line[], line: string): Stin[] {
+  const sets = ls.map((l) => ({ name: l.name, set: new Set(stationsOf(l).map(norm)) }));
+  const groups = new Map<string, Stin[]>();
+  all.forEach((x) => { const g = x.op + "|" + x.ln; (groups.get(g) ?? groups.set(g, []).get(g)!).push(x); });
+  const out: Stin[] = [];
+  for (const g of groups.values()) {
+    let best = "", bs = 0, bc = 0;
+    for (const l of sets) {
+      const c = g.filter((x) => l.set.has(norm(x.nm))).length, sc = c / g.length;
+      if (c >= 2 && (sc > bs || (sc === bs && c > bc))) { best = l.name; bs = sc; bc = c; }
+    }
+    if (best === line && bs >= 0.5) out.push(...g.filter((x) => sets.find((l) => l.name === line)!.set.has(norm(x.nm))));
+  }
+  return out;
+}
+
+/* ---------- 시각표 만들기 ---------- */
+const toSec = (v: unknown): number => {
+  const d = s(v).replace(/\D/g, "");
+  if (d.length < 3) return -1;
+  const p = d.length >= 6 ? [d.slice(0, 2), d.slice(2, 4), d.slice(4, 6)] : [d.slice(0, d.length - 2), d.slice(-2), "0"];
+  let x = (+p[0]) * 3600 + (+p[1]) * 60 + (+p[2]);
+  if (x < 3 * 3600) x += 24 * 3600;      // 새벽 0~3시는 전날 운행의 이어짐
+  return x;
+};
+async function pool<T>(items: T[], n: number, f: (x: T) => Promise<void>) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await f(items[i++]); }));
+}
+async function build(line: string, day: number) {
+  const ls = await lines();
+  const L = ls.find((l) => l.name === line);
+  if (!L) throw new ApiError(400, "LINE", "모르는 노선이에요.");
+  const all = await routes();
+  const mine = mapLine(all, ls, line);
+  if (!mine.length) throw new ApiError(502, "MAP", "레일포털 노선 구성에서 이 노선을 찾지 못했어요.");
+  const names = stationsOf(L), idx = new Map(names.map((n, i) => [norm(n), i]));
+  const got = await takeCalls(mine.length);
+  if (got < mine.length) throw new ApiError(429, "LIMIT", "오늘 레일포털 호출 한도가 모자라요. 내일 다시 받아요.");
+  // trains[번호] = { x: 급행, s: [역번호, 도착초, 출발초, ...] }
+  const trains: Record<string, { x?: 1; s: number[] }> = {};
+  let ok = 0, fail = 0, exp = true;
+  await pool(mine, 6, async (st) => {
+    let rows: Row[] = [];
+    const p = { railOprIsttCd: st.op, dayCd: String(day), lnCd: st.ln, stinCd: st.cd };
+    try { rows = await kric(exp ? "trainUseInfo/subwayTimetableExp" : "trainUseInfo/subwayTimetable", p); }
+    catch (e) {
+      if (e instanceof ApiError && (e.code === "LIMIT" || e.code === "KEY")) throw e;
+      try { rows = await kric("trainUseInfo/subwayTimetable", p); exp = false; } catch { fail++; return; }
+    }
+    ok++;
+    const i = idx.get(norm(st.nm)); if (i === undefined) return;
+    for (const r of rows) {
+      const no = s(r.trnNo); if (!no) continue;
+      const a = toSec(r.arvTm), d = toSec(r.dptTm); if (a < 0 && d < 0) continue;
+      const t = trains[no] ?? (trains[no] = { s: [] });
+      if (s(r.exptCd) && !/^(0|N|일반)$/i.test(s(r.exptCd))) t.x = 1;
+      t.s.push(i, a, d);
+    }
+  });
+  if (!ok) throw new ApiError(502, "EMPTY", "시각표를 하나도 받지 못했어요.");
+  // 정차역을 시간 순으로, 같은 역이 겹치면 하나만
+  for (const t of Object.values(trains)) {
+    const st: [number, number, number][] = [];
+    for (let k = 0; k < t.s.length; k += 3) st.push([t.s[k], t.s[k + 1], t.s[k + 2]]);
+    st.sort((p, q) => (p[1] >= 0 ? p[1] : p[2]) - (q[1] >= 0 ? q[1] : q[2]));
+    t.s = st.filter((x, k) => !k || x[0] !== st[k - 1][0] || Math.abs((x[1] >= 0 ? x[1] : x[2]) - (st[k - 1][1] >= 0 ? st[k - 1][1] : st[k - 1][2])) > 600).flat();
+  }
+  const data = { v: 1, st: names, tr: trains, fail, at: new Date().toISOString() };
+  const n = Object.keys(trains).length;
+  const r = await db("rail_timetable?on_conflict=line,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ line, day, data, stations: ok, trains: n, built_at: new Date().toISOString() }) });
+  if (!r.ok) throw new ApiError(500, "DB", "시각표를 저장하지 못했어요.");
+  return { stations: ok, fail, trains: n };
+}
+/* 같은 노선·요일을 여러 명이 동시에 열어도 한 번만 받게: rail_cache 에 "받는 중" 표시 (10분) */
+async function buildOnce(line: string, day: number) {
+  const k = `build:${line}:${day}`, c = await cacheGet(k);
+  if (c && Date.now() - c.at < 10 * 60e3) return false;
+  await cacheSet(k, { started: true });
+  try { const r = await build(line, day); await cacheSet(k, { done: r }); }
+  catch (e) { await cacheSet(k, { error: e instanceof Error ? e.message : String(e) }); }
+  return true;
+}
+
+async function timetable(line: string, day: number) {
+  if (![7, 8, 9].includes(day)) throw new ApiError(400, "DAY", "요일 코드는 7·8·9 중 하나예요.");
+  if (!(await lines()).some((l) => l.name === line)) throw new ApiError(400, "LINE", "모르는 노선이에요.");
+  const r = await db(`rail_timetable?line=eq.${encodeURIComponent(line)}&day=eq.${day}&select=data,built_at,stations,trains`);
+  const row = r.ok ? (await r.json() as Row[])[0] : undefined;
+  const stale = !row || Date.now() - Date.parse(String(row.built_at)) > STALE_DAYS * 864e5;
+  let building = false, error = "";
+  if (stale && key()) {
+    const k = `build:${line}:${day}`, c = await cacheGet(k);
+    const st = (c?.data ?? {}) as Row;
+    if (c && Date.now() - c.at < 10 * 60e3 && st.started) building = true;
+    else if (c && Date.now() - c.at < 60 * 60e3 && st.error) error = String(st.error);     // 실패하면 한 시간 뒤에 다시
+    else {
+      building = true;
+      const job = buildOnce(line, day);
+      // deno-lint-ignore no-explicit-any
+      const er = (globalThis as any).EdgeRuntime;
+      if (er?.waitUntil) er.waitUntil(job); else await job;
+    }
+  }
+  return { ok: true, line, day, building, error: error || undefined, configured: !!key(), builtAt: row?.built_at ?? null, data: row?.data ?? null };
+}
+
+/* ---------- 혼잡도 (서울교통공사 역만, 평일, 분기마다 측정) — 역마다 30일 저장 ---------- */
+async function congestion(line: string, station: string) {
+  const ls = await lines(), L = ls.find((l) => l.name === line);
+  if (!L || !stationsOf(L).includes(station)) throw new ApiError(400, "STATION", "이 노선에 없는 역이에요.");
+  const k = `cong:${line}:${station}`, c = await cacheGet(k);
+  if (c && Date.now() - c.at < 30 * 864e5) return { ok: true, line, station, rows: c.data, fetchedAt: new Date(c.at).toISOString() };
+  if (!key()) return { ok: true, line, station, rows: [], configured: false };
+  const mine = mapLine(await routes(), ls, line).filter((x) => norm(x.nm) === norm(station) && x.op === "S1");
+  const rows: Row[] = [];
+  if (mine.length && (await takeCalls(mine.length)) === mine.length) {
+    for (const st of mine) {
+      try { rows.push(...(await kric("convenientInfo/stationCongestion", { railOprIsttCd: st.op, lnCd: st.ln, stinCd: st.cd }))); } catch (e) { if (e instanceof ApiError && e.code !== "UPSTREAM") throw e; }
+    }
+  }
+  await cacheSet(k, rows);
+  return { ok: true, line, station, rows, fetchedAt: new Date().toISOString() };
+}
+
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, OPTIONS" };
+const json = (b: unknown, status = 200, maxAge = 0) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": maxAge ? `public, max-age=${maxAge}` : "no-store" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: cors });
+  const u = new URL(req.url), path = u.pathname.replace(/^.*\/rail/, "") || "/";
+  try {
+    if (path === "/status") {
+      const q = await db(`rail_quota?day=eq.${new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10)}&select=calls`).then((r) => r.ok ? r.json() : []).catch(() => []) as Row[];
+      return json({ ok: true, configured: !!key(), callsToday: Number(q[0]?.calls ?? 0), limit: DAILY_LIMIT });
+    }
+    if (path === "/timetable") {
+      const d = await timetable(u.searchParams.get("line") ?? "", Number(u.searchParams.get("day")));
+      return json(d, 200, d.data && !d.building ? 600 : 0);
+    }
+    if (path === "/congestion") return json(await congestion(u.searchParams.get("line") ?? "", u.searchParams.get("station") ?? ""), 200, 3600);
+    return json({ ok: false, message: "없는 주소예요." }, 404);
+  } catch (e) {
+    if (e instanceof ApiError) return json({ ok: false, code: e.code, message: e.message }, e.status);
+    console.error(e);
+    return json({ ok: false, message: "시각표 서버 오류예요." }, 500);
+  }
+});
