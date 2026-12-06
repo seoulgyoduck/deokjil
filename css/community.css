@@ -405,3 +405,11 @@ button.mt-train { display: inline-flex; flex-direction: column; align-items: fle
 .rt-delay.early { background: #4c8bf5; }
 .rt-dsum { font-size: 13px; margin: 4px 0 8px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .rt-dline { margin: 4px 0; }
+/* 수도권 버스 통합 */
+.gb-reg { display: inline-block; font-style: normal; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 6px; color: #fff; background: #2B806A; vertical-align: 1px; }
+.gb-reg.s { background: #3D5BAB; } .gb-reg.i { background: #0090C8; }
+.gb-filter .chip small { opacity: .7; margin-left: 2px; }
+.gb-errs { margin-top: 8px; }
+.gb-starr { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.gb-sa { min-width: 0; } .gb-sa > small { display: block; } .gb-sa > small small { display: inline; font-size: 12px; }
+.gb-min.sm { font-size: 15px; margin: 0; }
