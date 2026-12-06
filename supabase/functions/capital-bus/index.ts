@@ -1,6 +1,6 @@
 // 덕질역 — 수도권 버스 통합: 서울(서울시 버스정보시스템 ws.bus.go.kr) · 인천(인천광역시 버스정보, 공공데이터포털)
 // 경기는 원래 함수 gg-bus(GBIS)가 맡고, 이 함수는 서울·인천을 gg-bus 와 같은 응답 모양으로 돌려줘요.
-// · 인증키: 공공데이터포털 키 하나(BUS_DATA_KEY, 없으면 GBIS_SERVICE_KEY). 서울 4개·인천 4개 API를 같은 계정에서 활용신청하면 돼요.
+// · 인증키: 운영진 공공데이터포털 키 BUS_DATA_KEY 하나(서울 4개·인천 4개 API 활용신청). 경기 GBIS_SERVICE_KEY 는 협력 사이트 개발자 키라 여기선 쓰지 않아요.
 // · 개발계정은 API마다 하루 1,000회 → 응답을 bus_cache 에 잠깐 저장해 같이 쓰고, bus_quota 로 하루 호출 수를 세요(v32).
 // · 주소: /functions/v1/capital-bus/{s|i}/routes?keyword=   /{r}/routes/:id/stations|info|line|vehicles
 //         /{r}/routes/:id/stations/:stationId/arrivals?order=   /{r}/stations?keyword=   /{r}/stations/:id/routes|arrivals   /status
@@ -10,7 +10,7 @@ const TIMEOUT_MS = 10_000;
 const DAILY_LIMIT = Number(Deno.env.get("BUS_DAILY_LIMIT") ?? "0") || 950;
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const rawKey = () => (Deno.env.get("BUS_DATA_KEY") || Deno.env.get("GBIS_SERVICE_KEY") || "").trim();
+const rawKey = () => (Deno.env.get("BUS_DATA_KEY") || "").trim();
 const svcKey = () => { const k = rawKey(); try { return k.includes("%") ? decodeURIComponent(k) : k; } catch { return k; } };
 const db = (path: string, init: RequestInit = {}) => fetch(`${SB_URL}/rest/v1/${path}`, { ...init, headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
 
