@@ -134,6 +134,7 @@
         <b>Since. ${esc(C.since)} · 버스·철도를 좋아하는 사람들의 커뮤니티</b>
         <div style="margin-top:6px">${esc(settings.intro).replace(/\n/g, '<br>')}</div>
       </div>
+      <div id="mlHome"></div>
       <a class="tp-home" href="#/train"><span class="tp-home-ic">🚄</span><span><b>덕질호 승차권</b><small>회원 모두가 한 열차에! 내 좌석과 승차권을 확인하고 승무원이 되어 보세요.</small></span><span class="tp-home-go">내 자리 찾기 ▶</span></a>
       <div class="cols">
         <div>
@@ -357,7 +358,7 @@
     content.innerHTML = '<div class="loading">⏳ 열차 들어오는 중…</div>';
     try {
       if (window.Community) await window.Community.loadProfiles();
-      if (!p || p === 'home') { buildTree('home'); await viewHome(); if (window.Photos) window.Photos.homeStrip(document.getElementById('phStrip')); }
+      if (!p || p === 'home') { buildTree('home'); await viewHome(); if (window.Photos) window.Photos.homeStrip(document.getElementById('phStrip')); if (window.MetroLive) window.MetroLive.homeBoard(document.getElementById('mlHome')); }
       else if (p === 'board') { buildTree('board:' + a); await viewBoard(a, b); }
       else if (p === 'post') await viewPost(a);
       else if (p === 'author') { buildTree(''); await viewAuthor(a); }

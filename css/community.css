@@ -652,3 +652,38 @@ html[data-theme=dark] .gt-sign{fill:#a8d2ff}
   .tp-ride b{font-size:1.3rem}
   .tp-row .tp-s{padding:3px 4px}
 }
+
+/* ===== 실시간 길 안내 · 즐겨찾기 알림판 · 막차 (js/metro_live.js) ===== */
+.ml-live{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--face)}
+.ml-lh{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.ml-sum2{font-size:1.05rem;margin-bottom:6px}
+.ml-sum2 b{color:var(--brand);font-size:1.25rem}
+.ml-steps{list-style:none;margin:0;padding:0}
+.ml-steps>li{border-left:5px solid var(--lc,#888);padding:4px 0 8px 10px;margin-bottom:6px}
+.ml-st{margin-bottom:2px}
+.ml-next .ml-min{color:#c0392b;font-size:1.1rem}
+.ml-src{display:inline-block;margin-left:4px;padding:0 5px;border-radius:4px;background:var(--line2);font-size:11px}
+.ml-later,.ml-ride,.ml-last{font-size:.92rem;margin-top:2px}
+.ml-xf{margin-top:6px;padding:6px 8px;border-radius:8px;background:var(--brand-lt);font-size:.93rem}
+.ml-doors{margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.ml-door{display:inline-flex;gap:4px;align-items:baseline;padding:1px 6px;border:1px solid var(--line);border-radius:6px;background:var(--face)}
+.ml-door b{font-size:1rem}
+.ml-red{color:#c0392b}
+.ml-foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.ml-bell{border:1px solid var(--line);background:var(--face);color:var(--ink);border-radius:12px;padding:1px 8px;font:inherit;font-size:12px;cursor:pointer}
+.ml-bell.on{background:#fff4d6;border-color:#e0a800}
+.ml-board{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-bottom:8px}
+.ml-card{display:block;padding:8px 10px;border-radius:10px;border:1px solid var(--line);border-top:4px solid var(--lc,#888);background:var(--face);color:var(--ink)!important}
+.ml-card:hover{text-decoration:none;box-shadow:0 0 0 2px var(--brand-lt)}
+.ml-h{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.ml-h b{flex:1}
+.ml-x{border:0;background:none;color:var(--ink2);cursor:pointer;font-size:13px;padding:2px 4px}
+.ml-dir{font-size:.92rem;margin:2px 0}
+.ml-bus{display:inline-block;min-width:36px;padding:0 5px;border-radius:4px;background:#3D5BAB;color:#fff;text-align:center;font-size:.85rem}
+.ml-routes{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.ml-empty{margin-bottom:10px}
+.ml-lastbox{margin-top:8px}
+.ml-lastbox:empty{display:none}
+.ml-favbtn{font-size:12px}
+.ml-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:9999;max-width:min(92vw,420px);padding:10px 14px;border-radius:10px;background:#1d2633;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:.93rem;cursor:pointer}
+@media (max-width:560px){.ml-board{grid-template-columns:1fr}.ml-live{padding:8px}}

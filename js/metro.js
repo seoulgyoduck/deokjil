@@ -233,6 +233,26 @@
       return out.sort((a, b) => a.d - b.d).slice(0, 3);
     }
     const msgOf = ({ tr, d }) => d === 0 ? (tr.state === '진입' ? '진입 중' : tr.state || '도착') : d === 1 ? `전역 ${tr.state || ''} (${tr.station})` : `${d}정거장 전 (${tr.station})`;
+    /* ⭐ 즐겨찾기 · 🌙 막차 (js/metro_live.js) */
+    const ML = () => window.MetroLive;
+    const favBtn = st => ML() ? `<button type="button" class="btn sm" data-mfav title="홈 즐겨찾기 알림판에 담기">${ML().isFav({ t: 'st', line: L.name, st }) ? '⭐' : '☆'}</button>` : '';
+    function bindFav(box, st) {
+      const b = box.querySelector('[data-mfav]'); if (!b) return;
+      b.onclick = () => { const on = ML().toggleFav({ t: 'st', line: L.name, st }); b.textContent = on ? '⭐' : '☆'; ML().toast(on ? `⭐ ${esc(st)}역 ${esc(L.name)}을(를) 홈 즐겨찾기 알림판에 담았어요.` : '☆ 즐겨찾기에서 뺐어요.'); };
+    }
+    const lastMemo = new Map();
+    async function drawLast(st) {
+      const el = $('#mtLast'); if (!el || !ML()) return;
+      const k = L.name + '|' + st;
+      if (!lastMemo.has(k)) lastMemo.set(k, (async () => {
+        const nb = [...(ML().graphOf(L).get(st) || [])];
+        return Promise.all(nb.map(async n => ({ n, lt: await ML().lastTrain(L.name, st, n, n).catch(() => null) })));
+      })());
+      const l = (await lastMemo.get(k)).filter(x => x.lt);
+      if (cur !== st || !document.body.contains(el)) return;
+      el.innerHTML = l.length ? `<b>🌙 막차</b> ${l.map(x => { const a = { label: `${st} ${L.name} ${x.n} 방면`, legs: [{ line: L.name, from: st, next: x.n, alight: x.n, off: 0 }] }; return `<div class="ml-dir"><small>${esc(x.n)} 방면 · ${esc(x.lt.to || '')}${x.lt.to ? '행' : ''}</small> ${ML().lastTxt(x.lt)} ${ML().bellHtml(a)}</div>`; }).join('')}` : '';
+      ML().bindBells(el);
+    }
     async function loadMin() {
       const s = cur;
       try { const d = await api('/arrivals?line=' + encodeURIComponent(L.name) + '&station=' + encodeURIComponent(s)); if (cur === s) { mins = d; drawArr(); } }
@@ -259,11 +279,11 @@
             : `<div class="empty">${L.circle ? '순환선은 노선도에서 열차 위치를 봐 주세요.' : '다가오는 열차가 없어요.'}</div>`; };
       }
       const when = useMin ? mins.fetchedAt : last.fetchedAt;
-      box.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">🚉 ${esc(s)}역 <small class="mt-badge" style="--lc:${esc(L.color)}">${esc(L.name)}</small></h3><small>${new Date(when).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} ${useMin ? '도착정보' : '위치'} 기준</small></div>
+      box.innerHTML = `<div class="row" style="justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">🚉 ${esc(s)}역 <small class="mt-badge" style="--lc:${esc(L.color)}">${esc(L.name)}</small> ${favBtn(s)}</h3><small>${new Date(when).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} ${useMin ? '도착정보' : '위치'} 기준</small></div>
         ${!useMin && last && last.notice ? `<div class="hint">${esc(last.notice)}</div>` : ''}
         <div class="mt-dirs">${dirs.map((dir, i) => `<div class="mt-dir"><b>${i === 0 ? '◀ ' + esc(dir) : esc(dir) + ' ▶'}</b>${body(dir)}</div>`).join('')}</div>
-        ${useMin ? '' : '<div class="hint">열차 위치로 계산한 "몇 정거장 전"이에요. 급행은 일부 역을 지나쳐요.</div>'}${RT() ? ttBox : ''}`;
-      bindTt();
+        ${useMin ? '' : '<div class="hint">열차 위치로 계산한 "몇 정거장 전"이에요. 급행은 일부 역을 지나쳐요.</div>'}<div id="mtLast" class="ml-lastbox"></div>${RT() ? ttBox : ''}`;
+      bindTt(); bindFav(box, s); drawLast(s);
       box.querySelectorAll('.mt-a[data-train]').forEach(r => { r.onclick = () => openTrain(r.dataset.train); r.onkeydown = e => { if (e.key === 'Enter') openTrain(r.dataset.train); }; });
     }
     function renderMarks() {
