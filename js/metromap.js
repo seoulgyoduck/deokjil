@@ -79,38 +79,49 @@
         if (!a.edges.includes(e)) a.edges.push(e); if (!b.edges.includes(e)) b.edges.push(e);
       });
     });
-    nodes.forEach(nd => { nd.xy = project(nd.ll[0], nd.ll[1]); });
+    nodes.forEach(nd => { nd.geo = project(nd.ll[0], nd.ll[1]); nd.xy = nd.geo; });
     const dup = new Set([...byName].filter(([, l]) => l.length > 1).map(([n]) => n));
     nodes.forEach(nd => { nd.label = nd.name; if (dup.has(nd.name)) nd.label = nd.name + ' (' + nd.lines[0] + ')'; nd.key = dup.has(nd.name) ? nd.name + '@' + nd.lines[0] : nd.name; });
-    MODEL = { lines, segs, nodes, edges, byKey: new Map(nodes.map(n => [n.key, n])) };
+    MODEL = { lines, segs, nodes, edges, byKey: new Map(nodes.map(n => [n.key, n])), mode: 'geo', schem: null };
+    // 간결한 그림 배치 (tools/metro_schematic.js 가 만든 data/metro-schematic.json). 없는 역은 실제 위치 그림만.
+    try { const r = await fetch('data/metro-schematic.json', { cache: 'no-cache' }); if (r.ok) { const d = await r.json(); if (nodes.every(n => d.stations[n.key])) MODEL.schem = d; } } catch (e) {}
+    setMode(MODEL, MODEL.schem ? 'schem' : 'geo');
     return MODEL;
   }
 
-  /* 같은 구간을 지나는 노선끼리 비켜 그릴 거리 (구간의 a→b 방향 기준 왼쪽 법선) */
-  function edgeOffset(e, line) {
-    const n = e.lines.length, i = e.lines.indexOf(line);
-    if (n < 2 || i < 0) return [0, 0];
-    const dx = e.b.xy[0] - e.a.xy[0], dy = e.b.xy[1] - e.a.xy[1], d = Math.hypot(dx, dy) || 1, o = (i - (n - 1) / 2) * W;
-    return [-dy / d * o, dx / d * o];
-  }
+  /* 구간 모양: 간결한 그림이면 꺾는 점이 있을 수 있어요. e.a → e.b 순서의 점들 */
+  const ekey = e => e.a.key < e.b.key ? e.a.key + '|' + e.b.key : e.b.key + '|' + e.a.key;
+  function edgePts(M, e) { const b = M.mode === 'schem' && M.schem && M.schem.bends[ekey(e)]; return b ? [e.a.xy, b.p, e.b.xy] : [e.a.xy, e.b.xy]; }
+  function edgeO(e, line) { const n = e.lines.length, i = e.lines.indexOf(line); return n < 2 || i < 0 ? 0 : (i - (n - 1) / 2) * W; }
+  const nrm = (p, q, o) => { const dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy) || 1; return [-dy / d * o, dx / d * o]; };
   function draw(M) {
     const f = v => Math.round(v * 10) / 10;
     let paths = '';
     M.segs.forEach(sg => {
       if (!sg.pairs.length) return;
       const L = sg.line.name;
-      // 이어진 조각마다 하나의 선으로
       const runs = []; let cur = null;
       sg.pairs.forEach(([a, b]) => { if (cur && cur[cur.length - 1] === a) cur.push(b); else { cur = [a, b]; runs.push(cur); } });
       runs.forEach(run => {
-        const pts = run.map((nd, i) => {
-          const es = [];
-          if (i > 0) es.push(M.edges.get(Math.min(run[i - 1].id, nd.id) + '|' + Math.max(run[i - 1].id, nd.id)));
-          if (i < run.length - 1) es.push(M.edges.get(Math.min(nd.id, run[i + 1].id) + '|' + Math.max(nd.id, run[i + 1].id)));
-          const o = es.reduce((s, e) => { const v = edgeOffset(e, L); return [s[0] + v[0], s[1] + v[1]]; }, [0, 0]);
-          return [nd.xy[0] + o[0] / es.length, nd.xy[1] + o[1] / es.length];
+        // 점과, 각 작은 구간의 비켜 그릴 벡터
+        const pts = [run[0].xy], offs = [];
+        for (let i = 0; i + 1 < run.length; i++) {
+          const e = M.edges.get(Math.min(run[i].id, run[i + 1].id) + '|' + Math.max(run[i].id, run[i + 1].id));
+          const cp = edgePts(M, e), o = edgeO(e, L), sub = [];
+          for (let j = 0; j + 1 < cp.length; j++) sub.push(nrm(cp[j], cp[j + 1], o));
+          const fwd = e.a === run[i];
+          const ps = fwd ? cp : cp.slice().reverse(), ss = fwd ? sub : sub.slice().reverse();
+          ps.slice(1).forEach(p => pts.push(p)); ss.forEach(v => offs.push(v));
+        }
+        const out = pts.map((p, i) => {
+          const u = offs[i - 1], v = offs[i];
+          let m;
+          if (u && v) { const uu = u[0] * u[0] + u[1] * u[1], vv = v[0] * v[0] + v[1] * v[1], uv = u[0] * v[0] + u[1] * v[1];
+            m = uu > .01 && Math.abs(uu - vv) < .01 && uu + uv > .01 ? [(u[0] + v[0]) * uu / (uu + uv), (u[1] + v[1]) * uu / (uu + uv)] : [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2]; }
+          else m = u || v || [0, 0];
+          return [p[0] + m[0], p[1] + m[1]];
         });
-        paths += `<path class="mm-ln" data-line="${esc(L)}" stroke="${esc(sg.line.color)}" d="M${pts.map(p => f(p[0]) + ' ' + f(p[1])).join('L')}"/>`;
+        paths += `<path class="mm-ln" data-line="${esc(L)}" stroke="${esc(sg.line.color)}" d="M${out.map(p => f(p[0]) + ' ' + f(p[1])).join('L')}"/>`;
       });
     });
     let dots = '', labels = '';
@@ -120,9 +131,10 @@
       dots += ix ? `<circle class="mm-st ix" data-st="${esc(nd.key)}" cx="${f(nd.xy[0])}" cy="${f(nd.xy[1])}" r="${Math.min(4.5 + nd.lines.length * 1.3, 9)}"/>`
         : `<circle class="mm-st" data-st="${esc(nd.key)}" cx="${f(nd.xy[0])}" cy="${f(nd.xy[1])}" r="3.4" stroke="${esc(col)}"/>`;
       // 이름은 선이 지나는 방향의 옆쪽에
-      let dx = 0, dy = 0; nd.edges.forEach(e => { const o = e.a === nd ? e.b : e.a; const vx = o.xy[0] - nd.xy[0], vy = o.xy[1] - nd.xy[1], d = Math.hypot(vx, vy) || 1; dx += vx / d; dy += vy / d; });
+      const nb = e => { const cp = edgePts(M, e); return e.a === nd ? cp[1] : cp[cp.length - 2]; };
+      let dx = 0, dy = 0; nd.edges.forEach(e => { const o = nb(e); const vx = o[0] - nd.xy[0], vy = o[1] - nd.xy[1], d = Math.hypot(vx, vy) || 1; dx += vx / d; dy += vy / d; });
       let nx, ny;
-      if (Math.hypot(dx, dy) < .3 && nd.edges.length) { const e = nd.edges[0], o = e.a === nd ? e.b : e.a; const vx = o.xy[0] - nd.xy[0], vy = o.xy[1] - nd.xy[1], d = Math.hypot(vx, vy) || 1; nx = -vy / d; ny = vx / d; }
+      if (Math.hypot(dx, dy) < .3 && nd.edges.length) { const o = nb(nd.edges[0]); const vx = o[0] - nd.xy[0], vy = o[1] - nd.xy[1], d = Math.hypot(vx, vy) || 1; nx = -vy / d; ny = vx / d; }
       else { const d = Math.hypot(dx, dy) || 1; nx = -dx / d; ny = -dy / d; }
       if (nx < 0) { nx = -nx; ny = -ny; }   // 되도록 오른쪽
       const gap = ix ? 10 : 7, tx = nd.xy[0] + nx * gap, ty = nd.xy[1] + ny * gap + 3.5;
@@ -132,25 +144,85 @@
     return `<g class="mm-lines">${paths}</g><g class="mm-dots">${dots}</g><g class="mm-labels">${labels}</g><g class="mm-sel"></g>`;
   }
 
+  /* 길찾기: (역, 노선, 갈래) 상태로 다익스트라. 시간 = 역 사이 거리로 어림(0.6분 + 2km까지 1.4분/km, 그 뒤 0.85분/km), 환승 5분(최소 환승은 30분으로 보고 고름).
+     한 노선 안 다른 갈래끼리(예: 1호선 경인선 ↔ 경부선)는 환승, 본선(첫 갈래)과 다른 갈래 사이는 직결로 봐요. '한 방향' 갈래는 한쪽으로만. */
+  function graph(M) {
+    if (M.adj) return M.adj;
+    const adj = new Map();
+    M.segs.forEach((sg, si) => {
+      const one = /한 방향/.test(sg.name || ''), seg0 = M.segs.findIndex(x => x.line === sg.line);
+      sg.pairs.forEach(([a, b]) => {
+        const d = km(a.ll, b.ll), t = .6 + Math.min(d, 2) * 1.4 + Math.max(0, d - 2) * .85;
+        const add = (x, y) => { (adj.get(x) || adj.set(x, []).get(x)).push({ to: y, line: sg.line, seg: si, main: si === seg0, t }); };
+        add(a, b); if (!one) add(b, a);
+      });
+    });
+    M.adj = adj; return adj;
+  }
+  function findRoute(M, A, B, pref) {
+    const adj = graph(M), XF = pref === 'xfer' ? 30 : 5;
+    const dist = new Map(), prev = new Map(), K = (n, s) => n.id + ':' + s, heap = [];
+    const pushH = (c, n, s) => { heap.push([c, n, s]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const popH = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    dist.set(K(A, -1), 0); pushH(0, A, -1);
+    let best = null;
+    while (heap.length) {
+      const [c, n, s] = popH(); if (c > (dist.get(K(n, s)) ?? 1e9)) continue;
+      if (n === B) { best = K(n, s); break; }
+      (adj.get(n) || []).forEach(e => {
+        let add = e.t;
+        if (s >= 0 && s !== e.seg) { const cs = M.segs[s]; const sameLine = cs.line === e.line; const through = sameLine && (cs === M.segs.find(x => x.line === e.line) || e.main); add += sameLine && through ? .5 : XF; }
+        const k = K(e.to, e.seg), nc = c + add;
+        if (nc < (dist.get(k) ?? 1e9)) { dist.set(k, nc); prev.set(k, [K(n, s), n, e]); pushH(nc, e.to, e.seg); }
+      });
+    }
+    if (!best) return null;
+    const steps = []; let k = best;
+    while (prev.has(k)) { const [pk, from, e] = prev.get(k); steps.unshift({ from, e }); k = pk; }
+    // 같은 노선(직결 포함)끼리 묶어 구간 만들기
+    const legs = []; let time = 0;
+    steps.forEach((st, i) => {
+      const cur = legs[legs.length - 1];
+      if (cur && cur.line === st.e.line.name && (cur.seg === st.e.seg || M.segs[cur.seg].line === st.e.line)) {
+        const sameLine = cur.seg === st.e.seg || M.segs[cur.seg] === M.segs.find(x => x.line === st.e.line) || st.e.main;
+        if (sameLine) { cur.nodes.push(st.e.to); cur.time += st.e.t; cur.seg = st.e.seg; cur.lastE = st.e; time += st.e.t; return; }
+      }
+      if (cur) time += 5;
+      legs.push({ line: st.e.line.name, color: st.e.line.color, seg: st.e.seg, nodes: [st.from, st.e.to], time: st.e.t, lastE: st.e }); time += st.e.t;
+    });
+    // 방면: 그 갈래에서 가는 쪽 끝 역
+    legs.forEach(l => {
+      const sg = M.segs[l.seg], ids = sg.ids, a = ids.indexOf(l.nodes[l.nodes.length - 2]), b = ids.indexOf(l.nodes[l.nodes.length - 1]);
+      if (sg.loop || /순환/.test(sg.name || '')) { l.toward = l.line === '2호선' ? (b === (a + 1) % ids.length ? '내선순환' : '외선순환') : ''; }
+      else if (a >= 0 && b >= 0) l.toward = (b > a ? ids[ids.length - 1] : ids[0]).name;
+    });
+    return { legs, time, stops: steps.length };
+  }
+  function setMode(M, mode) { M.mode = mode === 'schem' && M.schem ? 'schem' : 'geo'; M.nodes.forEach(n => { n.xy = M.mode === 'schem' ? M.schem.stations[n.key] : n.geo; }); }
   async function view(focus) {
     X.setAddr('', '지하철 노선도');
     X.content.innerHTML = '<div class="loading">⏳ 노선도 그리는 중…</div>';
     let M; try { M = await build(); } catch (e) { X.content.innerHTML = X.errBox(e); return; }
-    const xs = M.nodes.map(n => n.xy[0]), ys = M.nodes.map(n => n.xy[1]);
-    const box = { x0: Math.min(...xs) - 60, y0: Math.min(...ys) - 40, x1: Math.max(...xs) + 120, y1: Math.max(...ys) + 40 };
+    const bbox = ns => ({ x0: Math.min(...ns.map(n => n.xy[0])) - 50, y0: Math.min(...ns.map(n => n.xy[1])) - 30, x1: Math.max(...ns.map(n => n.xy[0])) + 100, y1: Math.max(...ns.map(n => n.xy[1])) + 30 });
     const names = [...new Set(M.nodes.map(n => n.name))].sort((a, b) => a.localeCompare(b, 'ko'));
     X.content.innerHTML = `<h2 class="page-title">🗺 덕질역 지하철 노선도 <small class="gb-sub">수도권 전철 ${M.lines.length}개 노선 · ${M.nodes.length}개 역</small></h2>
       <p><a class="btn sm" href="#/metro">🚇 실시간 열차 위치</a></p>
-      <form class="row mm-find" id="mmFind"><input class="input" name="q" list="mmList" placeholder="역 이름 (예: 신도림, 판교)" maxlength="20"><datalist id="mmList">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist><button class="btn primary" type="submit">찾기</button></form>
+      <form class="panel raised mm-route" id="mmRoute">
+        <div class="mm-rrow"><label>🟢 출발<input class="input" name="from" list="mmList" placeholder="출발역" maxlength="20" autocomplete="off"></label><button type="button" class="btn sm" id="mmSwap" aria-label="출발·도착 바꾸기">⇅</button><label>🔴 도착<input class="input" name="to" list="mmList" placeholder="도착역" maxlength="20" autocomplete="off"></label></div>
+        <div class="mm-rrow"><span class="mm-opt"><label><input type="radio" name="pref" value="time" checked> 최단 시간</label><label><input type="radio" name="pref" value="xfer"> 최소 환승</label></span><button class="btn primary" type="submit">🧭 길찾기</button><button class="btn" type="button" id="mmClear" hidden>지우기</button></div>
+        <datalist id="mmList">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+        <div id="mmResult"></div>
+      </form>
+      <form class="row mm-find" id="mmFind"><input class="input" name="q" list="mmList" placeholder="노선도에서 역 찾기 (예: 신도림, 판교)" maxlength="20"><button class="btn" type="submit">찾기</button></form>
       <div class="mm-legend">${M.lines.map(l => `<button type="button" class="mt-chip" style="--lc:${esc(l.color)}" data-hl="${esc(l.name)}">${esc(l.name)}</button>`).join('')}</div>
       <div class="mm-wrap" id="mmWrap">
-        <svg class="mm-svg" id="mmSvg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="수도권 전철 노선도"><g id="mmG">${draw(M)}</g></svg>
-        <div class="mm-zoom"><button type="button" class="btn sm" data-z="1.5" aria-label="확대">＋</button><button type="button" class="btn sm" data-z="0.667" aria-label="축소">－</button><button type="button" class="btn sm" data-z="core" title="서울 도심">◎</button><button type="button" class="btn sm" data-z="all" title="전체 보기">⤢</button></div>
+        <svg class="mm-svg" id="mmSvg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="수도권 전철 노선도"><g id="mmG"></g></svg>
+        <div class="mm-zoom"><button type="button" class="btn sm" data-z="1.5" aria-label="확대">＋</button><button type="button" class="btn sm" data-z="0.667" aria-label="축소">－</button><button type="button" class="btn sm" data-z="core" title="서울 도심">◎</button><button type="button" class="btn sm" data-z="all" title="전체 보기">⤢</button>${M.schem ? '<button type="button" class="btn sm" data-z="mode" title="간결한 그림 / 실제 위치">🌐</button>' : ''}</div>
         <div class="mm-info panel raised" id="mmInfo" hidden></div>
       </div>
-      <div class="hint">끌어서 옮기고, 휠이나 두 손가락으로 확대해요. 역을 누르면 지나는 노선과 실시간 보기가 나와요. 역 위치는 실제 좌표를 바탕으로 서울 바깥쪽을 줄여 그렸어요.</div>`;
+      <div class="hint">끌어서 옮기고, 휠이나 두 손가락으로 확대해요. 역을 누르면 지나는 노선과 실시간 보기가 나와요. 🌐 버튼으로 간결한 그림과 실제 위치 그림을 바꿔 볼 수 있어요. 길찾기 시간은 역 사이 거리로 어림한 값이에요(환승 5분 포함, 급행·배차 대기는 빼고).</div>`;
     const svg = $('#mmSvg'), g = $('#mmG'), wrap = $('#mmWrap');
-    const T = { k: 1, x: 0, y: 0 };
+    const T = { k: 1, x: 0, y: 0 }; let route = null;
     const apply = () => {
       g.setAttribute('transform', `translate(${T.x.toFixed(1)} ${T.y.toFixed(1)}) scale(${T.k.toFixed(4)})`);
       svg.style.setProperty('--fs', (T.k < 1 ? 10.5 / T.k : 11 / Math.min(T.k, 1.6) * 1.6 / Math.max(T.k, 1)).toFixed(2) + 'px');
@@ -158,7 +230,9 @@
     };
     const size = () => [svg.clientWidth || 360, svg.clientHeight || 500];
     const fit = (x0, y0, x1, y1) => { const [w, h] = size(); T.k = Math.min(w / (x1 - x0), h / (y1 - y0)); T.x = w / 2 - (x0 + x1) / 2 * T.k; T.y = h / 2 - (y0 + y1) / 2 * T.k; apply(); };
-    const core = () => fit(-14 * PX * .75, -10 * PX * .75, 14 * PX * .75, 10 * PX * .75);
+    const core = () => { const b = bbox(M.nodes.filter(n => Math.hypot(n.geo[0], n.geo[1]) < 9 * PX)); fit(b.x0 + 30, b.y0 + 10, b.x1 - 60, b.y1 - 10); };
+    const paint = () => { g.innerHTML = draw(M); if (route) showRoute(route, false); };
+    paint();
     const zoomAt = (f, cx, cy) => { const k = Math.min(6, Math.max(.12, T.k * f)); f = k / T.k; T.x = cx - (cx - T.x) * f; T.y = cy - (cy - T.y) * f; T.k = k; apply(); };
     const center = (nd, k) => { const [w, h] = size(); T.k = k || Math.max(T.k, 1.6); T.x = w / 2 - nd.xy[0] * T.k; T.y = h * .42 - nd.xy[1] * T.k; apply(); };
 
@@ -184,7 +258,9 @@
     svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
     wrap.querySelectorAll('[data-z]').forEach(b => b.onclick = () => {
       const z = b.dataset.z, [w, h] = size();
-      if (z === 'all') fit(box.x0, box.y0, box.x1, box.y1); else if (z === 'core') core(); else zoomAt(+z, w / 2, h / 2);
+      if (z === 'all') { const b = bbox(M.nodes); fit(b.x0, b.y0, b.x1, b.y1); } else if (z === 'core') core();
+      else if (z === 'mode') { setMode(M, M.mode === 'schem' ? 'geo' : 'schem'); paint(); hideInfo(); if (route) showRoute(route, true); else core(); }
+      else zoomAt(+z, w / 2, h / 2);
     });
 
     /* 노선 강조 */
@@ -195,7 +271,7 @@
       svg.classList.toggle('hl', !!hl);
       g.querySelectorAll('.mm-ln').forEach(p => p.classList.toggle('on', p.dataset.line === hl));
       g.querySelectorAll('[data-st]').forEach(el => { const nd = M.byKey.get(el.getAttribute('data-st')); el.classList.toggle('on', !!nd && nd.lines.includes(hl)); });
-      if (hl) { const ns = M.nodes.filter(n => n.lines.includes(hl)); fit(Math.min(...ns.map(n => n.xy[0])) - 40, Math.min(...ns.map(n => n.xy[1])) - 30, Math.max(...ns.map(n => n.xy[0])) + 90, Math.max(...ns.map(n => n.xy[1])) + 30); }
+      if (hl) { const b = bbox(M.nodes.filter(n => n.lines.includes(hl))); fit(b.x0, b.y0, b.x1, b.y1); }
     });
 
     /* 역 고르기 */
@@ -207,9 +283,11 @@
       const near = nd.edges.map(e => e.a === nd ? e.b : e.a);
       info.innerHTML = `<button type="button" class="mm-x" aria-label="닫기">✕</button><b class="mm-name">${esc(nd.name)}</b>${nd.lines.length > 1 ? ' <small class="gb-tag">환승역</small>' : ''}
         <div class="mm-ls">${nd.lines.map(l => { const L = M.lines.find(x => x.name === l); return `<a class="mt-chip" style="--lc:${esc(L.color)}" href="#/metro/${encodeURIComponent(l)}" data-go="${esc(l)}">${esc(l)} 실시간 ›</a>`; }).join('')}</div>
+        <div class="mm-ls"><button type="button" class="btn sm" data-set="from">🟢 여기서 출발</button><button type="button" class="btn sm" data-set="to">🔴 여기로 도착</button></div>
         <small class="hint">이웃 역: ${near.map(n => `<a href="#/metro/map/${encodeURIComponent(n.key)}" data-near="${esc(n.key)}">${esc(n.name)}</a>`).join(' · ') || '-'}</small>`;
       info.hidden = false;
       info.querySelector('.mm-x').onclick = hideInfo;
+      info.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { const f = $('#mmRoute'); f[b.dataset.set].value = nd.name; picked[b.dataset.set] = nd; hideInfo(); if (f.from.value && f.to.value) f.requestSubmit(); });
       info.querySelectorAll('[data-go]').forEach(a => a.onclick = () => { try { const m = JSON.parse(localStorage.getItem('deokjil_metro_stations') || '{}'); m[a.dataset.go] = nd.name; localStorage.setItem('deokjil_metro_stations', JSON.stringify(m)); } catch (e) {} });
       info.querySelectorAll('[data-near]').forEach(a => a.onclick = ev => { ev.preventDefault(); const n = M.byKey.get(a.dataset.near); center(n); select(n); });
     }
@@ -219,6 +297,50 @@
       if (!nd) { X.toast ? X.toast('찾는 역이 없어요.') : alert('찾는 역이 없어요.'); return; }
       center(nd, Math.max(T.k, 1.8)); select(nd);
     };
+
+    /* 길찾기 */
+    const rf = $('#mmRoute'), picked = {};
+    const findNode = (v, kind) => { const q = norm(v); if (!q) return null; if (picked[kind] && norm(picked[kind].name) === q) return picked[kind];
+      return M.nodes.find(n => norm(n.name) === q) || M.nodes.find(n => norm(n.name).startsWith(q)) || null; };
+    $('#mmSwap').onclick = () => { [rf.from.value, rf.to.value] = [rf.to.value, rf.from.value]; [picked.from, picked.to] = [picked.to, picked.from]; };
+    $('#mmClear').onclick = () => { route = null; $('#mmResult').innerHTML = ''; $('#mmClear').hidden = true; svg.classList.remove('rt'); $('.mm-route-g', g) && $('.mm-route-g', g).remove(); };
+    rf.onsubmit = e => {
+      e.preventDefault();
+      const a = findNode(rf.from.value, 'from'), b = findNode(rf.to.value, 'to'), box = $('#mmResult');
+      if (!a || !b) { box.innerHTML = `<div class="msg err">⚠ ${!a ? '출발역' : '도착역'}을 찾지 못했어요.</div>`; return; }
+      if (a === b) { box.innerHTML = '<div class="msg info">출발역과 도착역이 같아요.</div>'; return; }
+      rf.from.value = a.name; rf.to.value = b.name;
+      const r = findRoute(M, a, b, rf.pref.value);
+      if (!r) { box.innerHTML = '<div class="msg err">⚠ 이어지는 길을 찾지 못했어요.</div>'; return; }
+      try { localStorage.setItem('deokjil_metro_route', JSON.stringify({ from: a.key, to: b.key })); } catch (err) {}
+      route = r; showRoute(r, true); hideInfo();
+    };
+    function showRoute(r, move) {
+      const old = $('.mm-route-g', g); if (old) old.remove();
+      const f = v => Math.round(v * 10) / 10;
+      let svgp = '';
+      r.legs.forEach(l => {
+        const pts = [l.nodes[0].xy];
+        for (let i = 0; i + 1 < l.nodes.length; i++) { const x = l.nodes[i], y = l.nodes[i + 1], e = M.edges.get(Math.min(x.id, y.id) + '|' + Math.max(x.id, y.id)); const cp = edgePts(M, e); (e.a === x ? cp : cp.slice().reverse()).slice(1).forEach(p => pts.push(p)); }
+        svgp += `<path class="mm-rt" stroke="${esc(l.color)}" d="M${pts.map(p => f(p[0]) + ' ' + f(p[1])).join('L')}"/>`;
+      });
+      const all = r.legs.flatMap(l => l.nodes);
+      svgp += all.map(n => `<circle class="mm-rtst" cx="${f(n.xy[0])}" cy="${f(n.xy[1])}" r="4"/>`).join('');
+      svgp += r.legs.slice(1).map(l => `<circle class="mm-rtx" cx="${f(l.nodes[0].xy[0])}" cy="${f(l.nodes[0].xy[1])}" r="8"/>`).join('');
+      const A = all[0], B = all[all.length - 1];
+      svgp += `<circle class="mm-rta" cx="${f(A.xy[0])}" cy="${f(A.xy[1])}" r="10"/><circle class="mm-rtb" cx="${f(B.xy[0])}" cy="${f(B.xy[1])}" r="10"/>`;
+      const lb = new Set(all.map(n => n.key));
+      g.querySelector('.mm-labels').insertAdjacentHTML('beforebegin', `<g class="mm-route-g">${svgp}</g>`);
+      g.querySelectorAll('.mm-lb').forEach(t => t.classList.toggle('onrt', lb.has(t.getAttribute('data-st'))));
+      svg.classList.add('rt');
+      if (move) { const b = bbox(all); fit(b.x0 - 20, b.y0 - 20, b.x1 + 20, b.y1 + 20); if (T.k > 1.4) { const [w, h] = size(); zoomAt(1.4 / T.k, w / 2, h / 2); } }
+      $('#mmClear').hidden = false;
+      $('#mmResult').innerHTML = `<div class="mm-sum"><b>약 ${Math.round(r.time)}분</b> · 환승 ${r.legs.length - 1}번 · ${r.stops}개 역 이동</div>
+        <ol class="mm-legs">${r.legs.map((l, i) => `<li style="--lc:${esc(l.color)}"><span class="mt-badge" style="--lc:${esc(l.color)}">${esc(l.line)}</span> <b>${esc(l.nodes[0].name)}</b> → <b>${esc(l.nodes[l.nodes.length - 1].name)}</b>
+          <small>${l.toward ? esc(l.toward) + ' 방면 · ' : ''}${l.nodes.length - 1}개 역 · 약 ${Math.round(l.time)}분</small>
+          <details><summary>지나는 역</summary>${l.nodes.map(n => esc(n.name)).join(' → ')}</details>${i < r.legs.length - 1 ? `<div class="mm-xf">🔁 ${esc(r.legs[i + 1].nodes[0].name)}에서 ${esc(r.legs[i + 1].line)}(으)로 갈아타기</div>` : ''}</li>`).join('')}</ol>`;
+    }
+    try { const last = JSON.parse(localStorage.getItem('deokjil_metro_route') || 'null'); if (last && M.byKey.get(last.from) && M.byKey.get(last.to)) { rf.from.value = M.byKey.get(last.from).name; rf.to.value = M.byKey.get(last.to).name; picked.from = M.byKey.get(last.from); picked.to = M.byKey.get(last.to); } } catch (e) {}
 
     requestAnimationFrame(() => {
       const f = focus && (M.byKey.get(focus) || M.nodes.find(n => n.name === focus));
