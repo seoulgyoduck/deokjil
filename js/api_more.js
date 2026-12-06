@@ -20,14 +20,16 @@
     if (String(d.note || '').length > 100) throw new Error('메모는 100자까지 쓸 수 있어요.');
   }
 
-  /* 덕질호 승차권 (v33_train_seats.sql) */
+  /* 덕질호 승차권 (v33_train_seats.sql + v34_train_tickets.sql) */
   const TRAIN_ROLES = ['', '기관사', '부기관사', '차장', '객실승무원', '검표원', '홍보실장', '관제사', '정비사', '매점 카트', '철도 사진가', '꼬마 기관사'];
-  function checkSeat(car, seat, role) {
-    if (!TRAIN_ROLES.includes(role || '')) throw new Error('고를 수 없는 역할이에요.');
-    if (car == null) return;
-    if (!(car >= 1 && car <= 40) || !/^([1-9]|1[0-5])[A-D]$/.test(seat)) throw new Error('자리를 확인해 주세요.');
+  const TRAIN_DESTS = ['성덕역', '입덕역', '덕업일치역', '굿즈역', '출사역', '정모역'];
+  function checkTicket(car, seat, dest) {
+    if (!TRAIN_DESTS.includes(dest)) throw new Error('도착역을 골라 주세요.');
+    if (!(car >= 1 && car <= 40) || !/^([1-9]|1[0-5])[A-D]$/.test(seat)) throw new Error('좌석을 확인해 주세요.');
     if (car === 9 && seat === '9D') throw new Error('9호차 9D는 봉인된 자리예요. 🌌');
   }
+  const seatOut = x => ({ userId: x.user_id ?? x.userId, car: x.car, seat: x.seat, role: x.role || '', dest: x.dest || '성덕역', ticketNo: x.ticket_no ?? x.ticketNo ?? null,
+    paid: x.paid_at ?? x.paid ?? null, boarded: x.boarded_at ?? x.boarded ?? null });
 
   function marketCheck(d) {
     const v = {
@@ -67,6 +69,12 @@
     const db = () => { const d = X.db(); ['market', 'marketReviews', 'marketReports', 'routeMarks', 'trips', 'formations', 'trainSeats'].forEach(k => { d[k] = d[k] || []; }); return d; };
     const user = id => X.userById(id);
     const row = i => { const m = me(); return Object.assign({}, i, { mine: !!m && i.sellerId === m.id, isBuyer: !!m && i.buyerId === m.id }); };
+    const one = d => Array.isArray(d) ? d[0] : d;
+    const trainRpc = async (fn, args) => {
+      const r = await sb.rpc(fn, args);
+      if (r.error) { if (/function .* does not exist|schema cache/i.test(r.error.message)) throw new Error('덕질호 발매기가 아직 준비되지 않았어요. (v34_train_tickets.sql 실행 필요)'); throw err(r.error); }
+      return r.data;
+    };
     return {
       async marketList(o) {
         o = o || {}; const low = String(o.q || '').toLowerCase();
@@ -157,16 +165,26 @@
       async trainPassengers() {
         const members = X.db().users.filter(u => u.nick && (u.verified || u.role === 'admin' || u.role === 'author'))
           .map(u => ({ id: u.id, nick: u.nick, joined: u.created || '', siteRole: u.role })).sort((a, b) => String(a.joined).localeCompare(String(b.joined)));
-        return { members, seats: db().trainSeats.slice() };
+        return { members, seats: db().trainSeats.map(seatOut) };
       },
-      async trainPick(car, seat, role, keepSeat) {
-        const m = needLogin(); seat = String(seat || '').trim().toUpperCase(); car = car == null ? null : +car; role = role || '';
-        checkSeat(keepSeat ? null : car, seat, role);
-        const T = db().trainSeats; let r = T.find(x => x.userId === m.id);
-        if (!keepSeat && car != null && T.some(x => x.car === car && x.seat === seat && x.userId !== m.id)) throw new Error('이미 다른 승객이 골라 앉은 자리예요.');
-        if (!r) { r = { userId: m.id, car: null, seat: null, role: '' }; T.push(r); }
-        r.role = role; if (!keepSeat) { r.car = car; r.seat = car == null ? null : seat; }
-        r.updated = new Date().toISOString(); X.save(); return Object.assign({}, r);
+      async trainBuy(car, seat, dest) {
+        const m = needLogin(); seat = String(seat || '').trim().toUpperCase(); car = +car; checkTicket(car, seat, dest);
+        const T = db().trainSeats;
+        if (T.some(x => x.car === car && x.seat === seat && x.userId !== m.id)) throw new Error('방금 다른 승객이 산 좌석이에요. 다른 좌석을 골라 주세요.');
+        let r = T.find(x => x.userId === m.id); if (!r) { r = { userId: m.id, role: '' }; T.push(r); }
+        const D = X.db(); D.trainTicketNo = (D.trainTicketNo || 1000) + 1;
+        Object.assign(r, { car, seat, dest, ticketNo: D.trainTicketNo, paid: new Date().toISOString(), boarded: null }); X.save(); return seatOut(r);
+      },
+      async trainBoard() {
+        const m = needLogin(); const r = db().trainSeats.find(x => x.userId === m.id && x.car != null && x.paid);
+        if (!r) throw new Error('승차권이 없어요. 먼저 발매기에서 승차권을 사 주세요.');
+        r.boarded = r.boarded || new Date().toISOString(); X.save(); return seatOut(r);
+      },
+      async trainRefund() { const m = needLogin(); const r = db().trainSeats.find(x => x.userId === m.id); if (r) Object.assign(r, { car: null, seat: null, ticketNo: null, paid: null, boarded: null }); X.save(); },
+      async trainRole(role) {
+        const m = needLogin(); if (!TRAIN_ROLES.includes(role || '')) throw new Error('고를 수 없는 역할이에요.');
+        let r = db().trainSeats.find(x => x.userId === m.id); if (!r) { r = { userId: m.id, car: null, seat: null }; db().trainSeats.push(r); }
+        r.role = role || ''; X.save(); return seatOut(r);
       },
       async formationDelete(id) { const m = needLogin(); X.db().formations = db().formations.filter(f => !(f.id === id && (f.reporterId === m.id || m.role === 'admin'))); X.save(); }
     };
@@ -274,20 +292,20 @@
           sb.from('train_seats').select('*').limit(20000)]);
         if (p.error) throw err(p.error);
         const members = p.data.filter(x => x.verified || x.role === 'admin' || x.role === 'author').map(x => ({ id: x.id, nick: x.nick, joined: x.created_at, siteRole: x.role }));
-        const seats = t.error ? [] : t.data.map(x => ({ userId: x.user_id, car: x.car, seat: x.seat, role: x.role || '', updated: x.updated_at }));
+        const seats = t.error ? [] : t.data.map(seatOut);
         return { members, seats, ready: !t.error };
       },
-      async trainPick(car, seat, role, keepSeat) {
-        needLogin(); seat = String(seat || '').trim().toUpperCase(); car = car == null ? null : +car; role = role || '';
-        checkSeat(keepSeat ? null : car, seat, role);
-        const r = await sb.rpc('pick_train_seat', { p_car: car, p_seat: seat, p_role: role, p_keep_seat: !!keepSeat });
-        if (r.error) { if (/function .* does not exist|schema cache/i.test(r.error.message)) throw new Error('덕질호가 아직 준비되지 않았어요. (v33_train_seats.sql 실행 필요)'); throw err(r.error); }
-        const x = Array.isArray(r.data) ? r.data[0] : r.data; return { userId: x.user_id, car: x.car, seat: x.seat, role: x.role };
+      async trainBuy(car, seat, dest) {
+        needLogin(); seat = String(seat || '').trim().toUpperCase(); car = +car; checkTicket(car, seat, dest);
+        return seatOut(one(await trainRpc('buy_train_ticket', { p_car: car, p_seat: seat, p_dest: dest })));
       },
+      async trainBoard() { needLogin(); return seatOut(one(await trainRpc('board_train', {}))); },
+      async trainRefund() { needLogin(); await trainRpc('refund_train_ticket', {}); },
+      async trainRole(role) { needLogin(); if (!TRAIN_ROLES.includes(role || '')) throw new Error('고를 수 없는 역할이에요.'); return seatOut(one(await trainRpc('set_train_role', { p_role: role || '' }))); },
       async formationDelete(id) { needLogin(); ok(await sb.from('formation_reports').delete().eq('id', id)); }
     };
   }
 
   Object.assign(A, A.mode === 'supabase' ? supa() : local());
-  A.TRAIN_ROLES = TRAIN_ROLES;
+  A.TRAIN_ROLES = TRAIN_ROLES; A.TRAIN_DESTS = TRAIN_DESTS;
 })();
