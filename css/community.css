@@ -542,8 +542,8 @@ html[data-theme=dark] .tp-wrap{--tp-win:#2d4766;--tp-seat:#5f7898;--tp-empty:#2a
 html[data-theme=dark] .tp-car.first{background:linear-gradient(180deg,#3a3220,var(--face))}
 .tp-fare s{color:#999;font-size:.8rem}
 .tp-tb{position:relative}
-.tp-stamp{position:absolute;right:14px;bottom:46px;transform:rotate(-14deg);border:3px solid #d62828;color:#d62828;border-radius:50%;width:66px;height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:1rem;line-height:1.05;opacity:.85}
-.tp-stamp small{font-size:.66rem;font-weight:700}
+.tp-stamp{margin-left:auto;flex:none;transform:rotate(-14deg);border:3px solid #d62828;color:#d62828;border-radius:50%;width:66px;height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:1rem;line-height:1.05;opacity:.85}
+.tp-stamp small{display:block;font-size:.66rem;font-weight:700}
 .tp-stamp.wait{border-color:#9aa4b2;color:#9aa4b2;font-size:.78rem;border-style:dashed}
 .tp-ticket.punched::after{content:"";position:absolute;right:-9px;top:50%;width:18px;height:18px;border-radius:50%;background:var(--bg)}
 .tk{border-radius:16px;background:linear-gradient(180deg,#d5dde8,#aab6c6);padding:12px;box-shadow:inset 0 2px 0 #fff,0 6px 20px rgba(0,0,0,.15)}
@@ -570,7 +570,7 @@ html[data-theme=dark] .tk{background:linear-gradient(180deg,#3a4452,#262d37);box
 .tk-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .tk-row span{flex:1;min-width:100px;background:#f3f6fa;border-radius:8px;padding:6px 10px}.tk-row small{display:block;color:#778;font-size:.72rem}
 .tk-big{display:block;width:100%;border:0;border-radius:12px;padding:14px;font:inherit;font-size:1.05rem;font-weight:800;background:#0e3a7a;color:#fff;cursor:pointer;box-shadow:0 3px 0 #08254f}
-.tk-big:disabled{background:#b8c2d0;box-shadow:none;cursor:default}
+.tk-big:disabled,.tk-big.pay:disabled{background:#b8c2d0;box-shadow:none;cursor:default}
 .tk-big.ghost{background:#e9eef5;color:#0e3a7a;box-shadow:0 3px 0 #c3cddb}
 .tk-big.pay{background:#d62839;box-shadow:0 3px 0 #8d1522}
 .tk-btns{display:flex;gap:8px;margin-top:14px}.tk-btns .tk-big{flex:1}
@@ -635,3 +635,20 @@ html[data-theme=dark] .gt-sign{fill:#a8d2ff}
 .gt-hand.drag{cursor:grabbing;transition:none;z-index:5;position:relative}
 .gt-hand.tapping{transform:translateY(-12px) scale(.98)}
 .gt-hand.used{cursor:default}
+.tp-row .tp-s em{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tk-list td b{white-space:nowrap}
+@media (max-width:560px){
+  .tk{padding:6px;border-radius:12px}
+  .tk-screen{padding:12px 10px}
+  .tk-top{font-size:.88rem;padding:8px 10px}
+  .tk-steps li{flex-direction:column;gap:2px;font-size:.68rem;padding:6px 1px;white-space:nowrap}
+  .tk-st b{font-size:1.25rem}
+  .tk-list{font-size:.78rem}.tk-list th{padding:5px 2px}.tk-list td{padding:6px 2px}.tk-list td small{display:none}
+  .tk-list td:first-child small{display:inline}
+  .tk-cls{padding:4px 6px}.tk-cls small{display:block!important}
+  .tk-big{font-size:.95rem;padding:12px 8px}
+  .tk-srow{gap:4px;grid-template-columns:16px 1fr 1fr 10px 1fr 1fr}
+  .tp-stamp{width:56px;height:56px;font-size:.88rem}
+  .tp-ride b{font-size:1.3rem}
+  .tp-row .tp-s{padding:3px 4px}
+}

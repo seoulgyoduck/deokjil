@@ -453,7 +453,7 @@
     if (window.MyMap) window.MyMap.init({ content, setAddr, errBox });
     if (window.Bus) window.Bus.init({ content, setAddr, errBox });
     if (window.MetroMap) window.MetroMap.init({ content, setAddr, errBox });
-    if (window.TrainPass) window.TrainPass.init({ content, setAddr, errBox });
+    if (window.TrainPass) window.TrainPass.init({ content, setAddr, errBox, refreshUser });
     if (window.Metro) window.Metro.init({ content, setAddr, errBox });
     if (window.Tools) window.Tools.init({ content, setAddr, postsTable, errBox });
     bindChrome(); buildTree('home');

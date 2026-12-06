@@ -49,18 +49,25 @@
     const d = await A.trainPassengers();
     const byUser = new Map(d.members.map(m => [m.id, m]));
     const crew = new Map(), list = [];
-    d.seats.forEach(s => {
-      const m = byUser.get(s.userId); if (!m) return;
-      if (s.role) crew.set(s.userId, s.role);
-      if (s.car != null && s.seat && s.paid) list.push(Object.assign({}, m, s, { role: s.role || '' }));
+    (d.roles || []).forEach(r => { if (byUser.has(r.userId) && r.role) crew.set(r.userId, r.role); });
+    (d.tickets || []).forEach(t => {
+      const m = byUser.get(t.userId); if (!m) return;
+      list.push(Object.assign({}, m, { tid: t.id, car: t.car, seat: t.seat, dest: t.dest, ticketNo: t.ticketNo, fare: t.fare || 0, paid: t.paid, boarded: t.boarded, role: crew.get(t.userId) || '' }));
     });
+    const byId = new Map(); list.forEach(p => { if (!byId.has(p.id)) byId.set(p.id, []); byId.get(p.id).push(p); });
+    const byTid = new Map(list.map(p => [String(p.tid), p]));
     const bySeat = new Map(); list.forEach(p => { if (!bySeat.has(key(p.car, p.seat))) bySeat.set(key(p.car, p.seat), p); });
     const maxCar = list.reduce((a, p) => Math.max(a, p.car), 0);
-    S = { members: d.members, list, bySeat, byId: new Map(list.map(p => [p.id, p])), crew, byUser, ready: d.ready !== false,
-      cars: Math.min(40, Math.max(MIN_CARS, maxCar, Math.ceil(list.length / PER) + 3)) };
+    S = { members: d.members, list, bySeat, byId, byTid, crew, byUser, ready: d.ready !== false,
+      cars: Math.min(40, Math.max(MIN_CARS, maxCar, Math.ceil(list.length / PER) + 3)), riders: byId.size };
     if (window.Community && window.Community.loadProfiles) { try { await window.Community.loadProfiles(); } catch (e) {} }
   }
-  const mine = () => { const m = me(); return m && S ? S.byId.get(m.id) || null : null; };
+  const myTickets = () => { const m = me(); return m && S ? S.byId.get(m.id) || [] : []; };
+  const mine = () => myTickets()[0] || null;
+  const isMine = p => { const m = me(); return !!(m && p && p.id === m.id); };
+  const tk = tid => (tid == null || !S) ? null : S.byTid.get(String(tid)) || null;
+  const nextPrice = () => (A.trainPrice || (() => 0))(myTickets().length + 1);
+  const myPoints = () => (me() || {}).points || 0;
   const myRole = () => { const m = me(); return m && S ? S.crew.get(m.id) || '' : ''; };
   const findNick = q => { q = String(q || '').trim().toLowerCase().replace(/^@/, ''); if (!q) return null; return S.list.find(p => p.nick.toLowerCase() === q) || S.list.find(p => p.nick.toLowerCase().includes(q)) || null; };
   const freeIn = (from, to) => { let n = 0; for (let c = from; c <= to; c++) for (let r = 1; r <= ROWS; r++) for (const L of COLS) if (!S.bySeat.has(key(c, r + L)) && !(c === SEALED.car && r + L === SEALED.seat)) n++; return n; };
@@ -70,7 +77,7 @@
   function ticketHtml(p, opt) {
     opt = opt || {};
     if (!p) return `<div class="tp-ticket blank"><p>🎫 좌석을 누르거나 닉네임을 찾으면 승차권이 나와요.</p></div>`;
-    const t = kst(p.paid), info = DEST_INFO[p.dest] || DEST_INFO['성덕역'], my = mine();
+    const t = kst(p.paid), info = DEST_INFO[p.dest] || DEST_INFO['성덕역'], own = isMine(p);
     const no = String(p.ticketNo || 0).padStart(6, '0');
     return `<div class="tp-ticket${opt.print ? ' print' : ''}${p.boarded ? ' punched' : ''}">
       <div class="tp-th"><span>승차권</span><b>DEOKJIL RAIL</b></div>
@@ -83,14 +90,15 @@
           <div><small>좌석</small><b>${esc(p.seat)}</b></div>
           <div><small>객실</small><b>${clsName(p.car)}</b></div>
         </div>
-        <div class="tp-who">${nickHtml(p.nick, p.id)} ${p.role ? `<span class="tp-role">${ROLE_ICON[p.role] || ''} ${esc(p.role)}</span>` : '<span class="tp-role pax">어른 1명</span>'}</div>
-        <div class="tp-fare"><span>운임</span><s>${won(fareOf(p.dest, p.car))}</s><b>0원</b><small>덕질 회원 100% 할인</small></div>
-        ${p.boarded ? `<div class="tp-stamp">개찰<br><small>${hm(p.boarded)}</small></div>` : '<div class="tp-stamp wait">개찰 전</div>'}
+        <div class="tp-who">${nickHtml(p.nick, p.id)} ${p.role ? `<span class="tp-role">${ROLE_ICON[p.role] || ''} ${esc(p.role)}</span>` : '<span class="tp-role pax">어른 1명</span>'}
+          ${p.boarded ? `<span class="tp-stamp">개찰<small>${hm(p.boarded)}</small></span>` : '<span class="tp-stamp wait">개찰 전</span>'}</div>
+        <div class="tp-fare"><span>운임</span><s>${won(fareOf(p.dest, p.car))}</s><b>${p.fare ? p.fare + 'P' : '0원'}</b><small>${p.fare ? '덕질 포인트 결제' : '첫 좌석 무료'}</small></div>
       </div>
-      <div class="tp-tf"><span>No. ${no}</span><span class="tp-bar" aria-hidden="true">${barcode(p.id + no)}</span><span>${p.boarded ? '탑승 완료' : '미개찰'}</span></div>
+      <div class="tp-tf"><span>No. ${no}</span><span class="tp-bar" aria-hidden="true">${barcode(String(p.tid) + no)}</span><span>${p.boarded ? '탑승 완료' : '미개찰'}</span></div>
       ${opt.noActs ? '' : `<div class="tp-acts"><a class="btn sm" href="#/user/${encodeURIComponent(p.nick)}">👤 프로필</a>
         <button type="button" class="btn sm" data-copy="${esc(p.nick)}">🔗 승차권 주소</button>
-        ${my && my.id === p.id && !p.boarded ? '<button type="button" class="btn sm primary" data-go="gate">🚪 개찰구로</button>' : ''}</div>`}
+        ${own && !p.boarded ? `<button type="button" class="btn sm primary" data-gate="${esc(p.tid)}">🚪 개찰구로</button>` : ''}
+        ${own ? `<button type="button" class="btn sm" data-refund="${esc(p.tid)}">↩ 반환</button>` : ''}</div>`}
     </div>`;
   }
 
@@ -103,8 +111,9 @@
     let who = null;
     if (nick) { try { nick = decodeURIComponent(nick); } catch (e) {} who = findNick(nick); if (!who) toast('그 닉네임으로 산 승차권이 없어요.'); }
     K1 = { step: 1, dest: '', car: 0, seat: '', pay: 'dpay', listed: false };
-    if (who) { ui.tab = 'train'; ui.focus = who.id; ui.car = who.car; }
-    else if (my) { ui.tab = my.boarded ? 'train' : 'gate'; ui.focus = my.id; ui.car = my.car; }
+    const wait = myTickets().find(t => !t.boarded);
+    if (who) { ui.tab = 'train'; ui.focus = who.tid; ui.car = who.car; }
+    else if (my) { ui.tab = wait ? 'gate' : 'train'; ui.gate = wait ? wait.tid : null; ui.focus = (wait || my).tid; ui.car = (wait || my).car; }
     else { ui.tab = 'kiosk'; ui.focus = null; ui.car = FIRST + 1; }
     shell();
   }
@@ -115,7 +124,7 @@
       <div class="tp-wrap">
         <div class="tp-hero"><div><h2 class="tp-title">🚄 덕질호 승차권</h2>
           <p>발매기에서 승차권을 사고, 개찰구에 찍고, 덕질호에 타세요! 운임은 회원 할인으로 언제나 0원이에요.</p></div>
-          <div class="tp-stat"><span><b>${S.list.length}</b>발권</span><span><b>${boarded}</b>탑승</span><span><b>${freeIn(1, S.cars)}</b>남은 좌석</span></div></div>
+          <div class="tp-stat"><span><b>${S.riders}</b>승객</span><span><b>${S.list.length}</b>좌석 발권</span><span><b>${boarded}</b>탑승</span><span><b>${freeIn(1, S.cars)}</b>남은 좌석</span></div></div>
         ${S.ready ? '' : '<p class="notice">발매기가 아직 준비 중이에요. (v33·v34 SQL)</p>'}
         <div class="tp-tabs">${[['kiosk', '🎫 승차권 발매'], ['gate', '🚪 개찰구'], ['train', '🚄 열차 안'], ['roster', '👥 승무원']].map(([k, t]) => `<button type="button" class="chip${ui.tab === k ? ' on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>
         <div id="tpBody"></div>
@@ -153,13 +162,18 @@
   }
   const setStep = n => { K1.step = n; body(); const k = $('.tk'); if (k) k.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 
+  function feeBox() {
+    const mt = myTickets(), price = nextPrice();
+    if (!isMem()) return '<div class="tk-have">🎫 첫 좌석은 무료! 2번째 10P · 3번째 15P · 4번째부터 30P. 로그인하면 살 수 있어요.</div>';
+    return `<div class="tk-have">${mt.length ? `🎫 내 승차권 <b>${mt.length}장</b> (탑승 ${mt.filter(t => t.boarded).length}) ` : '🎫 아직 승차권이 없어요. '}
+      <span>${mt.some(t => !t.boarded) ? '<button type="button" class="btn sm" data-go="gate">🚪 개찰구로</button>' : ''}${mt.length ? ' <button type="button" class="btn sm" data-go="train">🚄 내 좌석</button>' : ''}</span>
+      <small>다음 좌석 요금: <b>${price ? price + 'P' : '무료'}</b> · 가진 포인트 ${myPoints()}P · 첫 좌석 무료, 2번째 10P, 3번째 15P, 4번째부터 30P</small></div>`;
+  }
   function stepSearch(sc, my) {
     const t = kst();
     const dep = nextDep();
     sc.innerHTML = `
-      ${my ? `<div class="tk-have">🎫 이미 승차권이 있어요: <b>${my.car}호차 ${esc(my.seat)}</b> · 덕질역 → ${esc(my.dest)} ${my.boarded ? '(탑승 완료)' : '(개찰 전)'}
-        <span><button type="button" class="btn sm" data-go="${my.boarded ? 'train' : 'gate'}">${my.boarded ? '🚄 내 자리 보기' : '🚪 개찰구로'}</button>
-        <button type="button" class="btn sm" data-refund>↩ 반환</button></span><small>새로 사면 예전 승차권은 자동으로 반환돼요.</small></div>` : ''}
+      ${feeBox()}
       <div class="tk-form">
         <div class="tk-od"><div class="tk-st"><small>출발역</small><b>덕질역</b></div><span class="tk-to">➜</span><div class="tk-st${K1.dest ? '' : ' empty'}"><small>도착역</small><b>${esc(K1.dest || '선택')}</b></div></div>
         <div class="tk-dests">${DESTS().map(d => `<button type="button" class="tk-key${K1.dest === d ? ' on' : ''}" data-dest="${esc(d)}"><b>${esc(d)}</b><small>${esc((DEST_INFO[d] || [])[2] || '')}</small></button>`).join('')}</div>
@@ -204,7 +218,7 @@
   }
 
   function stepPay(sc) {
-    const fare = fareOf(K1.dest, K1.car), dep = nextDep();
+    const fare = fareOf(K1.dest, K1.car), dep = nextDep(), n = myTickets().length + 1, price = nextPrice(), pts = myPoints(), short = isMem() && pts < price;
     sc.innerHTML = `
       <div class="tk-pay">
         <table class="tk-bill"><tbody>
@@ -213,42 +227,47 @@
           <tr><th>좌석</th><td>${K1.car}호차 ${esc(K1.seat)} (${clsName(K1.car)} · ${/[AD]$/.test(K1.seat) ? '창측' : '내측'})</td></tr>
           <tr><th>운임</th><td>${won(fare)}</td></tr>
           <tr><th>할인</th><td class="minus">− ${won(fare)} <small>덕질 회원 100%</small></td></tr>
-          <tr class="total"><th>결제 금액</th><td>0원</td></tr>
+          <tr><th>좌석 요금</th><td>${price ? `<b>${price}P</b>` : '<b>무료</b>'} <small>${n}번째 좌석</small></td></tr>
+          <tr class="total"><th>결제</th><td>${price ? price + 'P' : '0원'}</td></tr>
         </tbody></table>
-        <div class="tk-pays"><p>결제 수단</p>${PAYS.map(([k, ic, n]) => `<button type="button" class="tk-key${K1.pay === k ? ' on' : ''}" data-pay="${k}"><b>${ic} ${n}</b></button>`).join('')}
-          <small class="tk-note">🎭 가짜 결제예요. 실제 돈은 나가지 않고, 카드 번호 같은 정보도 받지 않아요.</small></div>
+        <div class="tk-pays">${price ? `<p>결제 수단</p><div class="tk-key on"><b>🪙 덕질 포인트</b><small>가진 포인트 ${pts}P → 결제 후 ${Math.max(0, pts - price)}P</small></div>
+          ${short ? `<p class="tk-warn">포인트가 ${price - pts}P 모자라요. 글·댓글·출석으로 모을 수 있어요.</p>` : ''}`
+          : `<p>결제 수단</p>${PAYS.map(([k, ic, nm]) => `<button type="button" class="tk-key${K1.pay === k ? ' on' : ''}" data-pay="${k}"><b>${ic} ${nm}</b></button>`).join('')}`}
+          <small class="tk-note">🎭 실제 돈은 나가지 않아요. 첫 좌석은 무료, 2번째 10P · 3번째 15P · 4번째부터 30P (지금 가진 승차권 수 기준, 반환해도 포인트는 안 돌려줘요).</small></div>
       </div>
       ${isMem() ? '' : '<p class="tk-warn">🔒 승차권은 로그인한 회원만 살 수 있어요.</p>'}
       <div class="tk-btns"><button type="button" class="tk-big ghost" data-back>◀ 좌석 다시 고르기</button>
-        <button type="button" class="tk-big pay" data-paynow>${isMem() ? '💳 0원 결제하기' : '🔑 로그인하고 결제'}</button></div>`;
+        <button type="button" class="tk-big pay" data-paynow ${short ? 'disabled' : ''}>${!isMem() ? '🔑 로그인하고 결제' : price ? `🪙 ${price}P 결제하기` : '💳 0원 결제하기'}</button></div>`;
     $$('[data-pay]', sc).forEach(b => { b.onclick = () => { K1.pay = b.dataset.pay; stepPay(sc); }; });
     $('[data-back]', sc).onclick = () => setStep(2);
     $('[data-paynow]', sc).onclick = async () => {
       if (!isMem()) { if (window.Member) window.Member.open('login'); return; }
-      const my = mine(); if (my && !confirm(`지금 가진 승차권(${my.car}호차 ${my.seat})은 반환되고 새 승차권이 나와요. 계속할까요?`)) return;
+      if (price && !confirm(`${price}P를 써서 ${K1.car}호차 ${K1.seat} 승차권을 살까요?`)) return;
       const ov = document.createElement('div'); ov.className = 'tk-proc';
-      ov.innerHTML = `<div><span class="tk-spin"></span><b>${(PAYS.find(p => p[0] === K1.pay) || PAYS[0])[2]} 결제 중…</b><small>카드를 빼지 마세요 (가짜예요)</small></div>`;
+      ov.innerHTML = `<div><span class="tk-spin"></span><b>${price ? '덕질 포인트' : (PAYS.find(p => p[0] === K1.pay) || PAYS[0])[2]} 결제 중…</b><small>카드를 빼지 마세요 (가짜예요)</small></div>`;
       sc.appendChild(ov);
       await new Promise(r => setTimeout(r, 1300));
-      try { await A.trainBuy(K1.car, K1.seat, K1.dest); }
+      let bought; try { bought = await A.trainBuy(K1.car, K1.seat, K1.dest); }
       catch (e) { ov.remove(); toast(e.message); await load(); if (/좌석|다른 승객/.test(e.message)) { K1.seat = ''; setStep(2); } return; }
-      await load(); ui.focus = (me() || {}).id; ui.car = K1.car; setStep(4);
+      await load(); ui.focus = bought.id; ui.gate = bought.id; ui.car = K1.car; if (X.refreshUser) try { X.refreshUser(); } catch (e) {} setStep(4);
     };
   }
 
   function stepIssued(sc) {
-    const p = mine();
+    const p = tk(ui.focus) || mine();
     sc.innerHTML = `<div class="tk-issued">
       <p class="tk-done">✅ 결제가 끝났어요. 승차권을 받아 가세요!</p>
       <div class="tk-slot"><div class="tk-slotmouth"></div><div class="tk-out">${ticketHtml(p, { print: true, noActs: true })}</div></div>
-      <div class="tk-btns"><button type="button" class="tk-big ghost" data-again>처음으로</button><button type="button" class="tk-big" data-go="gate">🚪 개찰구로 가기 ▶</button></div></div>`;
-    $('[data-again]', sc).onclick = () => { K1 = { step: 1, dest: '', car: 0, seat: '', pay: 'dpay', listed: false }; body(); };
+      <div class="tk-btns"><button type="button" class="tk-big ghost" data-again>처음으로</button><button type="button" class="tk-big ghost" data-again>➕ 좌석 더 사기</button><button type="button" class="tk-big" data-gate="${esc(p.tid)}">🚪 개찰구로 ▶</button></div></div>`;
+    $$('[data-again]', sc).forEach(b => { b.onclick = () => { K1 = { step: 1, dest: '', car: 0, seat: '', pay: 'dpay', listed: false }; body(); }; });
     bindCommon(sc);
   }
 
   /* ====================== 2. 개찰구 ====================== */
   function gate(B) {
-    const p = mine();
+    const all = myTickets(), waits = all.filter(t => !t.boarded);
+    let p = tk(ui.gate); if (!p || !isMine(p)) p = waits[0] || all[0] || null;
+    const pick = all.length > 1 ? `<div class="gt-pick">${all.map(t => `<button type="button" class="tp-chip${t === p ? ' on' : ''}" data-gsel="${esc(t.tid)}">${t.boarded ? '✅' : '🎫'} ${t.car}-${esc(t.seat)}</button>`).join('')}</div>` : '';
     if (!p) {
       B.innerHTML = `<div class="gt"><div class="gt-scene">${gateArt(false)}</div>
         <div class="gt-msg"><p>🎫 승차권이 없어요. 발매기에서 먼저 사 주세요.</p><button type="button" class="tk-big" data-go="kiosk">승차권 사러 가기 ▶</button></div></div>`;
@@ -256,34 +275,35 @@
     }
     B.innerHTML = `<div class="gt">
       <div class="gt-scene${p.boarded ? ' open' : ''}" id="gtScene">${gateArt(p.boarded)}</div>
-      <div class="gt-msg" id="gtMsg">${p.boarded
-        ? `<p>✅ ${hm(p.boarded)}에 개찰했어요. <b>${p.car}호차 ${esc(p.seat)}</b>에 앉아 있어요.</p><button type="button" class="tk-big" data-go="train">🚄 열차 안 보기 ▶</button>`
+      <div class="gt-msg" id="gtMsg">${pick}${p.boarded
+        ? `<p>✅ ${hm(p.boarded)}에 개찰했어요. <b>${p.car}호차 ${esc(p.seat)}</b>에 앉아 있어요.</p>${waits.length ? `<button type="button" class="tk-big" data-gsel="${esc(waits[0].tid)}">🎫 다음 승차권 찍기 (${waits.length}장 남음)</button>` : '<button type="button" class="tk-big" data-go="train">🚄 열차 안 보기 ▶</button>'}`
         : `<p>승차권을 <b>개찰구 단말기(🟦)</b>에 끌어다 찍거나 아래 버튼을 누르세요.</p><button type="button" class="tk-big" data-tap>🎫 승차권 찍기</button>`}</div>
       <div class="gt-hand${p.boarded ? ' used' : ''}" id="gtTicket">${ticketHtml(p, { noActs: true })}</div>
     </div>`;
     bindCommon(B);
+    $$('[data-gsel]', B).forEach(b => { b.onclick = () => { ui.gate = b.dataset.gsel; gate(B); }; });
     if (p.boarded) return;
-    const tk = $('#gtTicket', B), reader = $('.gt-reader', B);
+    const tkEl = $('#gtTicket', B), reader = $('.gt-reader', B);
     $('[data-tap]', B).onclick = () => tap();
     // 끌어다 찍기
     let drag = null;
-    tk.onpointerdown = e => { if (e.button) return; drag = { x: e.clientX, y: e.clientY }; tk.setPointerCapture(e.pointerId); tk.classList.add('drag'); };
-    tk.onpointermove = e => {
-      if (!drag) return; tk.style.transform = `translate(${e.clientX - drag.x}px,${e.clientY - drag.y}px) rotate(-4deg)`;
+    tkEl.onpointerdown = e => { if (e.button) return; drag = { x: e.clientX, y: e.clientY }; tkEl.setPointerCapture(e.pointerId); tkEl.classList.add('drag'); };
+    tkEl.onpointermove = e => {
+      if (!drag) return; tkEl.style.transform = `translate(${e.clientX - drag.x}px,${e.clientY - drag.y}px) rotate(-4deg)`;
       const r = reader.getBoundingClientRect(); reader.classList.toggle('near', e.clientX > r.left - 30 && e.clientX < r.right + 30 && e.clientY > r.top - 30 && e.clientY < r.bottom + 30);
     };
-    tk.onpointerup = () => { if (!drag) return; drag = null; tk.classList.remove('drag'); const hit = reader.classList.contains('near'); reader.classList.remove('near'); tk.style.transform = ''; if (hit) tap(); };
+    tkEl.onpointerup = () => { if (!drag) return; drag = null; tkEl.classList.remove('drag'); const hit = reader.classList.contains('near'); reader.classList.remove('near'); tkEl.style.transform = ''; if (hit) tap(); };
     let busy = false;
     async function tap() {
       if (busy) return; busy = true;
-      tk.classList.add('tapping'); reader.classList.add('read');
-      try { await A.trainBoard(); } catch (e) { reader.classList.remove('read'); reader.classList.add('bad'); beep(false); toast(e.message); busy = false; tk.classList.remove('tapping'); return; }
+      tkEl.classList.add('tapping'); reader.classList.add('read');
+      try { await A.trainBoard(p.tid); } catch (e) { reader.classList.remove('read'); reader.classList.add('bad'); beep(false); toast(e.message); busy = false; tkEl.classList.remove('tapping'); return; }
       beep(true);
       const sc = $('#gtScene', B); sc.innerHTML = gateArt(true); sc.classList.add('open');
-      await load(); const n = mine();
-      $('#gtMsg', B).innerHTML = `<p class="gt-ok">삑! 🎉 탑승을 환영합니다. <b>${n.car}호차 ${esc(n.seat)}</b>로 가세요.</p>`;
-      tk.innerHTML = ticketHtml(n, { noActs: true }); tk.classList.add('used');
-      setTimeout(() => { ui.focus = n.id; ui.car = n.car; go('train'); }, 1800);
+      await load(); const n = tk(p.tid); const left = myTickets().filter(t => !t.boarded);
+      $('#gtMsg', B).innerHTML = `<p class="gt-ok">삑! 🎉 탑승을 환영합니다. <b>${n.car}호차 ${esc(n.seat)}</b>로 가세요.</p>${left.length ? `<button type="button" class="tk-big" data-gsel="${esc(left[0].tid)}">🎫 다음 승차권 찍기 (${left.length}장 남음)</button>` : ''}`; $$('[data-gsel]', B).forEach(b => { b.onclick = () => { ui.gate = b.dataset.gsel; gate(B); }; });
+      tkEl.innerHTML = ticketHtml(n, { noActs: true }); tkEl.classList.add('used');
+      if (!left.length) setTimeout(() => { if (ui.tab === 'gate') { ui.focus = n.tid; ui.car = n.car; go('train'); } }, 1800);
     }
   }
   function gateArt(open) {
@@ -309,14 +329,14 @@
 
   /* ====================== 3. 열차 안 ====================== */
   function seatClass(car, seat) {
-    const p = S.bySeat.get(key(car, seat)), my = mine(), c = ['tp-s'];
+    const p = S.bySeat.get(key(car, seat)), c = ['tp-s'];
     if (car === SEALED.car && seat === SEALED.seat) c.push('sealed');
     else if (!p) c.push('vac');
     else if (!p.boarded) c.push('wait');
     if (/[AD]$/.test(seat)) c.push('win');
     if (p && p.role) c.push('crew');
-    if (ui.focus && p && p.id === ui.focus) c.push('focus');
-    if (my && p && p.id === my.id) c.push('me');
+    if (ui.focus != null && p && String(p.tid) === String(ui.focus)) c.push('focus');
+    if (isMine(p)) c.push('me');
     return c.join(' ');
   }
   function stripHtml() {
@@ -336,18 +356,18 @@
       const cell = L => {
         const seat = r + L, p = S.bySeat.get(key(c, seat));
         if (c === SEALED.car && seat === SEALED.seat) return `<button type="button" class="${seatClass(c, seat)}" data-seat="${seat}"><em>${seat}</em><span>🌌 봉인</span></button>`;
-        return `<button type="button" class="${seatClass(c, seat)}" data-seat="${seat}"><em>${seat}${p && !p.boarded ? ' · 탑승 전' : ''}</em><span>${p ? (p.role ? ROLE_ICON[p.role] + ' ' : '') + esc(p.nick) : '빈자리'}</span></button>`;
+        return `<button type="button" class="${seatClass(c, seat)}" data-seat="${seat}"><em>${seat}${p && !p.boarded ? ' 탑승 전' : ''}</em><span>${p ? (p.role ? ROLE_ICON[p.role] + ' ' : '') + esc(p.nick) : '빈자리'}</span></button>`;
       };
       rows += `<div class="tp-row"><b class="tp-rn">${r}</b>${cell('A')}${cell('B')}<span class="tp-aisle2"></span>${cell('C')}${cell('D')}</div>`;
     }
     return `<div class="tp-cartop"><button type="button" class="btn sm" data-prev ${c <= 1 ? 'disabled' : ''}>◀</button>
       <b>${c}호차</b> <small>${clsName(c)}${c === 1 ? ' · 기관차 쪽' : ''}</small>
       <button type="button" class="btn sm" data-next ${c >= S.cars ? 'disabled' : ''}>▶</button>
-      ${my && my.car !== c ? `<button type="button" class="btn sm" data-mycar>내 칸(${my.car}호차)</button>` : ''}</div>
+      ${my ? `<button type="button" class="btn sm" data-mycar>내 좌석${myTickets().length > 1 ? ` (${myTickets().length}장)` : `(${my.car}호차)`}</button>` : ''}</div>
       <div class="tp-head"><span></span><span>A 창가</span><span>B</span><span></span><span>C</span><span>D 창가</span></div><div class="tp-cabin">${rows}</div>`;
   }
   function train(B) {
-    const f = ui.focus ? S.byId.get(ui.focus) : mine();
+    const f = tk(ui.focus) || mine();
     B.innerHTML = `
       <form class="tp-find" id="tpFind"><input id="tpQ" placeholder="@닉네임으로 승객 찾기" autocomplete="off" maxlength="30"><button class="btn primary">🔍 찾기</button></form>
       ${S.list.length ? '' : '<p class="notice">아직 아무도 승차권을 사지 않았어요. 첫 승객이 되어 보세요! <button type="button" class="btn sm" data-go="kiosk">🎫 승차권 사기</button></p>'}
@@ -357,7 +377,7 @@
     $('#tpFind', B).onsubmit = e => {
       e.preventDefault(); const p = findNick($('#tpQ', B).value);
       if (!p) { toast('그 닉네임으로 산 승차권이 없어요.'); return; }
-      ui.focus = p.id; ui.car = p.car; history.replaceState(null, '', '#/train/' + encodeURIComponent(p.nick)); train(B);
+      ui.focus = p.tid; ui.car = p.car; history.replaceState(null, '', '#/train/' + encodeURIComponent(p.nick)); train(B);
     };
     bindCommon(B); bindTrain(B);
     const on = $('.tp-car.on', B); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -371,12 +391,12 @@
     $$('[data-car]', R).forEach(b => { b.onclick = () => { ui.car = +b.dataset.car; redrawCar(); }; });
     $$('[data-prev]', R).forEach(b => { b.onclick = () => { ui.car = Math.max(1, ui.car - 1); redrawCar(); }; });
     $$('[data-next]', R).forEach(b => { b.onclick = () => { ui.car = Math.min(S.cars, ui.car + 1); redrawCar(); }; });
-    $$('[data-mycar]', R).forEach(b => { b.onclick = () => { const p = mine(); if (p) { ui.car = p.car; ui.focus = p.id; redrawCar(); showTicket(p); } }; });
+    $$('[data-mycar]', R).forEach(b => { b.onclick = () => { const mt = myTickets(), i = mt.findIndex(t => t.car === ui.car), p = mt[(i + 1) % mt.length] || mt[0]; if (p) { ui.car = p.car; ui.focus = p.tid; redrawCar(); showTicket(p); } }; });
     $$('[data-seat]', R).forEach(b => {
       b.onclick = () => {
         const seat = b.dataset.seat, p = S.bySeat.get(key(ui.car, seat));
         if (ui.car === SEALED.car && seat === SEALED.seat) { toast('🌌 9호차 9D — 은하로 떠난 승객의 자리예요. 아무도 앉을 수 없어요.'); return; }
-        if (p) { ui.focus = p.id; redrawCar(); showTicket(p); return; }
+        if (p) { ui.focus = p.tid; redrawCar(); showTicket(p); return; }
         toast('빈자리예요. 🎫 승차권 발매에서 이 좌석을 살 수 있어요.');
       };
     });
@@ -384,7 +404,7 @@
 
   /* ====================== 4. 승무원 ====================== */
   function rosterHtml() {
-    const all = [...S.crew.entries()].map(([id, r]) => Object.assign({}, S.byUser.get(id), { role: r }, S.byId.get(id) || {})).filter(p => p.nick);
+    const all = [...S.crew.entries()].map(([id, r]) => Object.assign({}, S.byUser.get(id), { role: r })).filter(p => p.nick);
     const groups = ROLES().map(r => ({ r, ps: all.filter(p => p.role === r) })).filter(g => g.ps.length);
     const staff = S.members.filter(m => m.siteRole === 'admin');
     const mr = myRole();
@@ -395,11 +415,11 @@
       ${staff.length ? `<section><h3>👑 운행 본부 <small>덕질역 운영진</small></h3><div class="tp-chips">${staff.map(chip).join('')}</div></section>` : ''}
       ${groups.length ? groups.map(g => `<section><h3>${ROLE_ICON[g.r]} ${esc(g.r)} <small>${esc(ROLE_NOTE[g.r] || '')} · ${g.ps.length}명</small></h3><div class="tp-chips">${g.ps.map(chip).join('')}</div></section>`).join('')
         : '<p class="muted">아직 승무원이 없어요. 역할을 골라 첫 승무원이 되어 보세요!</p>'}
-      <section><h3>🧳 승객 <small>발권 ${S.list.length}명 · 탑승 ${S.list.filter(p => p.boarded).length}명</small></h3></section></div>`;
+      <section><h3>🧳 승객 <small>${S.riders}명 · 좌석 ${S.list.length}개 · 탑승 ${S.list.filter(p => p.boarded).length}석</small></h3></section></div>`;
   }
-  const chip = p => { const t = S.byId.get(p.id); return `<button type="button" class="tp-chip" data-find="${esc(p.nick)}">${esc(p.nick)} <small>${t ? t.car + '-' + esc(t.seat) : '승차권 없음'}</small></button>`; };
+  const chip = p => { const ts = S.byId.get(p.id) || []; return `<button type="button" class="tp-chip" data-find="${esc(p.nick)}">${esc(p.nick)} <small>${ts.length ? ts[0].car + '-' + esc(ts[0].seat) + (ts.length > 1 ? ` 외 ${ts.length - 1}` : '') : '승차권 없음'}</small></button>`; };
   function bindRoster(R) {
-    $$('[data-find]', R).forEach(b => { b.onclick = () => { const p = findNick(b.dataset.find); if (!p) { toast('아직 승차권이 없는 회원이에요.'); return; } ui.focus = p.id; ui.car = p.car; go('train'); }; });
+    $$('[data-find]', R).forEach(b => { b.onclick = () => { const p = findNick(b.dataset.find); if (!p) { toast('아직 승차권이 없는 회원이에요.'); return; } ui.focus = p.tid; ui.car = p.car; go('train'); }; });
     $$('[data-saverole]', R).forEach(b => {
       b.onclick = async () => {
         const role = $('#tpRole').value;
@@ -412,14 +432,16 @@
   /* ---------- 공용 버튼 ---------- */
   function bindCommon(R) {
     $$('[data-go]', R).forEach(b => { b.onclick = () => go(b.dataset.go); });
+    $$('[data-gate]', R).forEach(b => { b.onclick = () => { ui.gate = b.dataset.gate; go('gate'); }; });
     $$('[data-copy]', R).forEach(b => {
       b.onclick = () => { const u = location.origin + location.pathname + '#/train/' + encodeURIComponent(b.dataset.copy); (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('승차권 주소를 복사했어요.'), () => prompt('주소를 복사하세요', u)); };
     });
     $$('[data-refund]', R).forEach(b => {
       b.onclick = async () => {
-        if (!confirm('승차권을 반환할까요? 좌석이 비워져요.')) return;
-        try { await A.trainRefund(); } catch (e) { toast(e.message); return; }
-        toast('반환했어요. (환불 금액 0원)'); await load(); ui.focus = null; body();
+        const t = tk(b.dataset.refund); if (!t) return;
+        if (!confirm(`${t.car}호차 ${t.seat} 승차권을 반환할까요? 좌석이 비워지고, 쓴 포인트는 돌려받지 못해요.`)) return;
+        try { await A.trainRefund(t.tid); } catch (e) { toast(e.message); return; }
+        toast('반환했어요.'); await load(); ui.focus = null; ui.gate = null; body();
       };
     });
   }
