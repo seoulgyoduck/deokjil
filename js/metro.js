@@ -49,7 +49,7 @@
     let cur = all.includes(saved[L.name]) ? saved[L.name] : (L.name === '수인분당선' && all.includes(legacy) ? legacy : all[Math.floor(all.length / 2)]);
     const [UP, DOWN] = L.dirs || ['상행', '하행'];
     X.setAddr('', L.name + ' 실시간');
-    X.content.innerHTML = `<h2 class="page-title">🚇 수도권 전철 실시간</h2>
+    X.content.innerHTML = `<h2 class="page-title">🚇 수도권 전철 실시간 <a class="btn sm" href="#/metro/map" style="vertical-align:middle">🗺 전체 노선도</a></h2>
       <div class="mt-lines" role="tablist">${lines.map(l => `<a class="mt-chip${l.name === L.name ? ' on' : ''}" style="--lc:${esc(l.color)}" href="#/metro/${encodeURIComponent(l.name)}" role="tab" aria-selected="${l.name === L.name}">${esc(l.name)}</a>`).join('')}</div>
       <div id="mtStatus"></div>
       <form class="row mt-find" id="mtFind"><input class="input" name="q" list="mtList" placeholder="${esc(L.name)} 역 이름" maxlength="20"><datalist id="mtList">${all.map(s => `<option value="${esc(s)}">`).join('')}</datalist><button class="btn primary" type="submit">역 보기</button></form>
@@ -299,5 +299,5 @@
     }, 20000);
   }
   window.addEventListener('hashchange', () => { if (!/^#\/metro/.test(location.hash)) stop(); });
-  window.Metro = { init: ctx => { X = ctx; }, route: async a => { stop(); await view(a ? decodeURIComponent(a) : ''); } };
+  window.Metro = { init: ctx => { X = ctx; }, stop: () => stop(), route: async a => { stop(); await view(a ? decodeURIComponent(a) : ''); } };
 })();

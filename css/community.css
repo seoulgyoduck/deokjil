@@ -413,3 +413,22 @@ button.mt-train { display: inline-flex; flex-direction: column; align-items: fle
 .gb-starr { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
 .gb-sa { min-width: 0; } .gb-sa > small { display: block; } .gb-sa > small small { display: inline; font-size: 12px; }
 .gb-min.sm { font-size: 15px; margin: 0; }
+/* 덕질역 지하철 노선도 (#/metro/map) */
+.mm-find { margin: 6px 0 10px; } .mm-find .input { flex: 1; min-width: 0; }
+.mm-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .mm-legend .mt-chip { cursor: pointer; font: inherit; font-size: 13px; }
+.mm-wrap { position: relative; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--face); }
+.mm-svg { display: block; width: 100%; height: min(74vh, 760px); min-height: 420px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.mm-svg:active { cursor: grabbing; }
+.mm-ln { fill: none; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; transition: opacity .2s; }
+.mm-st { fill: var(--face); stroke-width: 2; cursor: pointer; } .mm-st.ix { stroke: var(--ink); stroke-width: 2.2; }
+.mm-lb { font-size: var(--fs, 11px); fill: var(--ink); paint-order: stroke; stroke: var(--face); stroke-width: 3px; stroke-linejoin: round; cursor: pointer; font-family: var(--font); }
+.mm-lb.ix { font-weight: 700; }
+.mm-svg.far .mm-lb:not(.ix3):not(.end) { display: none; }
+.mm-svg.mid .mm-lb:not(.ix):not(.end) { display: none; }
+.mm-svg.hl .mm-ln:not(.on) { opacity: .12; } .mm-svg.hl .mm-st:not(.on), .mm-svg.hl .mm-lb:not(.on) { opacity: .2; }
+.mm-ring { fill: none; stroke: #e5484d; stroke-width: 3; }
+.mm-zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.mm-zoom .btn { min-width: 36px; font-size: 16px; }
+.mm-info { position: absolute; left: 10px; right: 60px; bottom: 10px; max-width: 420px; padding: 12px 14px !important; }
+.mm-info .mm-name { font-size: 18px; } .mm-ls { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.mm-x { position: absolute; right: 8px; top: 6px; border: 0; background: none; font-size: 16px; color: var(--ink2); cursor: pointer; }
