@@ -59,7 +59,7 @@
       ${L.segments.map((sg, si) => `${sg.name ? `<div class="mt-seg">${esc(sg.name)}</div>` : ''}<ol class="mt-line" data-seg="${si}" style="--lc:${esc(L.color)}">${sg.stations.map(s => `<li data-st="${esc(s)}"><span class="mt-l"></span><button type="button" class="mt-name" data-go="${esc(s)}">${esc(s)}</button><span class="mt-r"></span></li>`).join('')}</ol>`).join('')}
       <div class="sub-title"><span>📋 오늘의 편성제보</span><small>열차를 누르면 제보할 수 있어요 · 제보 +3P</small></div>
       <div id="mtFm"></div>
-      <div class="gb-credit">자료: 서울 열린데이터광장 실시간 지하철 정보 · 열차 위치는 역 기준이에요. 실제 운행과 조금 다를 수 있어요. · 편성은 회원 제보예요.${credit().name ? ` · 열차 그림: <a href="${esc(credit().url || '#')}" target="_blank" rel="noopener">${esc(credit().name)}</a>` : ''}</div>`;
+      <div class="gb-credit">데이터 출처: <a href="https://data.seoul.go.kr/" target="_blank" rel="noopener">서울특별시 열린데이터광장</a> (서울시 지하철 실시간 열차 위치정보·도착정보) · 열차 위치는 역 기준이에요. 실제 운행과 조금 다를 수 있어요. · 편성은 회원 제보예요.${credit().name ? ` · 열차 그림: <a href="${esc(credit().url || '#')}" target="_blank" rel="noopener">${esc(credit().name)}</a>` : ''}</div>`;
     $('#mtFind').onsubmit = e => { e.preventDefault(); const q = norm(e.target.q.value); const s = all.find(x => x === q) || all.find(x => x.includes(q)); if (s) pick(s, true); else alert(L.name + '에 없는 역이에요.'); };
     X.content.querySelectorAll('[data-go]').forEach(b => b.onclick = () => pick(b.dataset.go, false));
     api('/status').then(s => { if (!s.configured) $('#mtStatus').innerHTML = '<div class="msg info">🔧 실시간 지하철 서버의 인증키를 준비하고 있어요. 곧 이용할 수 있어요.</div>'; })
