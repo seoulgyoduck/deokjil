@@ -20,6 +20,15 @@
     if (String(d.note || '').length > 100) throw new Error('메모는 100자까지 쓸 수 있어요.');
   }
 
+  /* 덕질호 승차권 (v33_train_seats.sql) */
+  const TRAIN_ROLES = ['', '기관사', '부기관사', '차장', '객실승무원', '검표원', '홍보실장', '관제사', '정비사', '매점 카트', '철도 사진가', '꼬마 기관사'];
+  function checkSeat(car, seat, role) {
+    if (!TRAIN_ROLES.includes(role || '')) throw new Error('고를 수 없는 역할이에요.');
+    if (car == null) return;
+    if (!(car >= 1 && car <= 40) || !/^([1-9]|1[0-5])[A-D]$/.test(seat)) throw new Error('자리를 확인해 주세요.');
+    if (car === 9 && seat === '9D') throw new Error('9호차 9D는 봉인된 자리예요. 🌌');
+  }
+
   function marketCheck(d) {
     const v = {
       title: String(d.title || '').trim(), category: d.category, price: Math.trunc(Number(d.price)), cond: d.cond, method: d.method,
@@ -55,7 +64,7 @@
 
   /* ====================== 로컬 데모 ====================== */
   function local() {
-    const db = () => { const d = X.db(); ['market', 'marketReviews', 'marketReports', 'routeMarks', 'trips', 'formations'].forEach(k => { d[k] = d[k] || []; }); return d; };
+    const db = () => { const d = X.db(); ['market', 'marketReviews', 'marketReports', 'routeMarks', 'trips', 'formations', 'trainSeats'].forEach(k => { d[k] = d[k] || []; }); return d; };
     const user = id => X.userById(id);
     const row = i => { const m = me(); return Object.assign({}, i, { mine: !!m && i.sellerId === m.id, isBuyer: !!m && i.buyerId === m.id }); };
     return {
@@ -144,6 +153,20 @@
           if (u) { u.points = (u.points || 0) + 3; u.exp = (u.exp || 0) + 3; D.pointLog.push({ userId: m.id, delta: 3, reason: 'formation', ref: r.id, created: new Date().toISOString() }); X.setMe(u); }
         }
         X.save(); return fmOut(r);
+      },
+      async trainPassengers() {
+        const members = X.db().users.filter(u => u.nick && (u.verified || u.role === 'admin' || u.role === 'author'))
+          .map(u => ({ id: u.id, nick: u.nick, joined: u.created || '', siteRole: u.role })).sort((a, b) => String(a.joined).localeCompare(String(b.joined)));
+        return { members, seats: db().trainSeats.slice() };
+      },
+      async trainPick(car, seat, role, keepSeat) {
+        const m = needLogin(); seat = String(seat || '').trim().toUpperCase(); car = car == null ? null : +car; role = role || '';
+        checkSeat(keepSeat ? null : car, seat, role);
+        const T = db().trainSeats; let r = T.find(x => x.userId === m.id);
+        if (!keepSeat && car != null && T.some(x => x.car === car && x.seat === seat && x.userId !== m.id)) throw new Error('이미 다른 승객이 골라 앉은 자리예요.');
+        if (!r) { r = { userId: m.id, car: null, seat: null, role: '' }; T.push(r); }
+        r.role = role; if (!keepSeat) { r.car = car; r.seat = car == null ? null : seat; }
+        r.updated = new Date().toISOString(); X.save(); return Object.assign({}, r);
       },
       async formationDelete(id) { const m = needLogin(); X.db().formations = db().formations.filter(f => !(f.id === id && (f.reporterId === m.id || m.role === 'admin'))); X.save(); }
     };
@@ -246,9 +269,25 @@
         const r = ok(await sb.rpc('report_formation', { p_line: d.line, p_train_no: String(d.trainNo), p_formation: String(d.formation).trim(), p_car_type: String(d.carType || ''), p_station: String(d.station || ''), p_note: String(d.note || '') }));
         return fmOut(Array.isArray(r) ? r[0] : r);
       },
+      async trainPassengers() {
+        const [p, t] = await Promise.all([sb.from('profiles').select('id,nick,role,created_at,verified').not('nick', 'is', null).order('created_at', { ascending: true }).limit(20000),
+          sb.from('train_seats').select('*').limit(20000)]);
+        if (p.error) throw err(p.error);
+        const members = p.data.filter(x => x.verified || x.role === 'admin' || x.role === 'author').map(x => ({ id: x.id, nick: x.nick, joined: x.created_at, siteRole: x.role }));
+        const seats = t.error ? [] : t.data.map(x => ({ userId: x.user_id, car: x.car, seat: x.seat, role: x.role || '', updated: x.updated_at }));
+        return { members, seats, ready: !t.error };
+      },
+      async trainPick(car, seat, role, keepSeat) {
+        needLogin(); seat = String(seat || '').trim().toUpperCase(); car = car == null ? null : +car; role = role || '';
+        checkSeat(keepSeat ? null : car, seat, role);
+        const r = await sb.rpc('pick_train_seat', { p_car: car, p_seat: seat, p_role: role, p_keep_seat: !!keepSeat });
+        if (r.error) { if (/function .* does not exist|schema cache/i.test(r.error.message)) throw new Error('덕질호가 아직 준비되지 않았어요. (v33_train_seats.sql 실행 필요)'); throw err(r.error); }
+        const x = Array.isArray(r.data) ? r.data[0] : r.data; return { userId: x.user_id, car: x.car, seat: x.seat, role: x.role };
+      },
       async formationDelete(id) { needLogin(); ok(await sb.from('formation_reports').delete().eq('id', id)); }
     };
   }
 
   Object.assign(A, A.mode === 'supabase' ? supa() : local());
+  A.TRAIN_ROLES = TRAIN_ROLES;
 })();
