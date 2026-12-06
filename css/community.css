@@ -528,3 +528,10 @@ html[data-theme=dark] .tp-wrap{--tp-win:#2d4766;--tp-seat:#5f7898;--tp-empty:#2a
 .tp-btns{display:flex;gap:6px;flex-wrap:wrap}
 .tp-legend{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0;font-size:.8rem;color:var(--ink2)}
 .tp-legend span{display:flex;align-items:center;gap:5px}.tp-legend .tp-s{width:12px;height:12px;border-radius:3px}
+.tp-home{display:flex;align-items:center;gap:12px;margin:10px 0;padding:12px 16px;border-radius:12px;background:linear-gradient(120deg,#0f2547,#1a4f9c);color:#fff!important;text-decoration:none!important;box-shadow:0 3px 10px rgba(15,37,71,.2)}
+.tp-home:hover{filter:brightness(1.1)}
+.tp-home-ic{font-size:1.8rem}
+.tp-home b{display:block;font-size:1.05rem}.tp-home small{opacity:.85}
+.tp-home>span:nth-child(2){flex:1;min-width:0}
+.tp-home-go{flex:none;background:#f2b632;color:#2a1d00;border-radius:999px;padding:5px 12px;font-weight:700;font-size:.85rem}
+@media (max-width:520px){.tp-home-go{display:none}}

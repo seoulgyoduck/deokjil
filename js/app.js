@@ -134,6 +134,7 @@
         <b>Since. ${esc(C.since)} · 버스·철도를 좋아하는 사람들의 커뮤니티</b>
         <div style="margin-top:6px">${esc(settings.intro).replace(/\n/g, '<br>')}</div>
       </div>
+      <a class="tp-home" href="#/train"><span class="tp-home-ic">🚄</span><span><b>덕질호 승차권</b><small>회원 모두가 한 열차에! 내 좌석과 승차권을 확인하고 승무원이 되어 보세요.</small></span><span class="tp-home-go">내 자리 찾기 ▶</span></a>
       <div class="cols">
         <div>
           <div class="sub-title"><span>📋 최근 글</span><span><a href="#/write">✏️ 글쓰기</a> · <a href="#/board/${esc(C.boards[1] ? C.boards[1].id : 'daily')}">더 보기</a></span></div>
