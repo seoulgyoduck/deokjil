@@ -371,9 +371,10 @@
       else if (p === 'showcase') { buildTree('showcase'); setAddr('', '사진 갤러리'); await window.Showcase.route(a, b); }
       else if (p === 'games') {
         buildTree('games'); setAddr('', '미니게임');
-        if (a === 'subway') { content.innerHTML = '<a class="btn" href="#/games">← 미니게임 목록</a><div id="gmHost"></div>'; window.AdminGames.subway(document.getElementById('gmHost')); }
+        if ((a === 'line' || a === 'chain') && window.MetroGame) { setAddr('', a === 'line' ? '지하철 게임' : '역 끝말잇기'); await window.MetroGame.view(a); }
+        else if (a === 'subway') { content.innerHTML = '<a class="btn" href="#/games">← 미니게임 목록</a><div id="gmHost"></div>'; window.AdminGames.subway(document.getElementById('gmHost')); }
         else content.innerHTML = `<h2 class="page-title">🎮 미니게임</h2><p class="hint">덕질역 승강장에서 잠깐 쉬어 가요. 누구나 플레이할 수 있고, <b>로그인한 회원</b>의 기록은 가입한 닉네임으로 랭킹에 올라가요.</p>
-          <div class="gm-cards"><a class="gm-card" href="#/games/subway"><span class="gm-ic">🚇</span><b>지하철 운전 시뮬레이터</b><small>3호선 양재→수서 · ATC·DSD·PSD까지 실제처럼! 일시정지(P)·랭킹 지원</small></a></div>`;
+          <div class="gm-cards"><a class="gm-card" href="#/games/subway"><span class="gm-ic">🚇</span><b>지하철 운전 시뮬레이터</b><small>3호선 양재→수서 · ATC·DSD·PSD까지 실제처럼! 일시정지(P)·랭킹 지원</small></a>${window.MetroGame ? window.MetroGame.cards() : ''}</div>`;
       }
       else if (p === 'me') { buildTree(''); setAddr('', '내 정보'); window.Member.page(content); }
       else if (window.Community && window.Community.handles(p)) { if (!['user', 'write', 'edit'].includes(p)) buildTree(p); await window.Community.route(p, a, b); }
@@ -464,6 +465,7 @@
     if (window.Todo) window.Todo.init({ content, setAddr, errBox });
     if (window.Exam) window.Exam.init({ content, setAddr, errBox, refreshUser });
     if (window.ChulBTI) window.ChulBTI.init({ content, setAddr });
+    if (window.MetroGame) window.MetroGame.init({ content, setAddr, errBox });
     if (window.Metro) window.Metro.init({ content, setAddr, errBox });
     if (window.Tools) window.Tools.init({ content, setAddr, postsTable, errBox });
     bindChrome(); buildTree('home');

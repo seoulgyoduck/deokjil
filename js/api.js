@@ -399,11 +399,11 @@
       async submitScore(d) {
         if (!isMem()) throw new Error('로그인한 회원만 랭킹에 올릴 수 있어요.');
         db.scores = db.scores || [];
-        const r = { id: uid(), game: 'subway', course: d.course, train: d.train, score: Math.max(0, Math.round(d.score)), grade: String(d.grade || '').slice(0, 4), nick: me.nick, created: new Date().toISOString() };
+        const r = { id: uid(), game: d.game || 'subway', course: d.course, train: d.train, score: Math.max(0, Math.round(d.score)), grade: String(d.grade || '').slice(0, 4), nick: me.nick, created: new Date().toISOString() };
         db.scores.push(r); if (db.scores.length > 500) db.scores = db.scores.slice(-500); save(); return r;
       },
-      async listScores(course, train, limit) {
-        return (db.scores || []).filter(x => x.course === course && x.train === train).sort((a, b) => b.score - a.score || new Date(a.created) - new Date(b.created)).slice(0, limit || 20);
+      async listScores(course, train, limit, game) {
+        return (db.scores || []).filter(x => (x.game || 'subway') === (game || 'subway') && x.course === course && x.train === train).sort((a, b) => b.score - a.score || new Date(a.created) - new Date(b.created)).slice(0, limit || 20);
       },
       async setUserRole(id, role) {
         needAdmin();
@@ -832,12 +832,12 @@
       async showcaseOfPost(postId) { const r = await sb.from('showcase_posts').select('id,status').eq('post_id', String(postId)).maybeSingle(); return r.error ? null : r.data; },
       async likeShowcase(id, on) { const r = await sb.rpc('showcase_like', { pid: id, up: !!on }); if (r.error) throw new Error(authMsg(r.error.message)); },
       async submitScore(d) {
-        const r = await sb.rpc('submit_score', { p_game: 'subway', p_course: d.course, p_train: d.train, p_score: Math.max(0, Math.round(d.score)), p_grade: String(d.grade || '').slice(0, 4) });
+        const r = await sb.rpc('submit_score', { p_game: d.game || 'subway', p_course: d.course, p_train: d.train, p_score: Math.max(0, Math.round(d.score)), p_grade: String(d.grade || '').slice(0, 4) });
         if (r.error) throw new Error(/[가-힣]/.test(r.error.message) ? authMsg(r.error.message) : '점수를 올리지 못했어요. 잠시 뒤에 다시 해 주세요.');
         const x = Array.isArray(r.data) ? r.data[0] : r.data; return { id: x.id, nick: x.nick, score: x.score, created: x.created_at };
       },
-      async listScores(course, train, limit) {
-        const r = await sb.from('game_scores').select('id,nick,score,grade,created_at').eq('game', 'subway').eq('course', course).eq('train', train).order('score', { ascending: false }).order('created_at', { ascending: true }).limit(limit || 20);
+      async listScores(course, train, limit, game) {
+        const r = await sb.from('game_scores').select('id,nick,score,grade,created_at').eq('game', game || 'subway').eq('course', course).eq('train', train).order('score', { ascending: false }).order('created_at', { ascending: true }).limit(limit || 20);
         if (r.error) return [];
         return r.data.map(x => ({ id: x.id, nick: x.nick, score: x.score, grade: x.grade, created: x.created_at }));
       },

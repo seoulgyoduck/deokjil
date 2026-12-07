@@ -865,3 +865,44 @@ html[data-theme=dark] .ex-opt.ans span{background:#14271c}html[data-theme=dark] 
 .cbti-opt.mid.on,.cbti-opt.on{color:var(--ink)}
 .cbti-track i.mid{background:linear-gradient(90deg,var(--brand),var(--sky),var(--brand));opacity:.75}
 .cbti-row.both small{white-space:nowrap}
+
+/* ===== metrogame.js — 지하철 게임 · 역 끝말잇기 ===== */
+.mg-hero,.mg-play,.mg-res{max-width:640px;margin:12px auto 0;padding:20px 16px;text-align:center}
+.mg-big{font-size:52px;line-height:1}
+.mg-hero h2,.mg-res h2{margin:8px 0 6px}
+.mg-res h2 b{color:var(--c,var(--brand))}
+.mg-lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;margin:14px 0}
+.mg-line{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border:2px solid var(--c);border-radius:var(--r-sm,8px);background:var(--face,#fff);color:var(--ink);cursor:pointer;font:inherit}
+.mg-line b{color:var(--c)}.mg-line small{opacity:.7;font-size:12px}
+.mg-line:hover{background:var(--c);color:#fff}.mg-line:hover b{color:#fff}
+.mg-modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.mg-mode{display:flex;flex-direction:column;gap:4px;padding:14px 10px;border:2px solid var(--line);border-radius:var(--r,12px);background:var(--face,#fff);color:var(--ink);cursor:pointer;font:inherit}
+.mg-mode:hover{border-color:var(--brand)}.mg-mode b{font-size:17px}.mg-mode small{opacity:.7}
+.mg-play{border-top:5px solid var(--c,var(--brand))}
+.mg-chant{font-size:15px;margin-bottom:10px}.mg-chant b{color:var(--c)}
+.mg-hud{display:flex;justify-content:space-between;align-items:center;font-size:16px}
+.mg-time{font:700 22px/1 ui-monospace,monospace;min-width:64px;text-align:right}.mg-time.warn{color:#e5484d}
+.mg-tbar{height:8px;border-radius:4px;background:var(--line2,#eee);overflow:hidden;margin:8px 0 12px}
+.mg-tbar i{display:block;height:100%;width:100%;background:var(--c,var(--brand));transition:width .1s linear}
+.mg-in{display:flex;gap:6px}.mg-in .input{flex:1;font-size:17px}
+.mg-msg{min-height:24px;margin:8px 0;font-weight:600}
+.mg-msg.ok{color:#18a058}.mg-msg.bad{color:#e5484d}.mg-msg.dup{color:#d08a00}.mg-msg.hint{color:var(--brand)}
+.mg-chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin:8px 0}
+.mg-chip{padding:3px 9px;border-radius:999px;background:var(--c,var(--brand));color:#fff;font-size:13px;animation:mgPop .25s}
+.mg-chip.miss{background:var(--line2,#eee);color:var(--ink2,#555)}
+@keyframes mgPop{from{transform:scale(.4);opacity:0}}
+.mg-play.shake{animation:mgShake .3s}
+@keyframes mgShake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.mg-log{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:6px 2px;text-align:left}
+.mg-turn{display:flex;align-items:center;gap:6px;max-width:80%;padding:7px 11px;border-radius:14px;background:var(--line2,#eef);animation:mgPop .25s}
+.mg-turn.me{align-self:flex-end;background:var(--brand);color:#fff}
+.mg-dot{width:9px;height:9px;border-radius:50%;display:inline-block;border:1px solid #fff8}
+.mg-need{margin:10px 0 8px;font-size:15px}.mg-need b{color:var(--brand);font-size:20px}
+.mg-missed{margin:10px 0;text-align:left}.mg-missed summary{cursor:pointer;text-align:center}
+.mg-rank{margin-top:12px;text-align:left;border:1px solid var(--line);border-radius:var(--r-sm,8px);padding:10px 12px}
+.mg-rank ol{list-style:none;margin:6px 0 0;padding:0}
+.mg-rank li{display:flex;gap:8px;padding:4px 0;border-top:1px dashed var(--line)}
+.mg-rank li span{width:26px;text-align:center}.mg-rank li em{flex:1;font-style:normal}
+.mg-rank li.me{background:var(--brand-lt,#eef4ff);font-weight:700}
+html[data-theme=dark] .mg-line,html[data-theme=dark] .mg-mode{background:var(--face)}
+@media (max-width:480px){.mg-modes{grid-template-columns:1fr}}
