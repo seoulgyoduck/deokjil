@@ -815,3 +815,45 @@ html[data-theme=dark] .ex-opt.ans span{background:#14271c}html[data-theme=dark] 
 .ae-tbl td{vertical-align:top}.ae-q{font-weight:700}.ae-o{font-size:12px;color:var(--ink2);display:flex;flex-wrap:wrap;gap:2px 10px}
 .ae-ans{color:#1a7f43;font-weight:700}.ae-x{font-size:12px;color:var(--ink2);margin-top:2px}.ae-off{opacity:.55}
 .ae-orow{gap:6px;margin-bottom:4px;align-items:center}
+
+/* ---------- 🧬 철BTI (chulbti.js) ---------- */
+.cbti-hero,.cbti-quiz,.cbti-res{max-width:640px;margin:0 auto;padding:22px 18px;text-align:center}
+.cbti-logo,.cbti-icon{font-size:54px;line-height:1}
+.cbti-hero h2,.cbti-res h2{margin:8px 0 6px;font-size:22px;color:var(--brand-dk)}
+.cbti-hero p{color:var(--ink2);margin:4px 0}
+.cbti-axes{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:14px 0}
+.cbti-axes span{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--brand-lt);color:var(--brand-dk)}
+.cbti-axes i{font-style:normal;opacity:.6;margin:0 2px}
+.cbti-start{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:14px 0 8px}
+.cbti-start .btn{min-height:44px;padding:0 18px;font-size:15px}
+.cbti-start small{opacity:.75;margin-left:4px;font-size:12px}
+.cbti-last{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);font-size:13px}
+.cbti-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:640px;margin:0 auto}
+.cbti-mini{display:flex;flex-direction:column;align-items:center;padding:10px 6px;text-align:center;color:var(--ink)!important;text-decoration:none!important}
+.cbti-mini:hover{border-color:var(--brand)}
+.cbti-mini span{font-size:24px}.cbti-mini b{font-size:13px;letter-spacing:1px;color:var(--brand)}.cbti-mini small{font-size:11px;color:var(--ink2);line-height:1.35}
+.cbti-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--ink2)}
+.cbti-bar{height:6px;border-radius:999px;background:var(--line2);margin:10px 0 18px;overflow:hidden}
+.cbti-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gnb),var(--sky));transition:width .25s}
+.cbti-q{font-size:18px;font-weight:700;margin:6px 0 16px;line-height:1.5;word-break:keep-all}
+.cbti-opts{display:grid;gap:10px}
+.cbti-opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:14px;border:1.5px solid var(--line);border-radius:var(--r);background:var(--face);color:var(--ink);font:inherit;font-size:15px;cursor:pointer;word-break:keep-all;transition:border-color .12s,background .12s}
+.cbti-opt span{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--line2);font-weight:700;font-size:13px}
+.cbti-opt:hover,.cbti-opt:focus-visible{border-color:var(--brand);outline:0}
+.cbti-opt.on{border-color:var(--brand);background:var(--brand-lt)}.cbti-opt.on span{background:var(--brand);color:#fff}
+.cbti-sub{margin:0;color:var(--ink2);font-size:13px}
+.cbti-code{display:inline-block;letter-spacing:2px;color:#fff;background:var(--brand);border-radius:var(--r-sm);padding:0 8px;margin-right:4px}
+.cbti-desc{color:var(--ink);margin:8px auto 14px;max-width:480px;word-break:keep-all}
+.cbti-meter{display:grid;gap:8px;margin:0 auto 14px;max-width:460px}
+.cbti-row{display:grid;grid-template-columns:78px 1fr 78px 36px;align-items:center;gap:6px;font-size:12px;color:var(--ink2)}
+.cbti-row span:first-child{text-align:right}.cbti-row span:nth-child(3){text-align:left}
+.cbti-row span.on{color:var(--brand);font-weight:700}
+.cbti-row small{font-weight:700;color:var(--brand)}
+.cbti-track{height:8px;border-radius:999px;background:var(--line2);overflow:hidden}.cbti-track i{display:block;height:100%;background:var(--brand);border-radius:inherit}
+.cbti-traits{list-style:none;padding:0;margin:0 auto 12px;max-width:420px;text-align:left;font-size:14px}.cbti-traits li{padding:3px 0}
+.cbti-match{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;margin-bottom:10px}
+.cbti-match span{color:var(--ink2)}
+.cbti-go{margin-bottom:12px}
+.cbti-btns{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding-top:12px;border-top:1px solid var(--line)}
+@media (max-width:560px){.cbti-grid{grid-template-columns:repeat(2,1fr)}.cbti-row{grid-template-columns:64px 1fr 64px 32px}.cbti-q{font-size:16px}}
+@media (prefers-reduced-motion:reduce){.cbti-bar i{transition:none}}
