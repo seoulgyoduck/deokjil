@@ -124,13 +124,16 @@
         <p class="ex-score"><b>${res.score}</b> / ${res.total} <small>(합격선 ${res.need || r.PASS[lv]}개)</small></p>
         ${res.late ? '<p class="ex-warn">⏱ 제한 시간을 넘겨서 합격으로 치지 않았어요.</p>' : ''}
         ${res.passed ? `<p>닉네임 옆에 <span class="ex-badge l${lv}">🎓${lv}급</span> 배지가 붙어요.${res.reward ? ` 처음 합격 보상 <b>+${res.reward}P</b>!` : ''}</p>${lv > 1 ? `<p class="hint">이제 ${lv - 1}급에 도전할 수 있어요.</p>` : '<p class="hint">최고 등급 1급 덕후 인증! 🏆</p>'}` : '<p class="hint">해설을 읽고 다시 도전해 보세요.</p>'}
-        <div class="row" style="justify-content:center;gap:8px;margin-top:10px"><a class="btn primary" href="#/exam">🎓 시험장으로</a></div>
+        <div class="row" style="justify-content:center;gap:8px;margin-top:10px"><button type="button" class="btn primary" data-home>🎓 시험장으로</button></div>
       </div>
       <div class="sub-title"><span>📖 채점 · 해설</span></div>
       <ol class="ex-qs">${(res.review || []).map((q, i) => { const ok = q.pick != null && +q.pick === q.ans; return `<li class="ex-q raised ${ok ? 'right' : 'wrong'}">
         <p class="ex-qt"><b>${ok ? '⭕' : '❌'} Q${i + 1}.</b> ${esc(q.q)}</p>
         <div class="ex-opts">${q.opts.map((o, j) => `<div class="ex-opt r${j === q.ans ? ' ans' : ''}${q.pick != null && j === +q.pick && j !== q.ans ? ' bad' : ''}"><span><i>${'①②③④⑤'[j]}</i> ${esc(o)}${j === q.ans ? ' <b>정답</b>' : q.pick != null && j === +q.pick ? ' <small>내 답</small>' : ''}</span></div>`).join('')}</div>
         ${q.explain ? `<p class="ex-ex">💡 ${esc(q.explain)}</p>` : ''}${q.pick == null ? '<p class="ex-warn">안 푼 문제예요.</p>' : ''}</li>`; }).join('')}</ol>`;
+    // 이미 #/exam 주소라 링크로는 화면이 안 바뀌어요. 버튼으로 첫 화면을 다시 그려요.
+    X.content.insertAdjacentHTML('beforeend', '<div class="row" style="justify-content:center;margin:14px 0"><button type="button" class="btn primary" data-home>🎓 시험장으로</button></div>');
+    X.content.querySelectorAll('[data-home]').forEach(b => b.onclick = () => { view(); window.scrollTo(0, 0); });
     X.content.scrollTop = 0; window.scrollTo(0, 0);
   }
 
