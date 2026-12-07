@@ -32,6 +32,11 @@
     fare: x.fare || 0, paid: x.paid_at ?? x.paid ?? null, boarded: x.boarded_at ?? x.boarded ?? null });
   const trainPrice = n => n <= 1 ? 0 : n === 2 ? 10 : n === 3 ? 15 : 30;     // v35 train_ticket_price 와 같게
 
+  /* 할 일 (v39_todos.sql) */
+  const TODO_MAX = 200, TODO_LIMIT = 500;
+  const todoClean = list => (list || []).map(x => String(x || '').replace(/^\s*(?:[-*•□☐✓✔]|\[[ xX]?\]|\d+[.)])\s*/, '').trim().slice(0, TODO_MAX)).filter(Boolean);
+  const todoOut = t => ({ id: t.id, text: t.text, done: !!t.done, created: t.created_at ?? t.created });
+
   function marketCheck(d) {
     const v = {
       title: String(d.title || '').trim(), category: d.category, price: Math.trunc(Number(d.price)), cond: d.cond, method: d.method,
@@ -140,6 +145,21 @@
       },
       async routeMarkDel(kind, key) { const m = needLogin(); X.db().routeMarks = db().routeMarks.filter(r => !(r.userId === m.id && r.kind === kind && r.key === String(key).toLowerCase())); X.save(); },
       async trips() { const m = needLogin(); return db().trips.filter(t => t.userId === m.id).sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created)); },
+      async todoList() { const m = needLogin(); return (db().todos || []).filter(t => t.userId === m.id).sort((a, b) => new Date(b.created) - new Date(a.created)).map(todoOut); },
+      async todoAdd(texts) {
+        const m = needLogin(), rows = todoClean(texts); if (!rows.length) throw new Error('할 일을 적어 주세요.');
+        const d = db(); d.todos = d.todos || [];
+        if (d.todos.filter(t => t.userId === m.id).length + rows.length > TODO_LIMIT) throw new Error(`할 일은 ${TODO_LIMIT}개까지 둘 수 있어요. 끝난 일을 지워 주세요.`);
+        const now = Date.now(); rows.forEach((text, i) => d.todos.push({ id: X.uid(), userId: m.id, text, done: false, created: new Date(now + rows.length - i).toISOString() })); X.save(); return rows.length;
+      },
+      async todoSet(id, v) {
+        const m = needLogin(), t = (db().todos || []).find(x => x.id === id && x.userId === m.id); if (!t) throw new Error('할 일을 찾을 수 없어요.');
+        if ('done' in v) t.done = !!v.done;
+        if ('text' in v) { const x = todoClean([v.text])[0]; if (!x) throw new Error('내용을 적어 주세요.'); t.text = x; }
+        X.save(); return todoOut(t);
+      },
+      async todoDelete(id) { const m = needLogin(); const d = db(); d.todos = (d.todos || []).filter(t => !(t.id === id && t.userId === m.id)); X.save(); },
+      async todoClearDone() { const m = needLogin(); const d = db(); d.todos = (d.todos || []).filter(t => !(t.userId === m.id && t.done)); X.save(); },
       async tripAdd(d) { const m = needLogin(); const t = Object.assign(cleanTrip(d), { id: X.uid(), userId: m.id, created: new Date().toISOString() }); db().trips.push(t); X.save(); return t; },
       async tripDel(id) { const m = needLogin(); X.db().trips = db().trips.filter(t => !(t.userId === m.id && t.id === id)); X.save(); },
 
@@ -335,7 +355,20 @@
         return r.data;
       },
       async trainRole(role) { needLogin(); if (!TRAIN_ROLES.includes(role || '')) throw new Error('고를 수 없는 역할이에요.'); await trainRpc('set_train_role', { p_role: role || '' }); },
-      async formationDelete(id) { needLogin(); ok(await sb.from('formation_reports').delete().eq('id', id)); }
+      async formationDelete(id) { needLogin(); ok(await sb.from('formation_reports').delete().eq('id', id)); },
+      async todoList() { needLogin(); return ok(await sb.from('todos').select('*').order('created_at', { ascending: false }).limit(TODO_LIMIT)).map(todoOut); },
+      async todoAdd(texts) {
+        needLogin(); const rows = todoClean(texts); if (!rows.length) throw new Error('할 일을 적어 주세요.');
+        const now = Date.now(); ok(await sb.from('todos').insert(rows.map((text, i) => ({ text, created_at: new Date(now + rows.length - i).toISOString() })))); return rows.length;
+      },
+      async todoSet(id, v) {
+        needLogin(); const u = {};
+        if ('done' in v) u.done = !!v.done;
+        if ('text' in v) { const x = todoClean([v.text])[0]; if (!x) throw new Error('내용을 적어 주세요.'); u.text = x; }
+        return todoOut(ok(await sb.from('todos').update(u).eq('id', id).select().single()));
+      },
+      async todoDelete(id) { needLogin(); ok(await sb.from('todos').delete().eq('id', id)); },
+      async todoClearDone() { needLogin(); const m = me(); ok(await sb.from('todos').delete().eq('done', true).eq('user_id', m.id)); }
     };
   }
 
