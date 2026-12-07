@@ -71,7 +71,7 @@
 
     return Object.assign(common, {
       async profileMap() {
-        const m = new Map(); X.db().users.forEach(u => m.set(u.id, { nick: u.nick, role: u.role, points: u.points || 0, exp: u.exp || 0, title: u.title || '', nameColor: u.nameColor || '' })); return m;
+        const m = new Map(); X.db().users.forEach(u => m.set(u.id, { id: u.id, nick: u.nick, role: u.role, points: u.points || 0, exp: u.exp || 0, title: u.title || '', nameColor: u.nameColor || '' })); return m;
       },
       async getProfile(nick) {
         const u = X.db().users.find(x => x.nick && x.nick.toLowerCase() === String(nick || '').toLowerCase()); if (!u) return null;
@@ -200,7 +200,7 @@
     return Object.assign(common, {
       async profileMap() {
         const r = await sb.from('profiles').select(PCOLS);
-        const m = new Map(); (r.data || []).forEach(x => m.set(x.id, { nick: x.nick, role: x.role, points: x.points || 0, exp: x.exp || 0, title: x.title || '', nameColor: x.name_color || '' })); return m;
+        const m = new Map(); (r.data || []).forEach(x => m.set(x.id, { id: x.id, nick: x.nick, role: x.role, points: x.points || 0, exp: x.exp || 0, title: x.title || '', nameColor: x.name_color || '' })); return m;
       },
       async getProfile(nick) {
         const p = ok(await sb.from('profiles').select(PCOLS + ',avatar,bio,created_at,suspended_until').ilike('nick', String(nick || '').replace(/[%_\\]/g, '\\$&')).maybeSingle());

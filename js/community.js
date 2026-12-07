@@ -41,7 +41,7 @@
     const role = p ? p.role : '';
     const mark = role === 'admin' ? '👑 ' : role === 'author' ? '✍ ' : '';
     const color = p && /^#[0-9a-f]{6}$/i.test(p.nameColor) ? ` style="color:${p.nameColor}"` : '';
-    const cert = window.Exam ? window.Exam.badge(p ? p.id : id) : '';
+    const cert = window.Exam ? window.Exam.badge(id || (p && p.id)) : '';
     const inner = `${p ? gradeIcon(p.exp) : ''}${mark}<b class="cm-nick"${color}>${esc(nick)}</b>${cert}${p && p.title && !opt.noTitle ? ` <span class="cm-title">${esc(p.title)}</span>` : ''}`;
     return opt.noLink || !p ? `<span class="cm-who">${inner}</span>` : `<a class="cm-who" href="#/user/${encodeURIComponent(nick)}">${inner}</a>`;
   }

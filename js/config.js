@@ -20,7 +20,8 @@ window.SITE_CONFIG = {
     { id: 'bus',    name: '버스 탑사기', icon: '🚌', desc: '노선버스를 타 본 이야기' },
     { id: 'rail',   name: '철도 탑승기', icon: '🚆', desc: '열차·지하철 탑승 후기' },
     { id: 'photo',  name: '출사기',     icon: '📷', desc: '사진 찍으러 다닌 기록' },
-    { id: 'talk',   name: '교통 잡담',  icon: '💬', desc: '소식, 떡밥, 생각' }
+    { id: 'talk',   name: '교통 잡담',  icon: '💬', desc: '소식, 떡밥, 생각' },
+    { id: 'qna',    name: '질문 게시판', icon: '❓', desc: '궁금한 걸 묻고, 좋은 답변은 채택해요' }
   ],
 
   /* 금칙어 기본값 (관리자 센터 > 설정에서 언제든 수정 가능)
