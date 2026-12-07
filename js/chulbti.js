@@ -1,9 +1,9 @@
 /* ==========================================================
    chulbti.js — 🧬 철BTI (#/bti, 결과 공유 #/bti/TNPI)
-   버스·철도 덕후 성향 검사. 네 가지 축 × 두 성향 = 16유형.
+   버스·철도 덕후 성향 검사. 네 가지 축 = 24유형(첫 축은 버스·철도가 비슷하면 X 버철 겸업). 5지선다(+2 +1 0 -1 -2).
      T 철도파 / B 버스파 · N 신형파 / O 구형파 · P 계획파 / F 즉흥파 · I 혼덕 / E 같이덕
    문제 은행(축마다 10문항, 모두 40문항)에서 축마다 똑같이 무작위로 뽑고(빠른 3개·정밀 5개),
-   문제 순서와 보기 순서도 섞어요. 축마다 홀수 문항이라 동점이 없어요.
+   문제 순서와 위아래 보기 순서도 섞어요. 동점이면 마지막으로 기운 쪽으로 정해요.
    서버 저장 없음: 마지막 결과만 이 브라우저(localStorage 'deokjil_bti')에 기억해요.
    ========================================================== */
 (function () {
@@ -14,7 +14,7 @@
   let X = null;
 
   const AXES = [
-    { a: 'T', b: 'B', an: '철도파', bn: '버스파', ai: '🚆', bi: '🚌' },
+    { a: 'T', b: 'B', an: '철도파', bn: '버스파', ai: '🚆', bi: '🚌', mid: 'X', mn: '버철 겸업', mi: '🔀' },   // 둘 다 좋아하면 X
     { a: 'N', b: 'O', an: '신형파', bn: '구형파', ai: '✨', bi: '📻' },
     { a: 'P', b: 'F', an: '계획파', bn: '즉흥파', ai: '🗓', bi: '🎲' },
     { a: 'I', b: 'E', an: '혼덕', bn: '같이덕', ai: '🎧', bi: '🎉' }
@@ -89,6 +89,14 @@
     BOPI: ['🛠', '단종 차량 아카이버', '곧 사라질 구형 버스와 옛 노선을 꼼꼼히 기록하는 수집가. 차량 번호와 연식 기록이 남다르게 정확해요.', ['단종 차량 목록 보유', '옛 노선도 수집', '차량 번호 기록장'], ['#/exam', '🎓 덕력 검정'], 'BNFE'],
     BOPE: ['🚍', '옛 노선 이야기꾼', '버스 노선이 어떻게 바뀌어 왔는지 들려주는 역사 해설가. 함께 타면 노선의 과거까지 알게 돼요.', ['"이 노선 예전 번호는…"', '노선 변천사 글 작성', '덕메 질문 답변왕'], ['#/board/qna', '❓ 질문 게시판'], 'BNFI'],
     BOFI: ['🍂', '골목 마을버스 산책자', '구형 버스와 골목 노선을 따라 혼자 천천히 다니는 감성파. 작은 마을버스의 매력을 누구보다 잘 알아요.', ['마을버스 순례', '정류장 이름 수집', '버스 창밖 사진'], ['#/board/photo', '📷 출사기'], 'BNPE'],
+    XNPI: ['🔀', '환승 동선 설계자', '지하철과 버스를 가리지 않고 엮어서 가장 빠른 길을 혼자 설계하는 올라운더. 신형 열차·버스 소식도 둘 다 챙겨요.', ['전철+버스 최단 환승 경로 마스터', '빠른환승 칸·정류장 위치 다 앎', '교통 앱 즐겨찾기가 꽉 참'], ['#/metro/map', '🗺 전철 노선도 길찾기'], 'XOFE'],
+    XNPE: ['🧭', '통합 원정 기획자', '신규 전철 개통과 새 광역버스 노선을 한 번에 묶어 원정 코스를 짜는 리더. 덕메들은 그냥 따라오기만 하면 돼요.', ['"오전엔 GTX, 오후엔 M버스!"', '환승 할인까지 계산한 일정표', '원정 후기 글 작성 담당'], ['#/train', '🚄 덕질호 승차권'], 'XOFI'],
+    XNFI: ['🛤', '올라운더 탐험가', '오는 대로 타는 자유로운 겸업 덕후. 처음 보는 신형 버스든 새 전동차든 끌리면 일단 타고 혼자 기록해요.', ['버스 종점에서 전철로 갈아타 귀가', '신차는 장르 불문 일단 탑승', '혼자 하는 즉흥 교통 여행'], ['#/bus', '🚌 수도권 버스'], 'XOPE'],
+    XNFE: ['🎪', '버철 축제 반장', '버스든 철도든 새 소식이 뜨면 친구들을 불러 모으는 분위기 메이커. 개통식 현장엔 늘 이 사람이 있어요.', ['개통식·출고식 단골', '단톡방 실시간 중계', '버스·열차 인증샷 둘 다 필수'], ['#/showcase', '📸 사진 갤러리'], 'XOPI'],
+    XOPI: ['🗃', '교통 박물관 큐레이터', '사라져 가는 구형 열차와 버스를 가리지 않고 꼼꼼히 기록하는 아카이브형 겸업 덕후. 옛 노선도·승차권 수집가예요.', ['은퇴 차량 목록이 철도·버스 둘 다', '옛 노선도·승차권 보관함', '혼자 조용히 마지막 운행 기록'], ['#/exam', '🎓 덕력 검정 1급 도전'], 'XNFE'],
+    XOPE: ['📚', '교통사 이야기꾼', '철도와 버스의 옛날이야기를 모두 들려주는 해설가. 함께 다니면 노선 하나하나의 역사까지 알게 돼요.', ['"이 노선은 원래 전차 길이었어"', '교통 역사 글 연재', '질문 게시판 답변왕 후보'], ['#/board/qna', '❓ 질문 게시판'], 'XNFI'],
+    XOFI: ['🚏', '환승역 산책자', '오래된 역과 정류장 사이를 혼자 천천히 걷고 타는 감성파. 간이역 앞 마을버스 같은 풍경을 제일 좋아해요.', ['역 앞 버스정류장 사진 수집', '완행열차 + 마을버스 여행', '조용한 혼자 여행 기록'], ['#/board/photo', '📷 출사기'], 'XNPE'],
+    XOFE: ['🎠', '레트로 교통 소풍단', '구형 열차든 옛 버스든 "곧 없어진대!" 한마디에 친구들과 떠나는 즉흥 소풍파. 추억 사진이 제일 많아요.', ['마지막 운행 소풍 단골', '열차·버스 갈아타는 즉흥 코스', '단체 사진과 웃긴 후기'], ['#/board/daily', '📓 일상글'], 'XNPI'],
     BOFE: ['🎺', '디젤버스 응원단', '엔진 소리 우렁찬 옛 버스가 좋아서 친구들과 불쑥 떠나는 즉흥파. 은퇴 전 마지막 운행에는 꼭 함께해요.', ['구형차 마지막 운행 응원', '즉흥 버스 소풍', '시끌벅적 후기'], ['#/guestbook', '📖 방명록'], 'BNPI']
   };
   const typeOf = code => { const t = TYPES[code]; return t && { code, icon: t[0], name: t[1], desc: t[2], traits: t[3], go: t[4], match: t[5] }; };
@@ -108,36 +116,43 @@
       <div class="cbti-hero raised">
         <div class="cbti-logo">🧬</div>
         <h2>철BTI 검사</h2>
-        <p>나는 어떤 버스·철도 덕후일까? 네 가지 성향으로 알아보는 <b>16가지 덕후 유형</b>!</p>
-        <div class="cbti-axes">${AXES.map(x => `<span>${x.ai} ${x.an} <i>vs</i> ${x.bi} ${x.bn}</span>`).join('')}</div>
+        <p>나는 어떤 버스·철도 덕후일까? 네 가지 성향으로 알아보는 <b>${Object.keys(TYPES).length}가지 덕후 유형</b>! 버스·철도 둘 다 좋아하면 🔀 <b>버철 겸업</b>으로 나와요.</p>
+        <div class="cbti-axes">${AXES.map(x => `<span>${x.ai} ${x.an} <i>vs</i> ${x.bi} ${x.bn}${x.mid ? ` <i>또는</i> ${x.mi} ${x.mn}` : ''}</span>`).join('')}</div>
         <div class="cbti-start">
           <button type="button" class="btn primary" data-n="3">⚡ 빠른 검사 <small>12문항</small></button>
           <button type="button" class="btn" data-n="5">🔬 정밀 검사 <small>20문항</small></button>
         </div>
-        <p class="hint">문제 은행 ${BANK.reduce((a, x) => a + x.length, 0)}문항에서 매번 무작위로 나와요. 다시 할 때마다 문제가 달라져요.</p>
+        <p class="hint">문항마다 5개 중에서 골라요. 둘 다 좋으면 가운데 "둘 다 / 반반"을 고르면 돼요.<br>문제 은행 ${BANK.reduce((a, x) => a + x.length, 0)}문항에서 매번 무작위로 나와요. 다시 할 때마다 문제가 달라져요.</p>
         ${lt ? `<div class="cbti-last">내 마지막 결과 <a href="#/bti/${lt.code}"><b>${lt.icon} ${lt.code}</b> ${esc(lt.name)}</a></div>` : ''}
       </div>
-      <div class="sub-title"><span>🧩 16가지 유형</span></div>
+      <div class="sub-title"><span>🧩 ${Object.keys(TYPES).length}가지 유형</span></div>
       <div class="cbti-grid">${Object.keys(TYPES).map(c => { const t = typeOf(c); return `<a class="cbti-mini raised" href="#/bti/${c}"><span>${t.icon}</span><b>${c}</b><small>${esc(t.name)}</small></a>`; }).join('')}</div>`;
     X.content.querySelectorAll('[data-n]').forEach(b => b.onclick = () => quiz(+b.dataset.n));
   }
 
+  /* 5지선다: 앞 성향 쪽 점수 +2(완전) +1(가까움) 0(둘 다/반반) -1 -2 */
   function quiz(per) {
-    const qs = shuffle(BANK.flatMap((list, ax) => shuffle(list).slice(0, per).map(q => ({ ax, q: q[0], opts: shuffle([[q[1], 0], [q[2], 1]]) }))));
+    const qs = shuffle(BANK.flatMap((list, ax) => shuffle(list).slice(0, per).map(q => ({ ax, q: q[0], a: q[1], b: q[2], flip: Math.random() < 0.5 }))));
     const pick = new Array(qs.length).fill(null);
     let i = 0;
     X.setAddr('', '철BTI 검사 중');
     const draw = () => {
       const q = qs[i];
+      const top = q.flip ? q.b : q.a, bot = q.flip ? q.a : q.b, sg = q.flip ? -1 : 1;   // 위에 보이는 문장 쪽이 +
+      const opts = [
+        [2 * sg, '완전 나', top, 'strong'], [1 * sg, '', '1번 쪽에 조금 더 가까워요', ''],
+        [0, '', AXES[q.ax].mid ? '둘 다 좋아요 / 반반이에요' : '반반이에요 / 잘 모르겠어요', 'mid'],
+        [-1 * sg, '', '5번 쪽에 조금 더 가까워요', ''], [-2 * sg, '완전 나', bot, 'strong']
+      ];
       X.content.innerHTML = `
         <div class="cbti-quiz raised">
           <div class="cbti-top"><button type="button" class="btn sm" data-back${i ? '' : ' disabled'}>← 이전</button><span>${i + 1} / ${qs.length}</span><button type="button" class="btn sm" data-quit>그만하기</button></div>
           <div class="cbti-bar"><i style="width:${Math.round(i / qs.length * 100)}%"></i></div>
           <p class="cbti-q">Q${i + 1}. ${esc(q.q)}</p>
-          <div class="cbti-opts">${q.opts.map(([t, side], k) => `<button type="button" class="cbti-opt${pick[i] === side ? ' on' : ''}" data-side="${side}"><span>${'AB'[k]}</span>${esc(t)}</button>`).join('')}</div>
+          <div class="cbti-opts">${opts.map(([v, tag, t, cls], k) => `<button type="button" class="cbti-opt ${cls}${pick[i] === v ? ' on' : ''}" data-v="${v}"><span>${k + 1}</span><em>${esc(t)}</em>${tag ? `<small>${tag}</small>` : ''}</button>`).join('')}</div>
         </div>`;
-      X.content.querySelectorAll('[data-side]').forEach(b => b.onclick = () => {
-        pick[i] = +b.dataset.side; b.classList.add('on');
+      X.content.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+        pick[i] = +b.dataset.v; X.content.querySelectorAll('.cbti-opt.on').forEach(o => o.classList.remove('on')); b.classList.add('on');
         setTimeout(() => { if (i < qs.length - 1) { i++; draw(); } else finish(); }, 180);
       });
       X.content.querySelector('[data-back]').onclick = () => { if (i) { i--; draw(); } };
@@ -145,10 +160,14 @@
       const first = X.content.querySelector('.cbti-opt'); if (first) first.focus({ preventScroll: true });
     };
     const finish = () => {
-      const score = AXES.map(() => [0, 0]);
-      qs.forEach((q, k) => { score[q.ax][pick[k]]++; });
-      const code = AXES.map((x, k) => score[k][0] > score[k][1] ? x.a : x.b).join('');
-      const pct = score.map(([a, b]) => Math.round(a / (a + b) * 100));
+      const sum = AXES.map(() => 0), n = AXES.map(() => 0), last = AXES.map(() => 0);
+      qs.forEach((q, k) => { sum[q.ax] += pick[k]; n[q.ax]++; if (pick[k]) last[q.ax] = pick[k]; });
+      const code = AXES.map((x, k) => {
+        if (x.mid && Math.abs(sum[k]) / (2 * n[k]) < 0.25) return x.mid;      // 버스·철도 비슷하면 겸업
+        if (sum[k]) return sum[k] > 0 ? x.a : x.b;
+        return last[k] < 0 ? x.b : x.a;                                       // 동점이면 마지막으로 기운 쪽
+      }).join('');
+      const pct = sum.map((v, k) => Math.round((v + 2 * n[k]) / (4 * n[k]) * 100));
       store({ code, pct, at: new Date().toISOString() });
       result(code, pct, true);
     };
@@ -165,8 +184,10 @@
         <div class="cbti-icon">${t.icon}</div>
         <h2><span class="cbti-code">${code}</span> ${esc(t.name)}</h2>
         <p class="cbti-desc">${esc(t.desc)}</p>
-        <div class="cbti-meter">${AXES.map((x, k) => { const own = code[k] === x.a, v = pct ? pct[k] : (own ? 100 : 0);
-          return `<div class="cbti-row"><span class="${own ? 'on' : ''}">${x.ai} ${x.an}</span><div class="cbti-track"><i style="width:${own ? v : 100 - v}%${own ? '' : ';margin-left:auto'}"></i></div><span class="${own ? '' : 'on'}">${x.bn} ${x.bi}</span>${pct ? `<small>${own ? v : 100 - v}%</small>` : ''}</div>`; }).join('')}</div>
+        <div class="cbti-meter">${AXES.map((x, k) => {
+          const mid = x.mid && code[k] === x.mid, own = code[k] === x.a, v = pct ? pct[k] : (mid ? 50 : own ? 100 : 0);
+          const bar = mid ? `<i class="mid" style="width:100%"></i>` : `<i style="width:${own ? v : 100 - v}%${own ? '' : ';margin-left:auto'}"></i>`;
+          return `<div class="cbti-row${mid ? ' both' : ''}"><span class="${own || mid ? 'on' : ''}">${x.ai} ${x.an}</span><div class="cbti-track">${bar}</div><span class="${own ? '' : 'on'}">${x.bn} ${x.bi}</span>${mid ? `<small>${x.mi} 겸업</small>` : pct ? `<small>${own ? v : 100 - v}%</small>` : ''}</div>`; }).join('')}</div>
         <ul class="cbti-traits">${t.traits.map(s => `<li>✔ ${esc(s)}</li>`).join('')}</ul>
         <div class="cbti-match"><span>💞 찰떡 궁합</span><a href="#/bti/${m.code}">${m.icon} <b>${m.code}</b> ${esc(m.name)}</a></div>
         <div class="cbti-go"><a class="btn" href="${t.go[0]}">${t.go[1]} 추천</a></div>
@@ -187,7 +208,7 @@
     };
     const post = c.querySelector('[data-post]');
     if (post) post.onclick = () => {
-      const body = `철BTI 검사 결과 **${code} ${t.icon} ${t.name}** 나왔어요!\n\n> ${t.desc}\n\n${AXES.map((x, k) => `- ${code[k] === x.a ? x.ai + ' ' + x.an : x.bi + ' ' + x.bn}${pct ? ` (${code[k] === x.a ? pct[k] : 100 - pct[k]}%)` : ''}`).join('\n')}\n\n찰떡 궁합은 ${m.code} ${m.name} 이래요. 여러분은 뭐 나왔어요?\n\n${shareUrl(code)}`;
+      const body = `철BTI 검사 결과 **${code} ${t.icon} ${t.name}** 나왔어요!\n\n> ${t.desc}\n\n${AXES.map((x, k) => `- ${code[k] === x.mid ? x.mi + ' ' + x.mn + ' (' + x.an + '·' + x.bn + ' 둘 다)' : (code[k] === x.a ? x.ai + ' ' + x.an : x.bi + ' ' + x.bn) + (pct ? ` (${code[k] === x.a ? pct[k] : 100 - pct[k]}%)` : '')}`).join('\n')}\n\n찰떡 궁합은 ${m.code} ${m.name} 이래요. 여러분은 뭐 나왔어요?\n\n${shareUrl(code)}`;
       try { localStorage.setItem('deokjil_mdraft_new', JSON.stringify({ board: 'daily', title: `나의 철BTI는 ${code} ${t.name}!`, body })); } catch (e) {}
       location.hash = '#/write/daily';
     };

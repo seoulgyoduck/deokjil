@@ -857,3 +857,11 @@ html[data-theme=dark] .ex-opt.ans span{background:#14271c}html[data-theme=dark] 
 .cbti-btns{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding-top:12px;border-top:1px solid var(--line)}
 @media (max-width:560px){.cbti-grid{grid-template-columns:repeat(2,1fr)}.cbti-row{grid-template-columns:64px 1fr 64px 32px}.cbti-q{font-size:16px}}
 @media (prefers-reduced-motion:reduce){.cbti-bar i{transition:none}}
+.cbti-opt em{flex:1;font-style:normal}
+.cbti-opt small{flex:none;font-size:11px;font-weight:700;color:var(--brand);background:var(--brand-lt);border-radius:999px;padding:1px 8px}
+.cbti-opt.strong{font-weight:700}
+.cbti-opt:not(.strong):not(.mid){padding:10px 14px;color:var(--ink2);font-size:14px}
+.cbti-opt.mid{border-style:dashed;color:var(--ink2);font-size:14px;padding:10px 14px}
+.cbti-opt.mid.on,.cbti-opt.on{color:var(--ink)}
+.cbti-track i.mid{background:linear-gradient(90deg,var(--brand),var(--sky),var(--brand));opacity:.75}
+.cbti-row.both small{white-space:nowrap}
