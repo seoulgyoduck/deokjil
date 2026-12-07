@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>덕질역 할 일</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Pretendard","Noto Sans KR",sans-serif;background:#f2f4f6;color:#191f28;min-height:100vh;display:flex;justify-content:center;padding:20px 14px}
+  .wrap{width:100%;max-width:460px}
+  .card{background:#fff;border-radius:18px;padding:22px;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+  h1{font-size:21px;margin:0 0 4px}
+  .sub{color:#6b7684;font-size:13px;margin:0 0 18px}
+  input[type=text],input[type=password]{width:100%;padding:13px 14px;border:1px solid #d9dde2;border-radius:12px;font-size:15px;margin-bottom:10px;outline:none;background:#fff}
+  input:focus{border-color:#3182f6}
+  button{font:inherit;cursor:pointer;border:0}
+  .primary{width:100%;padding:13px;background:#3182f6;color:#fff;border-radius:12px;font-size:15px;font-weight:600}
+  .primary:disabled{opacity:.6}
+  .msg{color:#e5484d;font-size:13px;min-height:18px;margin:8px 0 0}
+  .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .top .who{font-size:13px;color:#6b7684}
+  .link{background:none;color:#6b7684;font-size:13px;text-decoration:underline;padding:0}
+  .add{display:flex;gap:8px;margin-bottom:14px}
+  .add input{margin:0;flex:1}
+  .add button{padding:0 18px;background:#3182f6;color:#fff;border-radius:12px;font-weight:600}
+  textarea{width:100%;padding:13px 14px;border:1px solid #d9dde2;border-radius:12px;font:inherit;font-size:15px;margin-bottom:10px;outline:none;resize:vertical}
+  textarea:focus{border-color:#3182f6}
+  .tabs{display:flex;gap:6px;margin-bottom:10px}
+  .tabs button{padding:6px 12px;border-radius:999px;background:#eef0f3;color:#4e5968;font-size:13px}
+  .tabs button.on{background:#191f28;color:#fff}
+  ul{list-style:none;margin:0;padding:0}
+  li{display:flex;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid #f0f1f3}
+  li:last-child{border-bottom:0}
+  li input[type=checkbox]{width:20px;height:20px;accent-color:#3182f6;flex:none}
+  li span{flex:1;word-break:break-all;font-size:15px}
+  li.done span{color:#b0b8c1;text-decoration:line-through}
+  li .del{background:none;color:#b0b8c1;font-size:18px;padding:2px 6px}
+  .empty{text-align:center;color:#8b95a1;padding:28px 0;font-size:14px}
+  .foot{display:flex;justify-content:space-between;margin-top:12px;font-size:12px;color:#8b95a1}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="loginView" class="card hide">
+    <h1>🚉 덕질역 할 일</h1>
+    <p class="sub">덕질역 계정으로 로그인하세요</p>
+    <input id="idIn" type="text" placeholder="닉네임 또는 이메일" autocomplete="username">
+    <input id="pwIn" type="password" placeholder="비밀번호" autocomplete="current-password">
+    <button id="loginBtn" class="primary">로그인</button>
+    <p id="loginMsg" class="msg"></p>
+  </div>
+
+  <div id="appView" class="card hide">
+    <div class="top">
+      <h1 style="margin:0">할 일</h1>
+      <div><span class="who" id="who"></span> <button class="link" id="logoutBtn">로그아웃</button></div>
+    </div>
+    <form class="add" id="addForm">
+      <input id="newIn" type="text" maxlength="200" placeholder="할 일을 입력하세요" autocomplete="off">
+      <button type="submit">추가</button>
+    </form>
+    <button class="link" id="bulkToggle" style="margin:-6px 0 12px">여러 줄로 한 번에 추가</button>
+    <div id="bulkBox" class="hide" style="margin-bottom:14px">
+      <textarea id="bulkIn" rows="6" placeholder="한 줄에 하나씩 입력하세요&#10;예)&#10;숙제하기&#10;영상 편집&#10;C++ 복습"></textarea>
+      <button class="primary" id="bulkBtn">줄마다 할 일로 추가</button>
+    </div>
+    <div class="tabs" id="tabs">
+      <button data-f="all" class="on">전체</button>
+      <button data-f="todo">진행중</button>
+      <button data-f="done">완료</button>
+    </div>
+    <ul id="list"></ul>
+    <div class="foot"><span id="count"></span><button class="link" id="clearBtn">완료 항목 지우기</button></div>
+    <p id="appMsg" class="msg"></p>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SB_URL = "https://hwkcgmressjfwlxbrkpk.supabase.co";
+const SB_KEY = "sb_publishable_p6QJ__TdQKRqD6fN2BsBRw_0mYKQfmW";
+const sb = supabase.createClient(SB_URL, SB_KEY);
+const $ = id => document.getElementById(id);
+
+let todos = [], filter = "all", me = null;
+
+function show(view){
+  $("loginView").classList.toggle("hide", view !== "login");
+  $("appView").classList.toggle("hide", view !== "app");
+}
+
+async function enter(user){
+  me = user;
+  let nick = user.email;
+  const { data } = await sb.from("profiles").select("nick").eq("id", user.id).maybeSingle();
+  if (data && data.nick) nick = data.nick;
+  $("who").textContent = nick;
+  show("app");
+  await load();
+}
+
+async function login(){
+  const id = $("idIn").value.trim(), pw = $("pwIn").value;
+  $("loginMsg").textContent = "";
+  if (!id || !pw) { $("loginMsg").textContent = "아이디와 비밀번호를 입력해 주세요."; return; }
+  $("loginBtn").disabled = true;
+  try {
+    const { data: email, error: e1 } = await sb.rpc("login_email", { p_id: id, p_pw: pw });
+    if (e1) throw e1;
+    if (!email) throw new Error("닉네임/이메일 또는 비밀번호가 맞지 않아요.");
+    const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
+    if (error) throw error;
+    $("pwIn").value = "";
+    await enter(data.user);
+  } catch (e) {
+    $("loginMsg").textContent = e.message || "로그인에 실패했어요.";
+  } finally {
+    $("loginBtn").disabled = false;
+  }
+}
+
+async function load(){
+  const { data, error } = await sb.from("todos").select("*").order("created_at", { ascending: false });
+  if (error) { $("appMsg").textContent = error.message; return; }
+  todos = data || [];
+  render();
+}
+
+function render(){
+  const list = $("list");
+  list.innerHTML = "";
+  const shown = todos.filter(t => filter === "all" || (filter === "done" ? t.done : !t.done));
+  if (!shown.length) {
+    const d = document.createElement("div");
+    d.className = "empty";
+    d.textContent = filter === "done" ? "완료한 일이 없어요" : "할 일이 없어요 🎉";
+    list.appendChild(d);
+  }
+  shown.forEach(t => {
+    const li = document.createElement("li");
+    if (t.done) li.className = "done";
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = t.done;
+    cb.onchange = () => toggle(t, cb.checked);
+    const sp = document.createElement("span");
+    sp.textContent = t.text;
+    const del = document.createElement("button");
+    del.className = "del"; del.textContent = "✕"; del.setAttribute("aria-label", "삭제");
+    del.onclick = () => remove(t);
+    li.append(cb, sp, del);
+    list.appendChild(li);
+  });
+  const left = todos.filter(t => !t.done).length;
+  $("count").textContent = "남은 일 " + left + "개 / 전체 " + todos.length + "개";
+}
+
+async function add(text){
+  $("appMsg").textContent = "";
+  const { data, error } = await sb.from("todos").insert({ text }).select().single();
+  if (error) { $("appMsg").textContent = error.message; return; }
+  todos.unshift(data); render();
+}
+async function addMany(lines){
+  $("appMsg").textContent = "";
+  const rows = lines.map(s => s.replace(/^\s*(?:[-*•□☐]|\[[ xX]?\]|\d+[.)])\s*/, "").trim().slice(0, 200)).filter(Boolean).map(text => ({ text }));
+  if (!rows.length) return false;
+  const { data, error } = await sb.from("todos").insert(rows).select();
+  if (error) { $("appMsg").textContent = error.message; return false; }
+  await load();
+  return true;
+}
+async function toggle(t, done){
+  const { error } = await sb.from("todos").update({ done }).eq("id", t.id);
+  if (error) { $("appMsg").textContent = error.message; return; }
+  t.done = done; render();
+}
+async function remove(t){
+  const { error } = await sb.from("todos").delete().eq("id", t.id);
+  if (error) { $("appMsg").textContent = error.message; return; }
+  todos = todos.filter(x => x.id !== t.id); render();
+}
+async function clearDone(){
+  const { error } = await sb.from("todos").delete().eq("done", true);
+  if (error) { $("appMsg").textContent = error.message; return; }
+  todos = todos.filter(x => !x.done); render();
+}
+
+$("loginBtn").onclick = login;
+$("pwIn").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+$("idIn").addEventListener("keydown", e => { if (e.key === "Enter") $("pwIn").focus(); });
+$("addForm").onsubmit = e => {
+  e.preventDefault();
+  const v = $("newIn").value.trim();
+  if (!v) return;
+  $("newIn").value = "";
+  add(v);
+};
+$("bulkToggle").onclick = () => { $("bulkBox").classList.toggle("hide"); if (!$("bulkBox").classList.contains("hide")) $("bulkIn").focus(); };
+$("bulkBtn").onclick = async () => {
+  if (await addMany($("bulkIn").value.split(/\r?\n/))) $("bulkIn").value = "";
+};
+$("newIn").addEventListener("paste", e => {
+  const txt = (e.clipboardData || window.clipboardData).getData("text");
+  if (/\r?\n/.test(txt.trim())) { e.preventDefault(); addMany(txt.split(/\r?\n/)); }
+});
+$("logoutBtn").onclick = async () => { await sb.auth.signOut(); todos = []; show("login"); };
+$("clearBtn").onclick = clearDone;
+$("tabs").onclick = e => {
+  const f = e.target.dataset.f; if (!f) return;
+  filter = f;
+  [...$("tabs").children].forEach(b => b.classList.toggle("on", b.dataset.f === f));
+  render();
+};
+
+(async () => {
+  const { data } = await sb.auth.getSession();
+  if (data.session) await enter(data.session.user); else show("login");
+})();
+</script>
+</body>
+</html>
