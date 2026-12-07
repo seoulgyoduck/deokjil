@@ -23,7 +23,7 @@
   const canWriteBoard = b => !!b && (!(b.staff || b.id === 'notice') || isStaff());
   const busy = async (btn, fn) => { if (btn) btn.disabled = true; try { return await fn(); } finally { if (btn) btn.disabled = false; } };
   const errLine = (el, e) => { const l = el.querySelector('.err-line'); if (l) l.textContent = '⚠ ' + (e && e.message || e); else alertBox(e.message || e, '오류', '⚠️'); };
-  const REASON = { post: '글쓰기', comment: '댓글', checkin: '출석체크', shop: '상점', staff: '운영진', market: '장터', formation: '편성제보' };
+  const REASON = { post: '글쓰기', comment: '댓글', checkin: '출석체크', shop: '상점', staff: '운영진', market: '장터', formation: '편성제보', qna: '질문 채택', exam: '덕력 검정' };
 
   /* ---------- 닉네임 꾸미기 (등급 아이콘 · 칭호 · 색) ---------- */
   async function loadProfiles() { try { pmap = await A.profileMap(); } catch (e) { pmap = new Map(); } return pmap; }
@@ -41,7 +41,8 @@
     const role = p ? p.role : '';
     const mark = role === 'admin' ? '👑 ' : role === 'author' ? '✍ ' : '';
     const color = p && /^#[0-9a-f]{6}$/i.test(p.nameColor) ? ` style="color:${p.nameColor}"` : '';
-    const inner = `${p ? gradeIcon(p.exp) : ''}${mark}<b class="cm-nick"${color}>${esc(nick)}</b>${p && p.title && !opt.noTitle ? ` <span class="cm-title">${esc(p.title)}</span>` : ''}`;
+    const cert = window.Exam ? window.Exam.badge(p ? p.id : id) : '';
+    const inner = `${p ? gradeIcon(p.exp) : ''}${mark}<b class="cm-nick"${color}>${esc(nick)}</b>${cert}${p && p.title && !opt.noTitle ? ` <span class="cm-title">${esc(p.title)}</span>` : ''}`;
     return opt.noLink || !p ? `<span class="cm-who">${inner}</span>` : `<a class="cm-who" href="#/user/${encodeURIComponent(nick)}">${inner}</a>`;
   }
 
@@ -113,11 +114,13 @@
           <div class="preview-box sunken post-body" id="pv" hidden></div>
           <div class="hint">사진은 <b>📤 사진 올리기</b>, <b>붙여넣기(Ctrl+V)</b>, <b>끌어다 놓기</b>로 올려요 (한 장 5MB 이하, 자동으로 줄여 줘요). 사진·유튜브 주소를 한 줄에 붙여 넣기만 해도 돼요. 쓰는 법은 <a href="#/about">덕질역 소개</a>에 있어요.</div></div>
         ${PX ? PX.fieldsHtml(p, linked) : ''}
+        ${window.QnA ? window.QnA.writeField() : ''}
         <div class="err-line" role="alert"></div>
         <div class="row"><button class="btn primary" type="submit">💾 ${editId ? '수정 저장' : '올리기'}</button><a class="btn" href="${editId ? '#/post/' + esc(editId) : '#/board/' + esc(p.board)}">취소</a>
           ${editId ? '' : '<small class="hint">제목·내용은 이 브라우저에 자동 임시저장돼요.</small>'}</div>
       </form>`;
     const f = $('#ef'), ta = f.body, upMsg = $('#upMsg'), fileIn = $('#fileIn');
+    if (window.QnA) window.QnA.bindWrite(f, editId);
     const ins = (before, after = '', ph = '') => { const s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e) || ph; ta.setRangeText(before + sel + after, s, e, 'end'); ta.focus(); ta.dispatchEvent(new Event('input')); };
     const lineIns = t => { const s = ta.selectionStart, pre = ta.value.slice(0, s), nl = pre === '' || pre.endsWith('\n') ? '' : '\n'; ta.setRangeText(nl + t, s, ta.selectionEnd, 'end'); ta.focus(); ta.dispatchEvent(new Event('input')); };
     let uploading = false;
@@ -166,6 +169,7 @@
         if (f.license) d.license = f.license.value;
         const saved = await A.savePost(d);
         const note = PX ? await PX.afterSave(saved, f, linked) : '';
+        if (window.QnA) await window.QnA.afterSave(saved, f);
         if (note) await alertBox(note, '사진 갤러리', '📸');
         try { localStorage.removeItem(draftKey); } catch (x) {}
         if (A.refresh) await A.refresh();
@@ -253,7 +257,7 @@
   }
 
   /* ---------- 알림 ---------- */
-  const KIND = { comment: '💬', reply: '↪', dm: '✉', inquiry: '📮', system: '📢', market: '🛒', train: '🚄' };
+  const KIND = { comment: '💬', reply: '↪', dm: '✉', inquiry: '📮', system: '📢', market: '🛒', train: '🚄', qna: '✅' };
   async function viewNotifications() {
     if (!guard('🔔 알림')) return;
     X.buildTree(''); X.setAddr('', '알림');
@@ -264,7 +268,7 @@
         <span class="cm-ic">${KIND[n.kind] || '🔔'}</span><span class="cm-txt"><b>${esc(n.actor)}</b> ${n.kind === 'comment' ? '님이 댓글을 달았어요' : n.kind === 'reply' ? '님이 답글을 달았어요' : n.kind === 'dm' ? '님이 쪽지를 보냈어요' : ''}<br><small>${esc(n.text)}</small></span><span class="cm-date">${fmtDate(n.created)}</span></a>`).join('')}</div>`
         : '<div class="empty">새 알림이 없어요.</div>'}
       <div class="sub-title"><span>⚙ 알림 받을 것</span></div>
-      <form class="panel raised" id="nPref">${[['comment', '내 글에 달린 댓글'], ['reply', '내 댓글에 달린 답글'], ['dm', '쪽지'], ['inquiry', '문의 답변'], ['market', '장터 소식']].map(([k, t]) => `<label class="check" style="margin-right:14px"><input type="checkbox" name="${k}"${prefs[k] !== false ? ' checked' : ''}> ${t}</label>`).join('')}</form>`;
+      <form class="panel raised" id="nPref">${[['comment', '내 글에 달린 댓글'], ['reply', '내 댓글에 달린 답글'], ['dm', '쪽지'], ['inquiry', '문의 답변'], ['market', '장터 소식'], ['qna', '답변 채택']].map(([k, t]) => `<label class="check" style="margin-right:14px"><input type="checkbox" name="${k}"${prefs[k] !== false ? ' checked' : ''}> ${t}</label>`).join('')}</form>`;
     $('#nAll').onclick = async () => { await A.notifRead(); X.route(); X.refreshBadges(); };
     $('#nClr').onclick = async () => { if (await confirmBox('알림을 모두 지울까요?', '알림')) { await A.notifClear(); X.route(); X.refreshBadges(); } };
     content().querySelectorAll('.cm-item').forEach(a => a.addEventListener('click', () => { A.notifRead(isNaN(+a.dataset.id) ? a.dataset.id : +a.dataset.id).then(X.refreshBadges).catch(() => {}); }));

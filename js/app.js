@@ -173,6 +173,7 @@
       <div class="row" style="margin-bottom:8px;justify-content:space-between"><span class="hint">${esc(b.desc)}</span>${!window.Community || window.Community.canWriteBoard(b) ? `<a class="btn primary sm" href="#/write/${esc(b.id)}">✏️ 글쓰기</a>` : ''}</div>
       ${postsTable(list.slice((pg - 1) * ps, pg * ps), list.length - (pg - 1) * ps, false)}
       ${pager('#/board/' + id, pg, pages)}`;
+    if (window.QnA) window.QnA.decorateBoard(id, content);
     setStatus(`${list.length}개 개체`, '');
   }
 
@@ -230,7 +231,8 @@
       try { await navigator.clipboard.writeText(location.href); alertBox('주소를 복사했어요. 퍼 가실 땐 출처를 밝혀 주세요!', '복사 완료', '✅'); }
       catch (e) { alertBox(location.href, '주소', '🔗'); }
     };
-    mountComments($('#cbox'), p.id, {});
+    await mountComments($('#cbox'), p.id, {});
+    if (window.QnA) window.QnA.mountPost(p, $('#cbox'));
     setStatus(`조회 ${p.views} · 공감 ${p.likes}`, '');
   }
 
@@ -242,7 +244,7 @@
       try { list = await A.listComments(target); } catch (e) { box.innerHTML = errBox(e); return; }
       const roots = list.filter(c => !c.parentId), kids = id => list.filter(c => c.parentId === id);
       const visible = list.filter(c => c.status === 'ok').length;
-      const item = (c, reply) => `<div class="cmt${reply ? ' reply' : ''}" data-id="${esc(c.id)}" data-nick="${esc(c.nick)}">
+      const item = (c, reply) => `<div class="cmt${reply ? ' reply' : ''}" data-id="${esc(c.id)}" data-nick="${esc(c.nick)}" data-uid="${esc(c.userId || '')}">
         <div class="cmt-h"><span class="nick">${c.userId ? nickH(c.nick, c.userId) : esc(c.nick)}</span><span class="date">${fmtDate(c.created)}</span>
           ${c.status === 'pending' ? '<span class="pending-tag">🕓 검토 대기 중 (관리자에게만 보여요)</span>' : ''}
           <span class="acts">${isMember() ? '<a data-act="reply" role="button" tabindex="0">답글</a>' : ''}${isAdmin() || (me && c.userId && c.userId === me.id) ? '<a data-act="del" role="button" tabindex="0">삭제</a>' : ''}${me && c.userId !== me.id ? '<a data-act="rep" role="button" tabindex="0">신고</a>' : ''}</span></div>
@@ -358,6 +360,7 @@
     content.innerHTML = '<div class="loading">⏳ 열차 들어오는 중…</div>';
     try {
       if (window.Community) await window.Community.loadProfiles();
+      if (window.Exam) await window.Exam.loadCerts();
       if (!p || p === 'home') { buildTree('home'); await viewHome(); if (window.Photos) window.Photos.homeStrip(document.getElementById('phStrip')); if (window.MetroLive) window.MetroLive.homeBoard(document.getElementById('mlHome')); }
       else if (p === 'board') { buildTree('board:' + a); await viewBoard(a, b); }
       else if (p === 'post') await viewPost(a);
@@ -376,6 +379,7 @@
       else if (window.Community && window.Community.handles(p)) { if (!['user', 'write', 'edit'].includes(p)) buildTree(p); await window.Community.route(p, a, b); }
       else if (p === 'market' && window.Market) { buildTree('market'); await window.Market.route(a, b); }
       else if (p === 'todo' && window.Todo) { buildTree('todo'); await window.Todo.view(); }
+      else if (p === 'exam' && window.Exam) { buildTree('exam'); await window.Exam.view(a); }
       else if (p === 'train' && window.TrainPass) { buildTree('train'); await window.TrainPass.view(a); }
       else if (p === 'metro' && a === 'map' && window.MetroMap) { buildTree('metromap'); if (window.Metro && window.Metro.stop) window.Metro.stop(); await window.MetroMap.view(b); }
       else if (p === 'metro' && window.Metro) { buildTree('metro'); await window.Metro.route(a); }
@@ -457,6 +461,7 @@
     if (window.MetroMap) window.MetroMap.init({ content, setAddr, errBox });
     if (window.TrainPass) window.TrainPass.init({ content, setAddr, errBox, refreshUser });
     if (window.Todo) window.Todo.init({ content, setAddr, errBox });
+    if (window.Exam) window.Exam.init({ content, setAddr, errBox, refreshUser });
     if (window.Metro) window.Metro.init({ content, setAddr, errBox });
     if (window.Tools) window.Tools.init({ content, setAddr, postsTable, errBox });
     bindChrome(); buildTree('home');
