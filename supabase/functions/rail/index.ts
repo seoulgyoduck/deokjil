@@ -12,7 +12,16 @@ const STALE_DAYS = 14;
 const LINES_URL = Deno.env.get("METRO_LINES_URL") ?? "https://deokjil.xyz/data/metro-lines.json";
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const key = () => Deno.env.get("KRIC_SERVICE_KEY")?.trim() || "";
+// 키: 함수 비밀값 KRIC_SERVICE_KEY → 없으면 DB 금고(Vault) 'kric_service_key' (v41, service_role 만 읽음)
+let vaultKey = "", vaultAt = 0;
+const key = () => Deno.env.get("KRIC_SERVICE_KEY")?.trim() || vaultKey;
+async function loadKey() {
+  if (Deno.env.get("KRIC_SERVICE_KEY")?.trim() || (vaultKey && Date.now() - vaultAt < 36e5)) return;
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/kric_key`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json" }, body: "{}" });
+    if (r.ok) { vaultKey = String(await r.json() ?? "").trim(); vaultAt = Date.now(); }
+  } catch (_) { /* 없으면 configured:false */ }
+}
 const db = (path: string, init: RequestInit = {}) => fetch(`${SB_URL}/rest/v1/${path}`, { ...init, headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
 
 type Row = Record<string, unknown>;
@@ -277,6 +286,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const u = new URL(req.url), path = u.pathname.replace(/^.*\/rail/, "") || "/";
   try {
+    await loadKey();
     if (path === "/status") {
       const q = await db(`rail_quota?day=eq.${new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10)}&select=calls`).then((r) => r.ok ? r.json() : []).catch(() => []) as Row[];
       return json({ ok: true, configured: !!key(), callsToday: Number(q[0]?.calls ?? 0), limit: DAILY_LIMIT });
