@@ -285,6 +285,17 @@ Deno.serve(async (req) => {
         next.attend_role = id || null;
       }
       if ("attend_role_at" in inp) next.attend_role_at = Math.min(3650, Math.max(1, Number(inp.attend_role_at) || 7));
+      for (const kind of ["welcome", "goodbye"]) {   // 환영·작별 인사 (S봇 cogs/greet.py 가 읽음)
+        const v = inp[kind];
+        if (!v || typeof v !== "object") continue;
+        const ch = String(v.channel ?? "");
+        if (ch) await channel(c, ch);
+        if (v.on && !ch) throw new Fail("인사를 보낼 채널을 골라 주세요.");
+        const str = (x: unknown, n: number) => String(x ?? "").slice(0, n);
+        next[kind] = { on: !!v.on, channel: ch || null, text: str(v.text, 1500), card: v.card !== false,
+          theme: ["sunset", "peach", "night", "dark", "rail", "mint"].includes(v.theme) ? v.theme : (kind === "welcome" ? "sunset" : "dark"),
+          bg: /^https:\/\/\S+$/.test(String(v.bg ?? "")) ? str(v.bg, 500) : "", title: str(v.title, 40), subtitle: str(v.subtitle, 60), footer: str(v.footer, 80) };
+      }
       const r = await db("discord_guild_settings", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ guild_id: gid, data: next, updated_at: new Date().toISOString() }) });
       if (!r.ok) throw new Fail(`저장 실패: ${await r.text()}`);
       return out({ ok: true, settings: next });

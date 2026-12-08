@@ -11,7 +11,12 @@
   const { esc, alertBox, confirmBox, openWin } = K;
   const C = window.SITE_CONFIG || {};
   const KEY = 'deokjil_dpanel';
-  const TABS = [['over', '📊', '개요'], ['msg', '💬', '익명 메시지'], ['stat', '📈', '통계 채널'], ['att', '✅', '출석'], ['mem', '👥', '멤버']];
+  const TABS = [['over', '📊', '개요'], ['msg', '💬', '익명 메시지'], ['stat', '📈', '통계 채널'], ['att', '✅', '출석'], ['greet', '👋', '환영·작별'], ['mem', '👥', '멤버']];
+  // 환영·작별 카드 테마 (S봇 cogs/greet.py THEMES 와 같게): [이름, 위 색, 아래 색, 글자 색, 테 색]
+  const THEMES = { sunset: ['노을', '#f7d6e6', '#8f7ad6', '#2a2438', '#ffffff'], peach: ['복숭아', '#ffe1c2', '#f2875f', '#3a2418', '#ffffff'], night: ['밤', '#2a3560', '#58407f', '#ffffff', '#ffd479'], dark: ['어둠', '#3a3a3e', '#1d1d20', '#ffffff', '#bbbbbb'], rail: ['덕질역', '#1a4f9c', '#00a0e9', '#ffffff', '#ffffff'], mint: ['민트', '#d6f7ea', '#45b98f', '#13382b', '#ffffff'] };
+  const GREET = {
+    welcome: { label: '👋 환영 인사', when: '멤버가 들어오면', on: false, channel: '', card: true, theme: 'sunset', bg: '', title: '반가워요!', subtitle: '즐거운 시간 보내세요!', footer: '', text: '{mention} `{id}`\n환영합니다! {server}를 찾아주셔서 감사합니다!' },
+    goodbye: { label: '🚪 작별 인사', when: '멤버가 나가면', on: false, channel: '', card: true, theme: 'dark', bg: '', title: '안녕히 가세요!', subtitle: '', footer: '', text: '{mention}님이 서버를 떠났습니다!\n멤버id: `{id}`' } };
   const KINDS = { members: '👥 덕질역 회원', posts: '📝 덕질역 글', today: '🆕 덕질역 오늘 가입', all: '👪 이 서버 전체 인원', humans: '🙋 이 서버 사람', bots: '🤖 이 서버 봇' };
   const TPL = { members: '👥 덕질역 회원: {n}명', posts: '📝 덕질역 글: {n}개', today: '🆕 오늘 가입: {n}명', all: '👪 전체 인원: {n}명', humans: '🙋 사람: {n}명', bots: '🤖 봇: {n}개' };
   const CH_ICON = { 0: '#', 2: '🔊', 5: '📢', 13: '🎙', 15: '🗂', 16: '🖼' };
@@ -113,7 +118,7 @@
     bindHead();
     box().querySelector('[data-reload]').onclick = () => { delete G[gid]; guildView(gid, tab); };
     const body = box().querySelector('.dp-body');
-    ({ over: over, msg: msg, stat: stat, att: att, mem: mem })[tab](body, gid, d);
+    ({ over: over, msg: msg, stat: stat, att: att, greet: greet, mem: mem })[tab](body, gid, d);
   }
 
   /* 📊 개요 */
@@ -297,6 +302,61 @@
       if (d.can.roles) { data.attend_role = f.rrole.value; data.attend_role_at = +f.at.value || 7; }
       await call('settings', { guild: gid, data }); await alertBox('저장했어요.', '출석 설정', '✅');
     }); };
+  }
+
+  /* 👋 환영·작별 */
+  function greet(el, gid, d) {
+    const chans = d.channels.filter(c => [0, 5].includes(c.type));
+    const u = S.user || {};
+    const now = new Date(), fmt = t => `${t.getFullYear()}년 ${String(t.getMonth() + 1).padStart(2, '0')}월 ${String(t.getDate()).padStart(2, '0')}일 ${String(t.getHours()).padStart(2, '0')}시`;
+    const form = kind => {
+      const c = Object.assign({}, GREET[kind], (d.settings || {})[kind] || {});
+      if (!c.text) c.text = GREET[kind].text;
+      return `<form class="raised dp-card dp-greet" data-kind="${kind}"><h4>${GREET[kind].label} <small>${GREET[kind].when}</small>
+          <label class="dp-chk dp-on"><input type="checkbox" name="on" ${c.on ? 'checked' : ''}> 켜기</label></h4>
+        <label class="dp-f">보낼 채널<select class="input" name="channel"><option value="">고르기</option>${chans.map(x => `<option value="${x.id}" ${c.channel === x.id ? 'selected' : ''}># ${esc(x.name)}${x.parent ? ' · ' + esc(x.parent) : ''}</option>`).join('')}</select></label>
+        <label class="dp-f">메시지<textarea class="input" name="text" rows="3" maxlength="1500">${esc(c.text)}</textarea></label>
+        <p class="hint"><code>{mention}</code> 멘션 · <code>{name}</code> 이름 · <code>{username}</code> 아이디 이름 · <code>{id}</code> 번호 · <code>{server}</code> 서버 · <code>{count}</code> 인원 · <code>{created}</code> 디스코드 가입 · <code>{joined}</code> 서버 가입${kind === 'goodbye' ? ' · <code>{stay}</code> 머문 시간' : ''}</p>
+        <label class="dp-chk"><input type="checkbox" name="card" ${c.card !== false ? 'checked' : ''}> 카드 그림 붙이기</label>
+        <div class="dp-cardset">
+          <div class="dp-themes">${Object.entries(THEMES).map(([k, t]) => `<label title="${t[0]}"><input type="radio" name="theme" value="${k}" ${c.theme === k ? 'checked' : ''}><i style="background:linear-gradient(${t[1]},${t[2]})"></i><small>${t[0]}</small></label>`).join('')}</div>
+          <div class="dp-row"><label class="dp-f grow">카드 위 작은 글<input class="input" name="title" maxlength="40" value="${esc(c.title)}"></label>
+            <label class="dp-f grow">이름 아래 글<input class="input" name="subtitle" maxlength="60" value="${esc(c.subtitle)}"></label></div>
+          <label class="dp-f">맨 아래 띠 글 (비우면 없음)<input class="input" name="footer" maxlength="80" value="${esc(c.footer)}" placeholder="예) 즐거운 덕질 되세요!"></label>
+          <label class="dp-f">배경 그림 주소 (선택, https://… · 그림이면 조금 어둡게)<input class="input" name="bg" maxlength="500" value="${esc(c.bg)}"></label>
+          <div class="dp-gprev"></div>
+        </div>
+        <div class="dp-msgprev"></div>
+        <div class="dp-row"><button class="btn primary">저장</button><small class="hint">시험: 디스코드에서 <code>/환영테스트</code> (나만 보임)</small></div>
+      </form>`;
+    };
+    el.innerHTML = `<div class="dp-two">${form('welcome')}${form('goodbye')}</div>`;
+    el.querySelectorAll('.dp-greet').forEach(f => {
+      const kind = f.dataset.kind;
+      const draw = () => {
+        const t = THEMES[f.theme.value] || THEMES.sunset, bg = f.bg.value.trim();
+        const rows = kind === 'welcome' ? [['아이디', u.id || '123456789012345678'], ['디스코드 가입', '2025년 03월 01일 12시'], ['서버 가입', fmt(now)]]
+          : [['서버 가입일', '2026년 05월 03일 11시 08분'], ['디스코드 가입일', '2024년 02월 25일 23시 01분'], ['서버에서 보낸 시간', '219일']];
+        const ink = bg ? '#fff' : t[3];
+        f.querySelector('.dp-cardset').hidden = !f.card.checked;
+        f.querySelector('.dp-gprev').innerHTML = `<div class="dp-gcard" style="--ink:${ink};background:${bg ? `linear-gradient(#0007,#0007),url('${esc(bg).replace(/'/g, '%27')}') center/cover` : `linear-gradient(${t[1]},${t[2]})`}">
+          <div class="dp-gav" style="border-color:${t[4]}">${u.avatar ? `<img src="${esc(u.avatar)}" alt="">` : '🙂'}</div>
+          <div class="dp-gtx">${f.title.value ? `<small>${esc(f.title.value)}</small>` : ''}<b>${esc(u.name || '새 멤버')}님!</b>${f.subtitle.value ? `<small>${esc(f.subtitle.value)}</small>` : ''}
+            ${rows.map(([k, v]) => `<span>${k} :  ${esc(v)}</span>`).join('')}</div>
+          ${f.footer.value ? `<div class="dp-gft">${esc(f.footer.value)}</div>` : ''}</div>`;
+        const txt = f.text.value.replace(/\{(\w+)\}/g, (m, k) => ({ mention: '\u0001', name: u.name || '새 멤버', username: u.name || 'member', id: u.id || '123456789012345678', server: d.guild.name, count: d.guild.members || 0, created: '2025년 03월 01일 12시 00분', joined: fmt(now) + ' 00분', stay: '219일' })[k] ?? m);
+        f.querySelector('.dp-msgprev').innerHTML = `<div class="dp-dmsg"><span class="dp-dav">🤖</span><div><b>S봇 <em class="dp-bot">앱</em></b><div class="dp-mc">${esc(txt).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\u0001/g, `<span class="dp-ment">@${esc(u.name || '새 멤버')}</span>`)}</div></div></div>`;
+      };
+      f.addEventListener('input', draw); f.addEventListener('change', draw); draw();
+      f.onsubmit = e => { e.preventDefault(); act(f.querySelector('.primary'), async () => {
+        const v = { on: f.on.checked, channel: f.channel.value, text: f.text.value, card: f.card.checked, theme: f.theme.value, bg: f.bg.value.trim(), title: f.title.value, subtitle: f.subtitle.value, footer: f.footer.value };
+        if (v.on && !v.channel) throw new Error('보낼 채널을 골라 주세요.');
+        if (v.bg && !/^https:\/\//.test(v.bg)) throw new Error('배경 그림 주소는 https:// 로 시작해야 해요.');
+        const r = await call('settings', { guild: gid, data: { [kind]: v } });
+        d.settings = r.settings;
+        await alertBox(`${GREET[kind].label} 설정을 저장했어요. 1분 안에 S봇에 반영돼요.`, '환영·작별', '✅');
+      }); };
+    });
   }
 
   /* 👥 멤버 */

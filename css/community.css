@@ -1064,3 +1064,21 @@ body.al-lock{overflow:hidden}
 .dp-busy{opacity:.6;cursor:progress}
 html[data-theme=dark] .dp-editing{background:#3a3112;color:#ffe08a}
 @media (max-width:760px){.dp-two,.dp-two.wide{grid-template-columns:1fr}.dp-steps{grid-template-columns:1fr}.dp-mem{flex-wrap:wrap}.dp-mem .dp-acts{width:100%}}
+.dp-greet h4 .dp-on{margin:0 0 0 auto;font-size:14px}
+.dp-themes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.dp-themes label{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+.dp-themes input{position:absolute;opacity:0}
+.dp-themes i{width:44px;height:30px;border-radius:8px;border:2px solid var(--line)}
+.dp-themes input:checked+i{border-color:#5865f2;box-shadow:0 0 0 2px #5865f255}
+.dp-themes small{font-size:11px;color:var(--ink2)}
+.dp-gcard{position:relative;border-radius:14px;padding:14px 16px;display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:center;color:var(--ink);box-shadow:inset 0 0 0 2px #fff8;margin:4px 0 10px;overflow:hidden}
+.dp-gav{width:96px;height:96px;border-radius:50%;border:4px solid #fff;background:#5865f2;display:grid;place-items:center;font-size:40px;overflow:hidden;box-shadow:0 3px 8px #0005}
+.dp-gav img{width:100%;height:100%;object-fit:cover}
+.dp-gtx{display:flex;flex-direction:column;gap:3px;min-width:0}
+.dp-gtx small{opacity:.75;font-size:12px}.dp-gtx b{font-size:24px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-gtx span{background:#121216b0;color:#fff;border-radius:5px;padding:2px 8px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dp-gft{grid-column:1/-1;background:#121216b8;color:#fff;font-weight:700;text-align:center;border-radius:6px;padding:4px;font-size:13px}
+.dp-dmsg{display:flex;gap:8px;background:#313338;color:#dbdee1;border-radius:8px;padding:10px;margin-bottom:10px;font-size:13px}
+.dp-dmsg b{color:#f2f3f5}.dp-dmsg code{background:#2b2d31;border:1px solid #1e1f22;border-radius:4px;padding:0 4px;color:#dbdee1}
+.dp-dav{width:32px;height:32px;border-radius:50%;background:#5865f2;display:grid;place-items:center;flex:none}
+.dp-ment{background:#5865f23d;color:#c9cdfb;border-radius:3px;padding:0 2px}
