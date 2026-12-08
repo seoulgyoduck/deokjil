@@ -74,11 +74,12 @@ function rowsOf(d: unknown): Row[] {
   }
   return [];
 }
-async function kric(path: string, params: Record<string, string>): Promise<Row[]> {
-  const u = new URL(API + path);
-  u.searchParams.set("serviceKey", key());
-  u.searchParams.set("format", "json");
-  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+// 레일포털 키($2a$10$…/…)는 글자 그대로 보내야 해요. 안 되면 인코딩한 것으로 한 번 더(되는 방식을 기억).
+let keyRaw = true;
+async function kric(path: string, params: Record<string, string>, retry = true): Promise<Row[]> {
+  const q = new URLSearchParams({ format: "json", ...params }).toString();
+  const k = keyRaw ? key() : encodeURIComponent(key());
+  const u = `${API}${path}?serviceKey=${k}&${q}`;
   let r: Response;
   try { r = await fetch(u, { signal: AbortSignal.timeout(TIMEOUT_MS) }); }
   catch { throw new ApiError(502, "UPSTREAM", "레일포털 서버에 연결하지 못했어요."); }
@@ -89,7 +90,8 @@ async function kric(path: string, params: Record<string, string>): Promise<Row[]
   if (code && !/^0+$/.test(code)) {
     if (code === "03" || /없/.test(s(h.resultMsg))) return [];       // 자료 없음
     if (code === "22") throw new ApiError(429, "LIMIT", "레일포털 하루 호출 한도를 다 썼어요.");
-    if (code === "30" || code === "20" || code === "31") throw new ApiError(503, "KEY", "레일포털 인증키를 확인해 주세요. (" + s(h.resultMsg) + ")");
+    if ((code === "30" || /등록되지/.test(s(h.resultMsg))) && retry) { keyRaw = !keyRaw; try { return await kric(path, params, false); } catch (e) { keyRaw = !keyRaw; throw e; } }
+    if (code === "30" || code === "20" || code === "31" || /등록되지/.test(s(h.resultMsg))) throw new ApiError(503, "KEY", "레일포털 인증키를 확인해 주세요. (" + s(h.resultMsg) + ")");
     throw new ApiError(502, "UPSTREAM", "레일포털 오류: " + (s(h.resultMsg) || code));
   }
   return rowsOf(d);
