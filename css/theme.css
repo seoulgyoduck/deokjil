@@ -517,3 +517,8 @@ img.emo, .post-body img.emo, .cmt-b img.emo, .preview img.emo { display: inline 
   /* 글 본문은 너무 길게 늘어나면 읽기 힘들어서 한 줄 길이만 적당히 묶어요 (사진·표는 그대로 넓게) */
   .post-body > p, .post-body > ul, .post-body > ol, .post-body > blockquote, .post-body > h1, .post-body > h2, .post-body > h3 { max-width: 980px; }
 }
+
+/* 광고 칸 (js/ads.js) */
+.ad-slot { margin: 18px auto 6px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.ad-slot .ad-label { font-size: 11px; color: var(--muted, #888); align-self: center; }
+.ad-frame { border: 0; display: block; background: transparent; overflow: hidden; }

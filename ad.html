@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>광고</title>
+<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden}body{display:flex;justify-content:center;align-items:flex-start}</style>
+</head><body><script>
+/* 덕질역 광고 칸: 사이트가 sandbox iframe으로 열고, 주소 # 뒤에 광고 코드를 실어 보내요.
+   sandbox(allow-same-origin 없음)라 광고가 사이트 로그인 정보에 손대거나 사이트 화면을 다른 곳으로 넘길 수 없어요.
+   이 페이지를 그냥 열면(=sandbox 밖) 아무것도 실행하지 않아요. */
+(function () {
+  if (self.origin !== 'null' || window.top === window) return;
+  try {
+    var b = atob(location.hash.slice(1).replace(/-/g, '+').replace(/_/g, '/'));
+    var u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    document.write(new TextDecoder().decode(u));
+  } catch (e) {}
+})();
+</script></body></html>

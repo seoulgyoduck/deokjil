@@ -393,6 +393,7 @@
       else if (p === 'links') { buildTree('links'); viewLinks(); }
       else if (p === 'about') { buildTree('about'); viewAbout(); }
       else { buildTree(''); notFound(); }
+      if (window.Ads) window.Ads.place(content, p, a);
       content.scrollTop = 0;
       refreshBadges();
     } catch (e) { console.error(e); content.innerHTML = errBox(e); }
@@ -477,6 +478,7 @@
       await A.init(); me = A.me();
       settings = await A.getSettings();
       C.boards = settings.boards; C.categories = settings.categories;
+      if (window.Ads) window.Ads.setup(settings);
       if (settings.customCss) { const st = document.createElement('style'); st.id = 'customCss'; st.textContent = String(settings.customCss).replace(/<\/style/gi, ''); document.head.appendChild(st); }
       visit = await A.hitVisit();
     } catch (e) {
