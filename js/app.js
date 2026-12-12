@@ -44,7 +44,7 @@
   /* 디스코드 마스코트(Clyde) 얼굴을 픽셀로 그린 아이콘 */
   const DISCORD_PX = '<svg class="dc-px" viewBox="0 0 14 11" width="1.3em" height="1.02em" aria-hidden="true" shape-rendering="crispEdges"><path fill="#5865F2" d="M2 0h3v1h-3zM9 0h3v1h-3zM1 1h12v1h-12zM1 2h12v1h-12zM0 3h14v1h-14zM0 4h3v1h-3zM5 4h4v1h-4zM11 4h3v1h-3zM0 5h3v1h-3zM5 5h4v1h-4zM11 5h3v1h-3zM0 6h14v1h-14zM0 7h14v1h-14zM0 8h14v1h-14zM1 9h3v1h-3zM10 9h3v1h-3zM2 10h1v1h-1zM11 10h1v1h-1z"/></svg>';
   const QUICK = [
-    ['#/bus', '🚌', '수도권 버스', 'bus'], ['#/metro', '🚇', '지하철 실시간', 'metro'], ['#/metro/map', '🗺', '전철 노선도', 'metromap'], ['#/train', '🚄', '덕질호 승차권', 'train'], ['#/todo', '✅', '할 일', 'todo'], ['#/alarm', '⏰', '발차 알람', 'alarm'], ['#/discord', '🛡', '디스코드 관리', 'discord'], ['#/exam', '🎓', '덕력 검정', 'exam'], ['#/bti', '🧬', '철BTI', 'bti'], ['#/guestbook', '📖', '방명록', 'guestbook'], ['#/market', '🛒', '장터', 'market'], ['#/checkin', '📅', '출석', 'checkin'],
+    ['#/bus', '🚌', '수도권 버스', 'bus'], ['#/metro', '🚇', '지하철 실시간', 'metro'], ['#/metro/map', '🗺', '전철 노선도', 'metromap'], ['#/train', '🚄', '덕질호 승차권', 'train'], ['#/send', '⚡', '덕질전송', 'send'], ['#/todo', '✅', '할 일', 'todo'], ['#/alarm', '⏰', '발차 알람', 'alarm'], ['#/discord', '🛡', '디스코드 관리', 'discord'], ['#/exam', '🎓', '덕력 검정', 'exam'], ['#/bti', '🧬', '철BTI', 'bti'], ['#/guestbook', '📖', '방명록', 'guestbook'], ['#/market', '🛒', '장터', 'market'], ['#/checkin', '📅', '출석', 'checkin'],
     ['#/shop', '🛍', '상점', 'shop'], ['#/grades', '🎖', '등급', 'grades'], ['#/mymap', '🗺', '노선도', 'mymap'],
     ['#/tools', '🧰', '덕후 도구', 'tools'], ['#/showcase', '📸', '사진 갤러리', 'showcase'],
     ['#/games', '🎮', '게임', 'games'], ['#/links', '🌐', '링크', 'links'], ['#/about', 'ℹ️', '소개', 'about'],
@@ -381,6 +381,7 @@
       else if (p === 'market' && window.Market) { buildTree('market'); await window.Market.route(a, b); }
       else if (p === 'alarm' && window.Alarm) { buildTree('alarm'); window.Alarm.view(); }
       else if (p === 'discord' && window.DPanel) { buildTree('discord'); await window.DPanel.view(a, b); }
+      else if (p === 'send' && window.Xfer) { buildTree('send'); window.Xfer.view(a); }
       else if (p === 'todo' && window.Todo) { buildTree('todo'); await window.Todo.view(); }
       else if (p === 'bti' && window.ChulBTI) { buildTree('bti'); window.ChulBTI.view(a); }
       else if (p === 'exam' && window.Exam) { buildTree('exam'); await window.Exam.view(a); }
@@ -466,6 +467,7 @@
     if (window.MetroMap) window.MetroMap.init({ content, setAddr, errBox });
     if (window.TrainPass) window.TrainPass.init({ content, setAddr, errBox, refreshUser });
     if (window.Todo) window.Todo.init({ content, setAddr, errBox });
+    if (window.Xfer) window.Xfer.init({ content, setAddr, errBox });
     if (window.Alarm) window.Alarm.init({ content, setAddr });
     if (window.DPanel) window.DPanel.init({ content, setAddr });
     if (window.Exam) window.Exam.init({ content, setAddr, errBox, refreshUser });
