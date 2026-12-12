@@ -1063,7 +1063,13 @@ body.al-lock{overflow:hidden}
 .dp-more{text-align:center;margin-top:8px}
 .dp-busy{opacity:.6;cursor:progress}
 html[data-theme=dark] .dp-editing{background:#3a3112;color:#ffe08a}
-@media (max-width:760px){.dp-two,.dp-two.wide{grid-template-columns:1fr}.dp-steps{grid-template-columns:1fr}.dp-mem{flex-wrap:wrap}.dp-mem .dp-acts{width:100%}}
+.dp-yt{display:flex;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line2)}
+.dp-yt img,.dp-ytic{width:44px;height:44px;border-radius:50%;flex:none;object-fit:cover}
+.dp-ytic{display:grid;place-items:center;background:#ff0033;color:#fff;font-size:18px}
+.dp-yt .dp-mi{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.dp-yt .dp-mi small{overflow:hidden;text-overflow:ellipsis}
+.dp-yt .dp-mi a{color:inherit}
+@media (max-width:760px){.dp-two,.dp-two.wide{grid-template-columns:1fr}.dp-steps{grid-template-columns:1fr}.dp-mem,.dp-yt{flex-wrap:wrap}.dp-mem .dp-acts,.dp-yt .dp-acts{width:100%}}
 .dp-greet h4 .dp-on{margin:0 0 0 auto;font-size:14px}
 .dp-themes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .dp-themes label{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}

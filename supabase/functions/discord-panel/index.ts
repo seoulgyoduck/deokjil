@@ -2,6 +2,7 @@
 // 로그인: 디스코드에서 !otp · /otp → S봇이 6자리 번호 DM → 여기 {action:'login', code} → 세션 토큰(24시간, DB 엔 해시만)
 // 그다음 요청은 헤더 x-panel-token. 서버마다 매번 디스코드에 그 사람의 지금 권한을 물어봐요(서버 관리 또는 관리자만).
 // 디스코드 API 는 S봇 토큰(금고 'discord_bot_token')으로 불러요. 익명 메시지는 보낸 사람을 어디에도 남기지 않아요.
+import { feed, post, resolve, DEF_MSG, type Sub } from "./yt.ts";
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const DC = "https://discord.com/api/v10";
@@ -246,6 +247,67 @@ Deno.serve(async (req) => {
       await db(`discord_counters?channel_id=eq.${id}`, { method: "DELETE" });
       if (ch && q.remove) await dc("DELETE", `/channels/${id}`, undefined, "덕질역 패널 서버스탯 지우기");
       return out({ ok: true });
+    }
+
+    // ----- 📺 유튜브 새 영상 알림 (v47) -----
+    if (act.startsWith("yt_")) {
+      const subsOf = async () => await (await db(`discord_yt_subs?guild_id=eq.${gid}&select=id,yt_id,yt_name,yt_thumb,channel_id,message,role_id,shorts,last_title,last_at,last_error,checked_at,created_at&order=id`)).json() as (Sub & { id: number })[];
+      const one = async (id: unknown) => {
+        const r = await (await db(`discord_yt_subs?id=eq.${Number(id) || 0}&guild_id=eq.${gid}&select=*`)).json();
+        if (!Array.isArray(r) || !r[0]) throw new Fail("그 알림이 없어요."); return r[0] as Sub & { id: number; seen: string[] };
+      };
+      const check = async (chId: string, role: string) => {   // 채널·멘션이 괜찮은지
+        const ch = await channel(c, chId);
+        if (![0, 5].includes(ch.type)) throw new Fail("채팅 채널(# 채널)만 고를 수 있어요.");
+        if (role === "everyone" && !(chanPerms(c, ch) & P.MENTION_ALL)) throw new Fail("그 채널에서 @everyone 을 쓸 권한이 없어요.", 403);
+        if (role && role !== "everyone" && !c.g.roles.some((r) => r.id === role && r.id !== gid)) throw new Fail("그 역할이 없어요.");
+        return ch;
+      };
+      const msgOf = (m: unknown) => { const t = String(m ?? "").trim().slice(0, 1500); return t && t !== DEF_MSG ? t : null; };
+      if (act === "yt_list") return out({ subs: await subsOf(), def: DEF_MSG });
+      if (act === "yt_add") {
+        const role = String(q.role ?? ""), chId = String(q.channel ?? "");
+        await check(chId, role);
+        const urls = (Array.isArray(q.urls) ? q.urls : String(q.urls ?? "").split(/[\s,]+/)).map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 10);
+        if (!urls.length) throw new Fail("유튜브 채널 주소를 넣어 주세요.");
+        const have = await subsOf();
+        const results: { url: string; ok: boolean; name?: string; error?: string }[] = [];
+        let count = have.length;
+        for (const url of urls) {
+          try {
+            const y = await resolve(url);
+            const dup = have.some((h) => h.yt_id === y.id && h.channel_id === chId);
+            if (!dup && count >= 30) throw new Error("서버마다 30개까지예요");
+            const f = await feed(db, y.id);
+            const row = { guild_id: gid, yt_id: y.id, yt_name: f.name || y.id, yt_thumb: y.thumb || null, channel_id: chId, message: msgOf(q.message), role_id: role, shorts: q.shorts !== false, seen: f.vids.map((v) => v.id), last_error: null, created_by: s.name };
+            const r = await db("discord_yt_subs?on_conflict=guild_id,yt_id,channel_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(row) });
+            if (!r.ok) throw new Error(`저장 실패 (${r.status})`);
+            if (!dup) count++;
+            results.push({ url, ok: true, name: f.name || y.id });
+          } catch (e) { results.push({ url, ok: false, error: String((e as Error).message ?? e) }); }
+        }
+        return out({ results, subs: await subsOf() });
+      }
+      if (act === "yt_edit") {
+        const row = await one(q.id), role = String(q.role ?? ""), chId = String(q.channel ?? row.channel_id);
+        await check(chId, role);
+        const r = await db(`discord_yt_subs?id=eq.${row.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ channel_id: chId, message: msgOf(q.message), role_id: role, shorts: q.shorts !== false, last_error: null }) });
+        if (!r.ok) throw new Fail(r.status === 409 ? "같은 유튜브 채널이 그 디스코드 채널에 이미 있어요." : `저장 실패 (${r.status})`);
+        return out({ ok: true, subs: await subsOf() });
+      }
+      if (act === "yt_del") {
+        const row = await one(q.id);
+        await db(`discord_yt_subs?id=eq.${row.id}`, { method: "DELETE" });
+        return out({ ok: true, subs: await subsOf() });
+      }
+      if (act === "yt_test") {   // 가장 최근 영상으로 지금 한 번 보내 보기
+        const row = await one(q.id);
+        const f = await feed(db, row.yt_id);
+        if (!f.vids.length) throw new Fail("이 채널엔 아직 영상이 없어요.");
+        try { await post(await botToken(), row, f.vids[0], f.name); } catch (e) { throw new Fail(String((e as Error).message ?? e)); }
+        return out({ ok: true, title: f.vids[0].title });
+      }
+      throw new Fail("모르는 요청이에요.");
     }
 
     // ----- 출석 -----

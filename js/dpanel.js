@@ -2,7 +2,7 @@
    dpanel.js — 🛡 디스코드 서버 관리 패널 (#/discord[/서버ID[/탭]])
    로그인: S봇이 있는 서버에서 /otp (나만 보임) 또는 !otp (DM) → 6자리 인증번호를 여기 넣기 → 24시간.
    '서버 관리' 권한이 있는 서버만 보여요. 서버 함수 supabase/functions/discord-panel 이 요청마다 권한을 다시 확인해요.
-   탭: 📊 개요 · 💬 익명 메시지(보낸 사람 안 남음) · 📈 통계 채널 · ✅ 출석 · 👥 멤버(타임아웃·킥·밴)
+   탭: 📊 개요 · 💬 익명 메시지(보낸 사람 안 남음) · 📈 통계 채널 · ✅ 출석 · 👋 환영·작별 · 📺 영상 알림(유튜브) · 👥 멤버(타임아웃·킥·밴)
    저장: localStorage 'deokjil_dpanel' {token, user, guilds} (덕질역 회원 로그인과 따로)
    ========================================================== */
 (function () {
@@ -11,7 +11,7 @@
   const { esc, alertBox, confirmBox, openWin } = K;
   const C = window.SITE_CONFIG || {};
   const KEY = 'deokjil_dpanel';
-  const TABS = [['over', '📊', '개요'], ['msg', '💬', '익명 메시지'], ['stat', '📈', '통계 채널'], ['att', '✅', '출석'], ['greet', '👋', '환영·작별'], ['mem', '👥', '멤버']];
+  const TABS = [['over', '📊', '개요'], ['msg', '💬', '익명 메시지'], ['stat', '📈', '통계 채널'], ['att', '✅', '출석'], ['greet', '👋', '환영·작별'], ['yt', '📺', '영상 알림'], ['mem', '👥', '멤버']];
   // 환영·작별 카드 테마 (S봇 cogs/greet.py THEMES 와 같게): [이름, 위 색, 아래 색, 글자 색, 테 색]
   const THEMES = { sunset: ['노을', '#f7d6e6', '#8f7ad6', '#2a2438', '#ffffff'], peach: ['복숭아', '#ffe1c2', '#f2875f', '#3a2418', '#ffffff'], night: ['밤', '#2a3560', '#58407f', '#ffffff', '#ffd479'], dark: ['어둠', '#3a3a3e', '#1d1d20', '#ffffff', '#bbbbbb'], rail: ['덕질역', '#1a4f9c', '#00a0e9', '#ffffff', '#ffffff'], mint: ['민트', '#d6f7ea', '#45b98f', '#13382b', '#ffffff'] };
   const GREET = {
@@ -118,7 +118,7 @@
     bindHead();
     box().querySelector('[data-reload]').onclick = () => { delete G[gid]; guildView(gid, tab); };
     const body = box().querySelector('.dp-body');
-    ({ over: over, msg: msg, stat: stat, att: att, greet: greet, mem: mem })[tab](body, gid, d);
+    ({ over: over, msg: msg, stat: stat, att: att, greet: greet, yt: yt, mem: mem })[tab](body, gid, d);
   }
 
   /* 📊 개요 */
@@ -356,6 +356,80 @@
         d.settings = r.settings;
         await alertBox(`${GREET[kind].label} 설정을 저장했어요. 1분 안에 S봇에 반영돼요.`, '환영·작별', '✅');
       }); };
+    });
+  }
+
+  /* 📺 영상 알림 (유튜브 새 영상 → 디스코드 채널, 서버가 5분마다 확인) */
+  const YT_DEF = '{mention}\n📺 **{channel}** 채널에 새 영상이 올라왔어요!\n**{title}**\n{url}';
+  async function yt(el, gid, d) {
+    el.innerHTML = '<div class="dp-load">불러오는 중…</div>';
+    let subs; try { subs = (await call('yt_list', { guild: gid })).subs; } catch (e) { el.innerHTML = `<p>⚠️ ${esc(e.message)}</p>`; return; }
+    const chans = d.channels.filter(c => [0, 5].includes(c.type));
+    const chName = id => { const c = d.channels.find(x => x.id === id); return c ? '#' + c.name : '(없는 채널)'; };
+    const roleName = r => r === 'everyone' ? '@everyone' : r ? '@' + ((d.roles.find(x => x.id === r) || {}).name || '역할') : '';
+    const chOpts = sel => chans.map(c => `<option value="${c.id}" ${sel === c.id ? 'selected' : ''}># ${esc(c.name)}${c.parent ? ' · ' + esc(c.parent) : ''}${c.send ? '' : ' (나는 못 씀)'}</option>`).join('');
+    const roleOpts = sel => `<option value="">멘션 없음</option><option value="everyone" ${sel === 'everyone' ? 'selected' : ''}>@everyone</option>${d.roles.filter(r => !r.managed).map(r => `<option value="${r.id}" ${sel === r.id ? 'selected' : ''}>@${esc(r.name)}</option>`).join('')}`;
+    const fields = (v = {}) => `
+      <label class="dp-f">알림 보낼 채널<select class="input" name="channel"><option value="">고르기</option>${chOpts(v.channel_id)}</select></label>
+      <label class="dp-f">멘션<select class="input" name="role">${roleOpts(v.role_id || '')}</select></label>
+      <label class="dp-chk"><input type="checkbox" name="shorts" ${v.shorts === false ? '' : 'checked'}> 쇼츠도 알리기</label>
+      <label class="dp-f">메시지<textarea class="input" name="message" rows="4" maxlength="1500">${esc(v.message || YT_DEF)}</textarea></label>
+      <p class="hint"><code>{mention}</code> 멘션 · <code>{channel}</code> 유튜브 채널 이름 · <code>{title}</code> 영상 제목 · <code>{url}</code> 영상 주소 (주소가 있으면 디스코드가 영상 미리 보기를 붙여요)</p>
+      <div class="dp-msgprev"></div>`;
+    const prev = f => {
+      const role = f.role.value, m = role === 'everyone' ? '@everyone' : role ? roleName(role) : '';
+      const t = (f.message.value || YT_DEF).replace(/\{(\w+)\}/g, (x, k) => ({ mention: m ? '\u0001' : '', channel: '덕질역 채널', title: '[예시] 신형 전동차 첫 운행 탑승기', url: 'https://www.youtube.com/watch?v=xxxxxxxxxxx' })[k] ?? x).trim();
+      f.querySelector('.dp-msgprev').innerHTML = `<div class="dp-dmsg"><span class="dp-dav">🤖</span><div><b>S봇 <em class="dp-bot">앱</em></b><div class="dp-mc">${esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\u0001/g, `<span class="dp-ment">${esc(m)}</span>`)}</div></div></div>`;
+    };
+    const values = f => ({ channel: f.channel.value, role: f.role.value, shorts: f.shorts.checked, message: f.message.value });
+    el.innerHTML = `<div class="dp-two wide">
+      <div class="raised dp-card"><h4>📺 등록한 유튜브 채널 <small>${subs.length}/30 · 5분마다 새 영상 확인</small></h4>
+        ${subs.length ? `<div class="dp-yts">${subs.map(x => `<div class="dp-yt" data-id="${x.id}">
+          ${x.yt_thumb ? `<img src="${esc(x.yt_thumb)}" alt="" loading="lazy">` : '<span class="dp-ytic">▶</span>'}
+          <div class="dp-mi"><b><a href="https://www.youtube.com/channel/${esc(x.yt_id)}" target="_blank" rel="noopener">${esc(x.yt_name || x.yt_id)}</a></b>
+            <small>→ ${esc(chName(x.channel_id))}${x.role_id ? ' · ' + esc(roleName(x.role_id)) : ''}${x.shorts === false ? ' · 쇼츠 빼고' : ''}</small>
+            <small>${x.last_error ? `<span class="dp-err">⚠️ ${esc(x.last_error)}</span>` : x.last_at ? `마지막 알림 ${esc(when(x.last_at))} · ${esc(x.last_title || '')}` : x.checked_at ? `확인 ${esc(when(x.checked_at))} · 새 영상 기다리는 중` : '첫 확인을 기다리는 중'}</small></div>
+          <div class="dp-acts"><button class="btn sm" type="button" data-test title="가장 최근 영상으로 지금 한 번 보내 보기">▶ 시험</button><button class="btn sm" type="button" data-edit>고치기</button><button class="btn sm danger" type="button" data-del>지우기</button></div></div>`).join('')}</div>`
+          : '<p class="hint">아직 없어요. 오른쪽에 유튜브 채널 주소를 넣어 등록해 보세요.</p>'}
+      </div>
+      <form class="raised dp-card dp-ytadd"><h4>＋ 유튜브 채널 등록</h4>
+        <label class="dp-f">유튜브 채널 주소 (한 줄에 하나 · 한 번에 10개까지)<textarea class="input" name="urls" rows="4" placeholder="https://www.youtube.com/@채널이름&#10;https://www.youtube.com/channel/UC…&#10;@다른채널"></textarea></label>
+        ${fields()}
+        <div class="dp-row"><button class="btn primary">등록</button><span class="dp-result"></span></div>
+        <p class="hint">등록할 때 이미 올라와 있던 영상은 알리지 않고, 그 뒤에 올라온 영상부터 알려요. 유튜브 사정으로 몇 분 늦을 수 있어요.</p>
+      </form></div>`;
+    const f = el.querySelector('.dp-ytadd');
+    f.addEventListener('input', () => prev(f)); f.addEventListener('change', () => prev(f)); prev(f);
+    f.onsubmit = e => { e.preventDefault(); act(f.querySelector('.primary'), async () => {
+      const urls = f.urls.value.split(/\n|,/).map(x => x.trim()).filter(Boolean);
+      if (!urls.length) throw new Error('유튜브 채널 주소를 넣어 주세요.');
+      if (urls.length > 10) throw new Error('한 번에 10개까지예요.');
+      if (!f.channel.value) throw new Error('알림 보낼 채널을 골라 주세요.');
+      const r = await call('yt_add', { guild: gid, urls, ...values(f) });
+      const ok = r.results.filter(x => x.ok), bad = r.results.filter(x => !x.ok);
+      await alertBox((ok.length ? `✅ 등록: ${ok.map(x => x.name).join(', ')}` : '') + (bad.length ? `${ok.length ? '\n' : ''}⚠️ 못 한 것:\n${bad.map(x => `${x.url} — ${x.error}`).join('\n')}` : ''), '영상 알림', ok.length ? '✅' : '⚠️');
+      yt(el, gid, d);
+    }); };
+    el.querySelectorAll('.dp-yt').forEach(row => {
+      const x = subs.find(s => String(s.id) === row.dataset.id);
+      row.querySelector('[data-del]').onclick = async e => {
+        if (!await confirmBox(`'${x.yt_name || x.yt_id}' 알림을 지울까요?`, '영상 알림', '지우기', '그만두기')) return;
+        act(e.target, async () => { await call('yt_del', { guild: gid, id: x.id }); yt(el, gid, d); });
+      };
+      row.querySelector('[data-test]').onclick = async e => {
+        if (!await confirmBox(`${chName(x.channel_id)} 채널에 '${x.yt_name || x.yt_id}'의 가장 최근 영상 알림을 지금 보낼까요?${x.role_id ? ' (멘션도 울려요)' : ''}`, '시험 보내기', '보내기', '그만두기')) return;
+        act(e.target, async () => { const r = await call('yt_test', { guild: gid, id: x.id }); await alertBox(`보냈어요: ${r.title}`, '시험 보내기', '✅'); });
+      };
+      row.querySelector('[data-edit]').onclick = () => {
+        const w = openWin({ title: `📺 ${x.yt_name || x.yt_id}`, width: 460, html: `<form class="dlg-body dp-card" style="display:block">${fields(x)}<div class="dlg-btns"><button class="btn primary">저장</button><button class="btn" type="button" data-c>그만두기</button></div></form>` });
+        const wf = w.el.querySelector('form');
+        wf.addEventListener('input', () => prev(wf)); wf.addEventListener('change', () => prev(wf)); prev(wf);
+        wf.querySelector('[data-c]').onclick = () => w.close();
+        wf.onsubmit = e => { e.preventDefault(); act(wf.querySelector('.primary'), async () => {
+          if (!wf.channel.value) throw new Error('알림 보낼 채널을 골라 주세요.');
+          await call('yt_edit', { guild: gid, id: x.id, ...values(wf) }); w.close(); yt(el, gid, d);
+        }); };
+      };
     });
   }
 
