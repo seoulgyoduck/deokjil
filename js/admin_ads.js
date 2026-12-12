@@ -4,7 +4,7 @@
   const A = window.API, { esc, alertBox } = window.Common;
   const $ = (s, r = document) => r.querySelector(s);
   const PC = [[728, 90], [970, 90], [468, 60], [300, 250]], MO = [[320, 50], [320, 100], [300, 100], [300, 250]];
-  const DEF = { on: false, pc: '', pw: 728, ph: 90, mobile: '', mw: 320, mh: 50, pages: ['home', 'board', 'post'] };
+  const DEF = { on: false, count: 3, pc: '', pw: 728, ph: 90, mobile: '', mw: 320, mh: 50, pages: ['home', 'board', 'post'] };
 
   const sizeOpts = (list, w, h) => {
     const cur = w + 'x' + h, has = list.some(([a, b]) => a + 'x' + b === cur);
@@ -17,7 +17,7 @@
     const P = window.Ads ? window.Ads.PAGES : {};
     main.innerHTML = `<h2 class="page-title">💰 광고</h2>
       <div class="msg info">광고 회사(예: HilltopAds)에서 받은 <b>배너 광고 코드</b>를 붙여 넣으세요. 저장하면 <b>배포 없이 바로</b> 사이트에 나와요.<br>
-        광고는 고른 화면의 <b>맨 아래 한 칸</b>에만 나오고, 격리된 칸(sandbox) 안에서 돌아서 사이트를 다른 곳으로 넘기거나 로그인 정보에 손댈 수 없어요.<br>
+        광고는 고른 화면에 <b>1~3칸</b>(위·가운데·아래) 나오고, 격리된 칸(sandbox) 안에서 돌아서 사이트를 다른 곳으로 넘기거나 로그인 정보에 손댈 수 없어요.<br>
         ⚠️ 팝언더·푸시·다이렉트 링크 광고는 넣지 마세요. 배너(Banner) 형식만 써요.</div>
       <form id="adf" class="form">
         <label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="adOn" ${c.on ? 'checked' : ''}> <b>광고 켜기</b></label>
@@ -29,6 +29,7 @@
           <div class="field"><label for="adMo">광고 코드</label><textarea class="input code" id="adMo" rows="6" spellcheck="false" maxlength="8000">${esc(c.mobile)}</textarea></div>
           <div class="field"><label for="adMs">크기</label><select class="input" id="adMs">${sizeOpts(MO, c.mw, c.mh)}</select></div>
         </fieldset>
+        <div class="field"><label for="adN">한 화면 광고 수</label><select class="input" id="adN">${[1, 2, 3].map(n => `<option value="${n}"${+c.count === n ? ' selected' : ''}>${n}개 — ${['아래', '위·아래', '위·가운데·아래'][n - 1]}</option>`).join('')}</select></div>
         <fieldset><legend>광고를 넣을 화면</legend>
           ${Object.entries(P).map(([k, t]) => `<label style="display:inline-flex;gap:6px;margin:4px 14px 4px 0"><input type="checkbox" name="pg" value="${k}" ${(c.pages || []).includes(k) ? 'checked' : ''}> ${esc(t)}</label>`).join('')}
           <div class="hint">로그인·회원가입·덕질호 발매기·디스코드 관리·실시간 전철·노선도·게임 화면에는 넣지 않아요.</div>
@@ -39,7 +40,7 @@
       <div id="adBox" style="margin-top:14px"></div>`;
     const read = () => {
       const [pw, ph] = $('#adPs').value.split('x').map(Number), [mw, mh] = $('#adMs').value.split('x').map(Number);
-      return { on: $('#adOn').checked, pc: $('#adPc').value.trim(), pw, ph, mobile: $('#adMo').value.trim(), mw, mh, pages: [...main.querySelectorAll('input[name=pg]:checked')].map(x => x.value) };
+      return { on: $('#adOn').checked, count: +$('#adN').value, pc: $('#adPc').value.trim(), pw, ph, mobile: $('#adMo').value.trim(), mw, mh, pages: [...main.querySelectorAll('input[name=pg]:checked')].map(x => x.value) };
     };
     $('#adPrev').onclick = () => {
       const v = read(), box = $('#adBox'); box.innerHTML = '';
