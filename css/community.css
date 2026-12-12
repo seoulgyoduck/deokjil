@@ -1128,3 +1128,4 @@ body.xf-dragging .xf-drop{background:color-mix(in srgb,var(--brand) 14%,transpar
 .xf-prep{display:none;margin-top:8px;color:var(--brand);font-weight:600}.xf-prep small{font-weight:400;color:var(--ink2)}
 .xf-drop.xf-loading .xf-prep{display:block}.xf-drop.xf-loading .xf-dic{animation:xfpulse 1s ease-in-out infinite}
 @keyframes xfpulse{50%{opacity:.35}}
+.xf-dir{font-style:normal;font-weight:400;color:var(--ink2)}.xf-more{text-align:center;color:var(--ink2);font-size:12px;padding:4px}.xf-pickrow{margin:10px 0 0}
