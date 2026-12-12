@@ -468,7 +468,7 @@
     return `<input type="file" webkitdirectory multiple hidden id="xfPickDir">
       <label class="xf-drop" tabindex="0"><input type="file" multiple hidden id="xfPick">
         <span class="xf-dic">⚡</span><b>파일을 끌어다 놓거나 눌러서 고르기</b><small>여러 개 · 폴더째 끌어다 놓기 · 크기 제한 없음 · Ctrl+V 붙여 넣기</small><span class="xf-prep">⏳ 휴대폰이 파일을 준비하는 중… 큰 영상은 몇 분 걸려요.<br><small>아이폰은 고른 파일을 먼저 복사해서 남은 저장 공간이 그만큼 있어야 해요. 한 번에 1~2개씩 고르면 빨라요.</small></span></label>
-      ${IOS ? '' : '<p class="xf-row xf-c xf-pickrow"><button class="btn" type="button" data-pickdir>📁 폴더 고르기</button></p>'}
+      <p class="xf-row xf-c xf-pickrow"><button class="btn" type="button" data-pickdir>📁 폴더 고르기</button>${IOS ? '<small class="hint">아이폰은 iOS 18.4 이상 · 폴더 안에서 \'열기\'</small>' : ''}</p>
       ${picked.length ? `<div class="xf-files">${fileRows(picked.map(f => ({ name: pathOf(f), size: f.size, type: f.type })))}</div>
         <div class="xf-row"><span>${picked.length.toLocaleString('ko-KR')}개${folders(picked)} · <b>${size(total)}</b></span><button class="btn" type="button" data-clear>모두 빼기</button><button class="btn primary" type="button" data-start>⚡ 번호 만들기</button></div>` : ''}`;
   }
@@ -548,21 +548,23 @@
   function bind() {
     const root = $('#xfRoot'); if (!root) return;
     const on = (s, f) => { const b = root.querySelector(s); if (b) b.onclick = f; };
-    const pdir = root.querySelector('#xfPickDir');
-    if (pdir) pdir.onchange = () => addFiles(pdir.files);
-    on('[data-pickdir]', () => pdir && pdir.click());
-    const pick = root.querySelector('#xfPick');
-    if (pick) {
-      // 아이폰은 '열기'를 누르면 고른 파일을 통째로 복사한 뒤에야 넘겨줘요 (큰 영상은 몇 분) → 그동안 '준비 중' 표시
+    // 아이폰은 '열기'를 누르면 고른 파일(폴더)을 통째로 복사한 뒤에야 넘겨줘요 (큰 영상은 몇 분) → 그동안 '준비 중' 표시
+    const busy = v => { const d = root.querySelector('.xf-drop'); if (d) d.classList.toggle('xf-loading', v); };
+    const wire = inp => {
+      if (!inp) return;
       let waiting = false;
-      const busy = on => { const d = root.querySelector('.xf-drop'); if (d) d.classList.toggle('xf-loading', on); };
-      pick.onclick = () => { waiting = true; };
-      const back = () => setTimeout(() => { if (waiting) busy(true); }, 600);
-      window.addEventListener('focus', back, { once: true });
-      document.addEventListener('visibilitychange', function v() { if (document.visibilityState === 'visible') { back(); document.removeEventListener('visibilitychange', v); } });
-      pick.addEventListener('cancel', () => { waiting = false; busy(false); });
-      pick.onchange = () => { waiting = false; busy(false); addFiles(pick.files); };
-    }
+      inp.onclick = () => {
+        waiting = true;
+        const back = () => setTimeout(() => { if (waiting) busy(true); }, 600);
+        window.addEventListener('focus', back, { once: true });
+        document.addEventListener('visibilitychange', function v() { if (document.visibilityState === 'visible') { back(); document.removeEventListener('visibilitychange', v); } });
+      };
+      inp.addEventListener('cancel', () => { waiting = false; busy(false); });
+      inp.onchange = () => { waiting = false; busy(false); addFiles(inp.files); };
+    };
+    const pdir = root.querySelector('#xfPickDir'), pick = root.querySelector('#xfPick');
+    wire(pdir); wire(pick);
+    on('[data-pickdir]', () => pdir && pdir.click());
     const drop = root.querySelector('.xf-drop');
     if (drop) drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick.click(); } };
     root.querySelectorAll('[data-rm]').forEach(b => b.onclick = e => { e.preventDefault(); picked.splice(+b.dataset.rm, 1); draw(); });
