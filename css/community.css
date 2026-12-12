@@ -1125,3 +1125,6 @@ body.xf-dragging .xf-drop{background:color-mix(in srgb,var(--brand) 14%,transpar
 .xf-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:9px 16px;border-radius:99px;z-index:9999;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 @media (max-width:820px){.xf-grid{grid-template-columns:1fr}.xf-recv{order:-1}}
 @media (max-width:420px){.xf-big span{width:40px;height:52px;font-size:28px}.xf-code{font-size:22px;letter-spacing:6px}}
+.xf-prep{display:none;margin-top:8px;color:var(--brand);font-weight:600}.xf-prep small{font-weight:400;color:var(--ink2)}
+.xf-drop.xf-loading .xf-prep{display:block}.xf-drop.xf-loading .xf-dic{animation:xfpulse 1s ease-in-out infinite}
+@keyframes xfpulse{50%{opacity:.35}}
