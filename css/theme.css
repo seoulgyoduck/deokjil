@@ -303,6 +303,11 @@ html[data-theme=dark] .btn { background: #232a33; color: var(--ink); border-colo
 html[data-theme=dark] .btn.primary { background: var(--brand); color: #12161b; }
 html[data-theme=dark] .msg.info, html[data-theme=dark] .hint { color: var(--ink2); }
 html[data-theme=dark] .post-body code, html[data-theme=dark] .post-body pre { background: #0d1014; color: #dfe6ee; }
+html[data-theme=dark] .post-body { color: var(--ink); }
+html[data-theme=dark] .post-body table.md th { background: #232a33; }
+html[data-theme=dark] .post-body mark { background: #6b5a12; color: #fff6cf; }
+html[data-theme=dark] .field > label { color: var(--ink); }
+html[data-theme=dark] .pager a, html[data-theme=dark] .pager b { background: var(--face); color: var(--ink); }
 html[data-theme=dark] .post-body blockquote { background: #1b2530; border-color: var(--brand); color: var(--ink); }
 html[data-theme=dark] .theme-btn { color: var(--ink); }
 html[data-theme=dark] .adm-nav, html[data-theme=dark] .adm-main { background: var(--face); color: var(--ink); }
