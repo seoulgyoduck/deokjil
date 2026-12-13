@@ -125,6 +125,43 @@ const msgView = (m: { id: string; content: string; embeds: { title?: string; des
   files: (m.attachments ?? []).map((a) => ({ name: a.filename, url: a.url })),
 });
 
+/* ---------- 봇 주인 전용: 감사 로그 ---------- */
+let OWNERS: Set<string> | null = null;
+async function owners() {
+  if (OWNERS) return OWNERS;
+  const a = await dc("GET", "/oauth2/applications/@me") as { owner?: { id: string }; team?: { owner_user_id: string; members: { user: { id: string }; role?: string; membership_state: number }[] } };
+  const set = new Set<string>(["1522745175636709496"]);   // S봇 config.OWNER_ID (서울교덕) + 봇 앱 주인
+  if (a.team) { set.add(a.team.owner_user_id); for (const m of a.team.members ?? []) if (m.membership_state === 2 && (!m.role || m.role === "admin")) set.add(m.user.id); }
+  else if (a.owner?.id) set.add(a.owner.id);
+  return (OWNERS = set);
+}
+const isOwner = async (s: Sess) => (await owners()).has(s.user_id);
+const VIEW_AUDIT = 1n << 7n;
+type AUser = { id: string; username: string; global_name?: string | null; avatar?: string | null; bot?: boolean };
+async function auditOf(gid: string, q: Record<string, any>) {
+  if (!/^\d{5,25}$/.test(gid)) throw new Fail("서버 번호가 이상해요.");
+  const p = new URLSearchParams({ limit: String(Math.min(100, Math.max(1, Number(q.limit) || 50))) });
+  if (/^\d{5,25}$/.test(String(q.before ?? ""))) p.set("before", String(q.before));
+  if (/^\d{1,3}$/.test(String(q.type ?? ""))) p.set("action_type", String(q.type));
+  if (/^\d{5,25}$/.test(String(q.user ?? ""))) p.set("user_id", String(q.user));
+  const [log, chans, g] = await Promise.all([
+    dc("GET", `/guilds/${gid}/audit-logs?${p}`) as Promise<{ audit_log_entries: any[]; users: AUser[]; webhooks: { id: string; name: string }[]; threads: { id: string; name: string }[]; integrations: { id: string; name: string }[]; application_commands?: { id: string; name: string }[]; auto_moderation_rules?: { id: string; name: string }[]; guild_scheduled_events?: { id: string; name: string }[] }>,
+    dc("GET", `/guilds/${gid}/channels`).catch(() => []) as Promise<Ch[]>,
+    dc("GET", `/guilds/${gid}`) as Promise<G>,
+  ]);
+  const names: Record<string, string> = {};
+  for (const c of chans) names[c.id] = (c.type === 4 ? "📁 " : c.type === 2 || c.type === 13 ? "🔊 " : "#") + c.name;
+  for (const r of g.roles) names[r.id] = "@" + (r.id === gid ? "everyone" : r.name);
+  for (const k of ["webhooks", "threads", "integrations", "application_commands", "auto_moderation_rules", "guild_scheduled_events"] as const)
+    for (const x of (log as any)[k] ?? []) names[x.id] = (k === "threads" ? "🧵 " : "") + x.name;
+  return {
+    entries: log.audit_log_entries.map((e) => ({ id: e.id, type: e.action_type, user: e.user_id, target: e.target_id, reason: e.reason ?? "", changes: e.changes ?? [], options: e.options ?? null, at: new Date(Number((BigInt(e.id) >> 22n) + 1420070400000n)).toISOString() })),
+    users: Object.fromEntries(log.users.map((u) => [u.id, { name: u.global_name || u.username, username: u.username, bot: !!u.bot, avatar: avatarUrl(u) }])),
+    names,
+    roles: g.roles.filter((r) => r.id !== gid).sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, name: r.name, color: r.color })),
+  };
+}
+
 /* ---------- 통계 채널 숫자 ---------- */
 async function countFor(gid: string, kind: string, g: G) {
   if (["members", "posts", "today"].includes(kind)) return Number((await rpc("site_counts", {}))[kind] ?? 0);
@@ -157,10 +194,26 @@ Deno.serve(async (req) => {
       if (code.length !== 6) throw new Fail("인증번호 6자리를 넣어 주세요.");
       const r = await rpc("discord_panel_login", { p_code: code });
       if (r?.error) throw new Fail(r.error, 401);
+      if (r?.user?.id) r.owner = await owners().then((o) => o.has(String(r.user.id))).catch(() => false);
       return out(r);
     }
     const s = await session(req);
-    if (act === "me") return out({ user: { id: s.user_id, name: s.name, avatar: s.avatar }, guilds: s.guilds, expires: s.expires_at });
+    if (act === "me") return out({ user: { id: s.user_id, name: s.name, avatar: s.avatar }, guilds: s.guilds, expires: s.expires_at, owner: await isOwner(s).catch(() => false) });
+    // ----- 봇 주인 전용: S봇이 들어가 있는 모든 서버의 감사 로그 -----
+    if (act === "audit_guilds" || act === "audit") {
+      if (!await isOwner(s)) throw new Fail("S봇 주인만 쓸 수 있어요.", 403);
+      if (act === "audit") return out(await auditOf(String(q.guild ?? ""), q));
+      const list: { id: string; name: string; icon: string | null; permissions: string; approximate_member_count?: number }[] = [];
+      let after = "0";
+      for (let i = 0; i < 5; i++) {
+        const page = await dc("GET", `/users/@me/guilds?with_counts=true&limit=200&after=${after}`) as typeof list;
+        list.push(...page); if (page.length < 200) break; after = page[page.length - 1].id;
+      }
+      return out({ guilds: list.map((g) => {
+        const p = BigInt(g.permissions ?? "0");
+        return { id: g.id, name: g.name, icon: g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=64` : null, members: g.approximate_member_count ?? 0, audit: !!(p & VIEW_AUDIT) || !!(p & P.ADMIN) };
+      }) });
+    }
     if (act === "logout") { await db(`discord_panel_sessions?token_hash=eq.${await sha(req.headers.get("x-panel-token")!)}`, { method: "DELETE" }); return out({ ok: true }); }
 
     const gid = String(q.guild ?? "");

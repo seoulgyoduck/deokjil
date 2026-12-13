@@ -2,6 +2,7 @@
    dpanel.js — 🛡 디스코드 서버 관리 패널 (#/discord[/서버ID[/탭]])
    로그인: S봇이 있는 서버에서 /otp (나만 보임) 또는 !otp (DM) → 6자리 인증번호를 여기 넣기 → 24시간.
    '서버 관리' 권한이 있는 서버만 보여요. 서버 함수 supabase/functions/discord-panel 이 요청마다 권한을 다시 확인해요.
+   S봇 주인만: 📜 감사 로그(#/discord/audit[/서버ID]) — S봇이 들어가 있는 모든 서버, 종류·사람 거르기
    탭: 📊 개요 · 💬 익명 메시지(보낸 사람 안 남음) · 📈 통계 채널 · ✅ 출석 · 👋 환영·작별 · 📺 영상 알림(유튜브) · 👥 멤버(타임아웃·킥·밴)
    저장: localStorage 'deokjil_dpanel' {token, user, guilds} (덕질역 회원 로그인과 따로)
    ========================================================== */
@@ -64,7 +65,7 @@
       e.preventDefault();
       act(f.querySelector('button'), async () => {
         const r = await call('login', { code: f.code.value });
-        S = { token: r.token, user: r.user, guilds: r.guilds || [] }; save();
+        S = { token: r.token, user: r.user, guilds: r.guilds || [], owner: !!r.owner }; save();
         location.hash = S.guilds.length === 1 ? '#/discord/' + S.guilds[0].id : '#/discord';
         if (S.guilds.length !== 1) view();
       }).then(() => { f.code.value = ''; });
@@ -87,10 +88,12 @@
   function homeView() {
     X.setAddr('', '디스코드 관리');
     box().innerHTML = `<div class="dp-page"><h2 class="page-title">🛡 디스코드 서버 관리</h2>${head()}
+      ${S.owner ? '<a class="dp-auditlink raised" href="#/discord/audit">📜 <b>감사 로그</b><small>S봇이 들어가 있는 모든 서버 · 나만 보임</small></a>' : ''}
       <h3 class="dp-h">관리할 서버</h3>
       <div class="dp-guilds">${(S.guilds || []).map(g => `<a class="dp-guild raised" href="#/discord/${esc(g.id)}">${g.icon ? `<img src="${esc(g.icon)}" alt="">` : `<span class="dp-gi">${esc((g.name || '?').slice(0, 1))}</span>`}<b>${esc(g.name)}</b></a>`).join('')}</div>
       <p class="hint">다른 서버가 안 보이면 그 서버에서 <code>/otp</code> 를 다시 해 주세요. 로그인할 때 '서버 관리' 권한이 있는 서버를 모두 가져와요.</p></div>`;
     bindHead();
+    if (S.owner === undefined) call('me').then(me => { S.owner = !!me.owner; save(); if (S.owner && /^#\/discord\/?$/.test(location.hash)) homeView(); }).catch(() => {});
   }
 
   /* ---------- 서버 ---------- */
@@ -487,10 +490,111 @@
     load();
   }
 
+  /* ---------- 📜 감사 로그 (S봇 주인만 — S봇이 들어가 있는 모든 서버) ---------- */
+  const AT = { 1: '⚙️ 서버 설정 바꿈', 10: '➕ 채널 만듦', 11: '✏️ 채널 바꿈', 12: '🗑 채널 지움', 13: '🔐 채널 권한 추가', 14: '🔐 채널 권한 바꿈', 15: '🔐 채널 권한 지움',
+    20: '👢 추방', 21: '🧹 멤버 정리', 22: '🚫 차단', 23: '✅ 차단 풀기', 24: '👤 멤버 바꿈', 25: '🏷 역할 주기·빼기', 26: '🔀 음성 채널 옮김', 27: '🔌 음성 연결 끊음', 28: '🤖 봇 추가',
+    30: '➕ 역할 만듦', 31: '✏️ 역할 바꿈', 32: '🗑 역할 지움', 40: '✉️ 초대 만듦', 41: '✉️ 초대 바꿈', 42: '✉️ 초대 지움', 50: '🪝 웹후크 만듦', 51: '🪝 웹후크 바꿈', 52: '🪝 웹후크 지움',
+    60: '😀 이모지 추가', 61: '😀 이모지 바꿈', 62: '😀 이모지 지움', 72: '🗑 메시지 지움', 73: '🗑 메시지 여러 개 지움', 74: '📌 고정', 75: '📌 고정 풂',
+    80: '🔗 연동 추가', 81: '🔗 연동 바꿈', 82: '🔗 연동 지움', 83: '🎙 스테이지 시작', 84: '🎙 스테이지 바꿈', 85: '🎙 스테이지 끝', 90: '🏷 스티커 추가', 91: '🏷 스티커 바꿈', 92: '🏷 스티커 지움',
+    100: '📅 이벤트 만듦', 101: '📅 이벤트 바꿈', 102: '📅 이벤트 지움', 110: '🧵 스레드 만듦', 111: '🧵 스레드 바꿈', 112: '🧵 스레드 지움', 121: '⌨️ 명령어 권한 바꿈',
+    130: '🔈 사운드 추가', 131: '🔈 사운드 바꿈', 132: '🔈 사운드 지움', 140: '🛡 자동 관리 규칙 만듦', 141: '🛡 자동 관리 규칙 바꿈', 142: '🛡 자동 관리 규칙 지움', 143: '🛡 자동 관리: 메시지 막음', 144: '🛡 자동 관리: 알림', 145: '🛡 자동 관리: 타임아웃',
+    150: '💰 수익화 요청', 151: '💰 약관 동의', 163: '🧭 온보딩 질문 만듦', 164: '🧭 온보딩 질문 바꿈', 165: '🧭 온보딩 질문 지움', 166: '🧭 온보딩 만듦', 167: '🧭 온보딩 바꿈',
+    190: '🏠 서버 가이드 만듦', 191: '🏠 서버 가이드 바꿈', 192: '🔊 음성 채널 상태 바꿈', 193: '🔊 음성 채널 상태 지움' };
+  const AK = { name: '이름', topic: '주제', nick: '별명', permissions: '권한', allow: '허용', deny: '거부', color: '색', hoist: '따로 표시', mentionable: '멘션 가능', position: '순서', nsfw: '연령 제한',
+    rate_limit_per_user: '슬로우 모드(초)', bitrate: '비트레이트', user_limit: '인원 제한', parent_id: '카테고리', type: '종류', code: '코드', max_uses: '최대 사용', max_age: '유효 시간(초)', temporary: '임시',
+    channel_id: '채널', inviter_id: '만든 사람', uses: '사용 횟수', deaf: '스피커 끔', mute: '마이크 끔', communication_disabled_until: '타임아웃 끝', avatar_hash: '아바타', icon_hash: '아이콘',
+    description: '설명', owner_id: '주인', verification_level: '보안 수준', explicit_content_filter: '유해 콘텐츠 필터', afk_channel_id: '잠수 채널', afk_timeout: '잠수 시간', system_channel_id: '시스템 채널',
+    vanity_url_code: '맞춤 초대 주소', archived: '보관', locked: '잠금', auto_archive_duration: '자동 보관(분)', default_auto_archive_duration: '기본 자동 보관(분)', flags: '플래그', status: '상태', id: 'ID', unicode_emoji: '이모지', tags: '태그' };
+  const PN = [[0, '초대 만들기'], [1, '추방'], [2, '차단'], [3, '관리자'], [4, '채널 관리'], [5, '서버 관리'], [6, '반응 추가'], [7, '감사 로그 보기'], [10, '채널 보기'], [11, '메시지 보내기'], [13, '메시지 관리'],
+    [14, '링크 첨부'], [15, '파일 첨부'], [16, '기록 보기'], [17, '@everyone 멘션'], [18, '외부 이모지'], [20, '연결'], [21, '말하기'], [22, '마이크 끄기'], [23, '스피커 끄기'], [24, '멤버 옮기기'],
+    [26, '별명 바꾸기'], [27, '별명 관리'], [28, '역할 관리'], [29, '웹후크 관리'], [30, '이모지 관리'], [31, '앱 명령어'], [34, '스레드 관리'], [35, '공개 스레드'], [36, '비공개 스레드'], [38, '스레드에서 보내기'], [40, '타임아웃']];
+  const permDiff = (o, n) => {
+    const a = BigInt(o || 0), b = BigInt(n || 0), add = [], del = [];
+    for (const [bit, t] of PN) { const m = 1n << BigInt(bit); if (b & m && !(a & m)) add.push(t); if (a & m && !(b & m)) del.push(t); }
+    return [add.length ? `<span class="dp-add">+ ${esc(add.join(', '))}</span>` : '', del.length ? `<span class="dp-del">− ${esc(del.join(', '))}</span>` : ''].filter(Boolean).join(' ') || '(같음)';
+  };
+  let AU = { guilds: null, gid: '', type: '', user: '', users: {}, names: {}, last: '' };
+
+  async function auditView(gid) {
+    X.setAddr('', '감사 로그 · 디스코드 관리');
+    if (S.owner === undefined) { try { const me = await call('me'); S.owner = !!me.owner; save(); } catch (e) {} }
+    const page = `<h2 class="page-title">📜 감사 로그</h2>${head()}`;
+    if (!S.owner) { box().innerHTML = `<div class="dp-page">${page}<p class="hint">S봇 주인만 볼 수 있어요.</p><a class="btn sm" href="#/discord">← 서버 목록</a></div>`; bindHead(); return; }
+    box().innerHTML = `<div class="dp-page">${page}<div class="dp-load">S봇이 들어가 있는 서버를 불러오는 중…</div></div>`; bindHead();
+    try { if (!AU.guilds) AU.guilds = (await call('audit_guilds')).guilds; }
+    catch (e) { box().querySelector('.dp-load').innerHTML = `⚠️ ${esc(e.message)}`; return; }
+    if (!gid && AU.guilds.length) gid = (AU.guilds.find(g => g.audit) || AU.guilds[0]).id;
+    if (gid !== AU.gid) AU = { ...AU, gid, type: '', user: '', users: {}, names: {} };
+    const g = AU.guilds.find(x => x.id === gid);
+    box().querySelector('.dp-page').innerHTML = `${page}
+      <p class="hint">🔒 S봇 주인만 보여요 · S봇이 들어가 있는 서버 ${AU.guilds.length}곳 · 최근 기록부터 (디스코드는 45일까지 보관)</p>
+      <div class="dp-aguilds">${AU.guilds.map(x => `<a class="dp-ag raised ${x.id === gid ? 'on' : ''} ${x.audit ? '' : 'off'}" href="#/discord/audit/${esc(x.id)}" title="${x.audit ? '' : 'S봇에 감사 로그 보기 권한이 없어요'}">${x.icon ? `<img src="${esc(x.icon)}" alt="">` : `<span class="dp-gi">${esc((x.name || '?').slice(0, 1))}</span>`}<span><b>${esc(x.name)}</b><small>👥 ${(x.members || 0).toLocaleString()}${x.audit ? '' : ' · 🔒 권한 없음'}</small></span></a>`).join('')}</div>
+      ${g ? `<div class="raised dp-card"><form class="dp-row dp-afilter">
+          <select class="input" name="type"><option value="">모든 종류</option>${Object.entries(AT).map(([k, v]) => `<option value="${k}" ${String(AU.type) === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+          <select class="input" name="user"><option value="">모든 사람</option></select>
+          <button class="btn primary">보기</button><button class="btn" type="button" data-r title="새로 불러오기">🔄</button></form>
+        <div class="dp-alog"></div><div class="dp-more"></div></div>` : '<p class="hint">S봇이 들어가 있는 서버가 없어요.</p>'}`;
+    bindHead();
+    if (!g) return;
+    const f = box().querySelector('.dp-afilter'), logEl = box().querySelector('.dp-alog'), more = box().querySelector('.dp-more');
+    const fillUsers = () => {
+      f.user.innerHTML = '<option value="">모든 사람</option>' + Object.entries(AU.users).sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([id, u]) => `<option value="${esc(id)}" ${AU.user === id ? 'selected' : ''}>${esc(u.name)}${u.bot ? ' 🤖' : ''} (@${esc(u.username)})</option>`).join('');
+    };
+    const who = id => { const u = AU.users[id]; return u ? `<span class="dp-au"><img src="${esc(u.avatar)}" alt="">${esc(u.name)}${u.bot ? ' <em class="dp-bot">BOT</em>' : ''}</span>` : id ? `<code>${esc(id)}</code>` : ''; };
+    const nameOf = id => AU.users[id] ? who(id) : AU.names[id] ? esc(AU.names[id]) : id ? `<code>${esc(id)}</code>` : '';
+    const val = (k, v) => {
+      if (v === undefined || v === null || v === '') return '<i>없음</i>';
+      if (typeof v === 'boolean') return v ? '켬' : '끔';
+      if (k === 'communication_disabled_until') return esc(when(v));
+      if (/(_id|^id)$/.test(k) && typeof v === 'string') return nameOf(v);
+      if (k === 'color' && typeof v === 'number') return v ? `<span class="dp-sw" style="background:${color(v)}"></span>${color(v)}` : '기본색';
+      if (Array.isArray(v)) return v.map(x => x && x.name ? esc(x.name) : esc(JSON.stringify(x))).join(', ').slice(0, 300) || '<i>없음</i>';
+      if (typeof v === 'object') return `<code>${esc(JSON.stringify(v).slice(0, 200))}</code>`;
+      return esc(String(v).slice(0, 300));
+    };
+    const change = c => {
+      const k = c.key;
+      if (k === '$add' || k === '$remove') return `<li class="${k === '$add' ? 'dp-add' : 'dp-del'}">${k === '$add' ? '+ 역할' : '− 역할'} ${(c.new_value || []).map(r => esc(r.name)).join(', ')}</li>`;
+      if (['permissions', 'allow', 'deny'].includes(k)) return `<li><b>${AK[k]}</b> ${permDiff(c.old_value, c.new_value)}</li>`;
+      const has0 = 'old_value' in c, has1 = 'new_value' in c;
+      return `<li><b>${esc(AK[k] || k)}</b> ${has0 ? val(k, c.old_value) : ''}${has0 && has1 ? ' → ' : ''}${has1 ? val(k, c.new_value) : ''}</li>`;
+    };
+    const opts = o => {
+      if (!o) return '';
+      const a = [];
+      if (o.channel_id) a.push('채널 ' + nameOf(o.channel_id));
+      if (o.count) a.push(`${esc(o.count)}개`);
+      if (o.members_removed) a.push(`${esc(o.members_removed)}명 정리 (${esc(o.delete_member_days)}일 안 들어온)`);
+      if (o.role_name) a.push('역할 ' + esc(o.role_name));
+      if (o.type !== undefined && o.id) a.push((o.type === '0' || o.type === 0 ? '역할 ' : '멤버 ') + nameOf(o.id));
+      if (o.auto_moderation_rule_name) a.push('규칙 ' + esc(o.auto_moderation_rule_name));
+      if (o.status) a.push('상태 ' + esc(o.status));
+      return a.length ? `<div class="dp-aopt">${a.join(' · ')}</div>` : '';
+    };
+    const row = e => `<div class="dp-aent"><div class="dp-ahead"><b class="dp-atype">${esc(AT[e.type] || '기타 (' + e.type + ')')}</b>${who(e.user)}${e.target && e.type !== 1 ? ` <span class="dp-dim">→</span> ${nameOf(e.target)}` : ''}<span class="dp-sp"></span><small class="dp-dim" title="${esc(e.at)}">${esc(when(e.at))}</small></div>
+      ${opts(e.options)}${e.changes.length ? `<ul class="dp-achg">${e.changes.slice(0, 30).map(change).join('')}</ul>` : ''}${e.reason ? `<div class="dp-areason">💬 ${esc(e.reason)}</div>` : ''}</div>`;
+    async function load(append) {
+      if (!append) { logEl.innerHTML = '<small>불러오는 중…</small>'; AU.last = ''; }
+      more.innerHTML = '';
+      try {
+        const r = await call('audit', { guild: gid, type: AU.type, user: AU.user, before: append ? AU.last : '', limit: 50 });
+        Object.assign(AU.users, r.users); Object.assign(AU.names, r.names); fillUsers();
+        const html = r.entries.map(row).join('');
+        if (append) logEl.insertAdjacentHTML('beforeend', html); else logEl.innerHTML = html || '<p class="hint">기록이 없어요.</p>';
+        if (r.entries.length) AU.last = r.entries[r.entries.length - 1].id;
+        if (r.entries.length === 50) { more.innerHTML = '<button class="btn sm" type="button">더 보기</button>'; more.querySelector('button').onclick = () => load(true); }
+      } catch (e) { if (append) more.innerHTML = `<small>⚠️ ${esc(e.message)}</small>`; else logEl.innerHTML = `<small>⚠️ ${esc(e.message)}</small>`; }
+    }
+    f.onsubmit = e => { e.preventDefault(); AU.type = f.type.value; AU.user = f.user.value; load(); };
+    f.querySelector('[data-r]').onclick = () => load();
+    load();
+  }
+
   /* ---------- 진입 ---------- */
   async function view(gid, tab) {
     if (!S.token) return loginView();
     if (!gid) return homeView();
+    if (gid === 'audit') return auditView(tab);
     return guildView(gid, tab);
   }
   window.DPanel = { init(x) { X = x; }, view };
