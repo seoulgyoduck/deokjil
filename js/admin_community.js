@@ -7,7 +7,7 @@
   'use strict';
   const A = window.API, C = window.SITE_CONFIG, K = window.Common;
   const { esc, fmtDate, fmtShort, openWin, alertBox, confirmBox, askText } = K;
-  const KIND = { post: '📝 글', comment: '💬 댓글', user: '👤 회원', market: '🛒 장터', formation: '🚇 편성제보' };
+  const KIND = { post: '📝 글', comment: '💬 댓글', user: '👤 회원', market: '🛒 장터', formation: '🚇 편성제보', stamp: '🚉 스탬프' };
   const busy = async (b, fn) => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } };
   const fail = e => alertBox(e.message || e, '오류', '⚠️');
 
@@ -19,6 +19,7 @@
     const target = g => {
       if (g.kind === 'post') { const p = posts.find(x => String(x.id) === String(g.id)); return p ? `<a href="main.html#/post/${esc(p.id)}" target="_blank" rel="noopener">${esc(p.title)}</a> <small>(${esc(p.author)})</small>` : '<small>(지워진 글)</small>'; }
       if (g.kind === 'user') { const u = users.find(x => x.id === g.id); return u ? `<a href="main.html#/user/${encodeURIComponent(u.nick)}" target="_blank" rel="noopener">${esc(u.nick)}</a>` : '<small>(탈퇴한 회원)</small>'; }
+      if (g.kind === 'stamp') { const u = users.find(x => x.id === g.id); return `<small>스탬프 도장판</small> ${u ? `<a href="main.html#/stamp/u/${encodeURIComponent(u.nick)}" target="_blank" rel="noopener">${esc(u.nick)}</a> · ` : ''}<a href="#/stamps/${esc(g.id)}">🚉 기록 보기</a>`; }
       if (g.kind === 'formation') return `<small>편성제보 #${esc(g.id)}</small> <a href="main.html#/metro" target="_blank" rel="noopener">지하철 실시간</a>`;
       if (g.kind === 'market') return `<a href="main.html#/market/${esc(g.id)}" target="_blank" rel="noopener">판매글 보기</a>`;
       return `<small>댓글 #${esc(String(g.id).slice(0, 8))}</small> <a href="#/comments/all">댓글 관리에서 찾기</a>`;
