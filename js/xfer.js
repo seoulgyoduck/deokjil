@@ -16,6 +16,7 @@
 
   const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }];
   const READ = 4 * 1024 * 1024, HIGH = 8 * 1024 * 1024, LOW = 2 * 1024 * 1024;   // 크롬 보내기 대기열은 16MB까지
+  const LANES = 4, HDR = 12, WBATCH = 8 * 1024 * 1024;   // v2: 받는 사람마다 연결 4개를 동시에 (조각 머리 12바이트 = 파일 번호 u32 + 위치 f64), 디스크엔 8MB씩 묶어 쓰기
   const TTL = 10 * 60e3, MAX_PEERS = 5, P2P_WAIT = 15000;
   const RELAY_FILE = 50 * 1024 * 1024, RELAY_TOTAL = 200 * 1024 * 1024;
   const MEM_WARN = 1.5 * 1024 ** 3;
@@ -185,19 +186,19 @@
     if (m.t === 'hello') {
       if (!p && S.peers.size >= MAX_PEERS) return S.sig.send({ t: 'full', to: m.from });
       S.expires = Math.max(S.expires, Date.now() + TTL / 2);
-      S.sig.send({ t: 'info', to: m.from, files: S.list.slice(0, LIST_SIG), count: S.list.length, total: S.total, nick: (A.me() && A.me().nick) || '' });
+      S.sig.send({ t: 'info', to: m.from, files: S.list.slice(0, LIST_SIG), count: S.list.length, total: S.total, nick: (A.me() && A.me().nick) || '', v: 2 });
       if (p) closePeer(p);
       newPeer(m.from);
     } else if (!p) return;
-    else if (m.t === 'answer') p.pc.setRemoteDescription(m.sdp).then(() => flushQ(p)).catch(e => fail(p, e));
-    else if (m.t === 'ice') (p.pc.remoteDescription ? p.pc.addIceCandidate(m.c) : Promise.resolve(p.q.push(m.c))).catch(() => {});
+    else if (m.t === 'answer') { const L = laneOf(p, m.l); if (L) L.pc.setRemoteDescription(m.sdp).then(() => flushQ(L)).catch(e => { if (!m.l) fail(p, e); }); }
+    else if (m.t === 'ice') { const L = laneOf(p, m.l); if (L) (L.pc.remoteDescription ? L.pc.addIceCandidate(m.c) : Promise.resolve(L.q.push(m.c))).catch(() => {}); }
     else if (m.t === 'relay') sendRelay(p);
     else if (m.t === 'done') { p.state = 'done'; p.sent = S.total; S.done++; drawPeer(p); }
     else if (m.t === 'bye') { if (p.state !== 'done') p.state = 'left'; closePeer(p); drawPeer(p); }
   }
 
   async function newPeer(to) {
-    const p = { id: to, pc: new RTCPeerConnection({ iceServers: ICE }), dc: null, q: [], state: 'connecting', sent: 0, m: meter(), route: '', n: S.peers.size + 1 };
+    const p = { id: to, pc: new RTCPeerConnection({ iceServers: ICE }), dc: null, q: [], extra: [], state: 'connecting', sent: 0, m: meter(), route: '', n: S.peers.size + 1 };
     S.peers.set(to, p);
     drawPeers();
     const pc = p.pc;
@@ -206,7 +207,7 @@
     p.dc.bufferedAmountLowThreshold = LOW;
     pc.onicecandidate = e => { if (e.candidate && S) S.sig.send({ t: 'ice', to, c: e.candidate.toJSON() }); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' && p.state === 'connecting') { p.state = 'nop2p'; drawPeer(p); } };
-    p.dc.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.t === 'go') pump(p); else if (m.t === 'done') onSendMsg({ t: 'done', from: to }); };
+    p.dc.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m.t === 'go') { if (m.v === 2) pump2(p, Math.max(1, Math.min(LANES, m.lanes || 1))); else pump(p); } else if (m.t === 'done') onSendMsg({ t: 'done', from: to }); };
     p.dc.onclose = () => { p.closed = true; if (p.wake) p.wake(); if (p.state === 'sending') { p.state = 'left'; drawPeer(p); } };
     p.dc.onopen = async () => {   // 파일 목록 전체 (신호 채널엔 앞의 300개만 보냄)
       if (!S) return;
@@ -221,7 +222,57 @@
   }
   const flushQ = p => { for (const c of p.q.splice(0)) p.pc.addIceCandidate(c).catch(() => {}); };
   function fail(p, e) { p.state = 'error'; p.err = e.message || String(e); drawPeer(p); }
-  function closePeer(p) { p.closed = true; if (p.wake) p.wake(); try { p.dc && p.dc.close(); } catch (e) {} try { p.pc && p.pc.close(); } catch (e) {} }
+  function closePeer(p) {
+    p.closed = true; if (p.wake) p.wake();
+    for (const L of [p, ...(p.extra || [])]) { if (!L) continue; if (L !== p && L.wake) L.wake(); try { L.dc && L.dc.close(); } catch (e) {} try { L.pc && L.pc.close(); } catch (e) {} }
+  }
+  const laneOf = (p, l) => l ? (p.extra || [])[l - 1] : p;
+
+  /* v2: 연결 여러 개로 나눠 보내기. 파일을 4MB 덩어리로 잘라 비어 있는 연결이 다음 덩어리를 가져가요
+     (연결 하나는 인터넷 구간에서 혼잡 제어 때문에 속도가 잘 안 올라가서, 여러 개면 회선을 더 꽉 채워요) */
+  async function pump2(p, n) {
+    if (p.state === 'sending' || !S) return;
+    p.state = 'sending'; p.sent = 0; p.t0 = performance.now(); p.cur = { i: 0, off: 0 }; p.active = 0; p.ended = false;
+    lane(p, p);
+    for (let k = 1; k < n; k++) addLane(p, k);
+  }
+  function nextBlock(p) {
+    const files = S ? S.files : [];
+    while (p.cur.i < files.length && p.cur.off >= files[p.cur.i].size) { p.cur.i++; p.cur.off = 0; }
+    if (p.cur.i >= files.length) return null;
+    const f = files[p.cur.i], b = { i: p.cur.i, f, off: p.cur.off, end: Math.min(f.size, p.cur.off + READ) };
+    p.cur.off = b.end; return b;
+  }
+  function addLane(p, k) {
+    const L = { pc: new RTCPeerConnection({ iceServers: ICE }), q: [], k }, pc = L.pc, to = p.id;
+    p.extra[k - 1] = L;
+    L.dc = pc.createDataChannel('f' + k, { ordered: true }); L.dc.binaryType = 'arraybuffer';
+    pc.onicecandidate = e => { if (e.candidate && S) S.sig.send({ t: 'ice', to, l: k, c: e.candidate.toJSON() }); };
+    L.dc.onopen = () => { if (p.state === 'sending' && !p.closed) lane(p, L); };
+    L.dc.onclose = () => { L.closed = true; if (L.wake) L.wake(); };
+    pc.createOffer().then(o => pc.setLocalDescription(o)).then(() => S && S.sig.send({ t: 'offer', to, l: k, sdp: pc.localDescription.toJSON() })).catch(() => {});
+  }
+  async function lane(p, L) {
+    const dc = L.dc; p.active++;
+    const mx = (L.pc.sctp && L.pc.sctp.maxMessageSize) || 65536, PAY = Math.max(16384, Math.min(262144, mx)) - HDR;
+    dc.bufferedAmountLowThreshold = LOW;
+    const drained = () => new Promise(ok => { const w = () => { dc.onbufferedamountlow = null; L.wake = null; ok(); }; L.wake = w; dc.onbufferedamountlow = w; });
+    try {
+      for (let b; (b = nextBlock(p));) {
+        const buf = new Uint8Array(await b.f.slice(b.off, b.end).arrayBuffer());
+        for (let o = 0; o < buf.length; o += PAY) {
+          if (dc.bufferedAmount > HIGH) await drained();
+          if (p.closed || L.closed) throw new Error('연결이 끊겼어요.');
+          const n = Math.min(PAY, buf.length - o), msg = new Uint8Array(HDR + n), v = new DataView(msg.buffer);
+          v.setUint32(0, b.i); v.setFloat64(4, b.off + o); msg.set(buf.subarray(o, o + n), HDR);
+          dc.send(msg);
+        }
+        p.sent += buf.length; p.m.add(p.sent);
+      }
+    } catch (e) { p.active--; if (!p.closed) { fail(p, e); closePeer(p); } return; }
+    p.active--;
+    if (!p.active && !p.ended && !p.closed) { p.ended = true; try { p.dc.send(JSON.stringify({ t: 'end' })); p.state = 'flush'; } catch (e) { fail(p, e); } }
+  }
 
   async function pump(p) {
     if (p.state === 'sending' || !S) return;
@@ -300,6 +351,7 @@
     const r = R; R = null;
     try { r.sig && r.sig.send({ t: 'bye' }); } catch (e) {}
     try { r.dc && r.dc.close(); } catch (e) {} try { r.pc && r.pc.close(); } catch (e) {}
+    for (const L of r.lanes || []) { if (!L) continue; try { L.dc && L.dc.close(); } catch (e) {} try { L.pc.close(); } catch (e) {} }
     setTimeout(() => r.sig && r.sig.close(), 300);
     sleepOk(); if (!silent) draw();
   }
@@ -308,13 +360,15 @@
     if (!R) return;
     if (m.t === 'info') {
       if (R.info) return;
-      R.info = m; R.from = m.from; R.state = 'connecting';
+      R.info = m; R.from = m.from; R.state = 'connecting'; R.v2 = m.v === 2; R.lanes = []; R.lq = {};
       R.items = m.files.map(f => ({ ...f, got: 0, url: '' })); R.list = [];
       if (!m.count) m.count = m.files.length;
       draw();
       R.p2pTimer = setTimeout(() => { if (R && R.state === 'connecting') { R.state = 'nop2p'; drawRecv(); } }, P2P_WAIT);
     } else if (m.from !== R.from && m.t !== 'full') return;
+    else if (m.t === 'offer' && m.l) answerLane(m).catch(() => {});
     else if (m.t === 'offer') answer(m).catch(e => { R.state = 'error'; R.err = e.message; drawRecv(); });
+    else if (m.t === 'ice' && m.l) { const L = R.lanes[m.l - 1]; if (L && L.pc.remoteDescription) L.pc.addIceCandidate(m.c).catch(() => {}); else (R.lq[m.l] = R.lq[m.l] || []).push(m.c); }
     else if (m.t === 'ice') { if (R.pc && R.pc.remoteDescription) R.pc.addIceCandidate(m.c).catch(() => {}); else R.q.push(m.c); }
     else if (m.t === 'full') { if (!R.info) { R.state = 'error'; R.err = '이미 5명이 받고 있어요. 잠시 뒤 다시 해 주세요.'; draw(); } }
     else if (m.t === 'gone') { if (!['done', 'saving', 'recv'].includes(R.state)) { R.state = 'error'; R.err = '보내는 사람이 전송을 그만뒀어요.'; drawRecv(); } }
@@ -331,6 +385,20 @@
     for (const c of R.q.splice(0)) pc.addIceCandidate(c).catch(() => {});
     await pc.setLocalDescription(await pc.createAnswer());
     R.sig.send({ t: 'answer', to: R.from, sdp: pc.localDescription.toJSON() });
+  }
+
+  async function answerLane(m) {   // v2: 덧붙는 연결
+    const r = R, k = m.l, pc = new RTCPeerConnection({ iceServers: ICE }), L = r.lanes[k - 1] = { pc };
+    pc.onicecandidate = e => { if (e.candidate && R === r) r.sig.send({ t: 'ice', to: r.from, l: k, c: e.candidate.toJSON() }); };
+    pc.ondatachannel = e => {
+      const dc = L.dc = e.channel; dc.binaryType = 'arraybuffer';
+      dc.onmessage = ev => onData(ev.data);
+      dc.onclose = () => { if (R === r && r.state === 'recv') { r.state = 'error'; r.err = '연결이 끊겼어요. 다시 받아 주세요.'; drawRecv(); } };
+    };
+    await pc.setRemoteDescription(m.sdp);
+    for (const c of (r.lq[k] || []).splice(0)) pc.addIceCandidate(c).catch(() => {});
+    await pc.setLocalDescription(await pc.createAnswer());
+    if (R === r) r.sig.send({ t: 'answer', to: r.from, l: k, sdp: pc.localDescription.toJSON() });
   }
 
   function setupDc(dc) {
@@ -355,7 +423,7 @@
   function go(dir) {
     R.dir = dir; R.state = 'recv'; R.t0 = performance.now(); R.got = 0;
     R.zip = !dir && hasDirs() && zipOk(R.items);   // 폴더 구조는 ZIP 으로 묶어서
-    R.dc.send(JSON.stringify({ t: 'go' }));
+    R.dc.send(JSON.stringify(R.v2 ? { t: 'go', v: 2, lanes: LANES } : { t: 'go' }));
     wake(); drawRecv();
   }
 
@@ -369,7 +437,11 @@
     }
   }
   async function finishFile(it) {
-    if (it.w) { await it.w.close(); it.w = null; it.saved = true; }
+    if (it.pp) {   // v2: 위치 순서대로 맞추기
+      it.pp.sort((a, b) => a[0] - b[0]); it.parts = it.pp.map(x => x[1]); it.pp = null;
+      if (R.zip) { let c = 0; for (const x of it.parts) c = crc32(c, x); it.crc = c; }
+    }
+    if (it.w) { await flushW(it); await it.w.close(); it.w = null; it.saved = true; }
     else {
       it.blob = new Blob(it.parts, { type: it.type || 'application/octet-stream' });
       it.parts = null; it.url = URL.createObjectURL(it.blob);
@@ -404,6 +476,7 @@
         R.cur = R.items[m.i];
         await openFile(R.cur);
         if (R.cur.size === 0) await finishFile(R.cur);
+      } else if (m.t === 'end' && R.v2) { R.ended = true; await maybeDone();
       } else if (m.t === 'end') {
         finishAll();
         try { R.dc.send(JSON.stringify({ t: 'done' })); } catch (e) {}
@@ -411,12 +484,43 @@
       }
       return;
     }
+    if (R.v2) return handleV2(d);
     const it = R.cur; if (!it) return;
     if (R.zip) it.crc = crc32(it.crc, new Uint8Array(d));
     if (it.w) await it.w.write(d); else it.parts.push(d);
     it.got += d.byteLength; R.got += d.byteLength; R.m.add(R.got);
     if (it.got >= it.size) await finishFile(it);
     const t = performance.now(); if (t - lastDraw > 200 || it.done) { lastDraw = t; drawRecv(); }
+  }
+
+  /* v2: 조각마다 붙은 (파일 번호, 위치)대로. 디스크엔 이어지는 조각을 묶어서 한 번에 */
+  async function handleV2(d) {
+    const v = new DataView(d, 0, HDR), it = R.items[v.getUint32(0)], pos = v.getFloat64(4), data = new Uint8Array(d, HDR);
+    if (!it || it.done) return;
+    if (!it.opened) { it.opened = true; await openFile(it); it.pp = it.w ? null : []; }
+    if (it.w) await putW(it, pos, data); else it.pp.push([pos, data]);
+    it.got += data.byteLength; R.got += data.byteLength; R.m.add(R.got);
+    if (it.got >= it.size) await finishFile(it);
+    await maybeDone();
+    const t = performance.now(); if (t - lastDraw > 200 || it.done) { lastDraw = t; drawRecv(); }
+  }
+  async function putW(it, pos, data) {
+    const pd = it.pend;
+    if (pd && pd.pos + pd.len === pos && pd.len < WBATCH) { pd.list.push(data); pd.len += data.byteLength; return; }
+    await flushW(it);
+    it.pend = { pos, list: [data], len: data.byteLength };
+  }
+  async function flushW(it) {
+    const pd = it.pend; if (!pd || !it.w) return;
+    it.pend = null;
+    await it.w.write({ type: 'write', position: pd.pos, data: new Blob(pd.list) });
+  }
+  async function maybeDone() {
+    if (!R.ended || R.got < R.info.total || R.state === 'done') return;
+    for (const it of R.items) if (!it.done) { if (!it.opened) { it.opened = true; await openFile(it); it.pp = it.w ? null : []; } await finishFile(it); }
+    finishAll();
+    try { R.dc.send(JSON.stringify({ t: 'done' })); } catch (e) {}
+    drawRecv();
   }
 
   async function relayDown(urls) {
@@ -814,7 +918,7 @@
     X.content.innerHTML = `<h2 class="page-title">⚡ 덕질전송</h2>
       <p class="hint xf-lead"><b>⚡ 바로 보내기</b>는 서버를 거치지 않고 기기끼리 보내요(크기 제한 없음, 같은 와이파이면 공유기 최고 속도). <b>☁️ 서버 보관</b>은 최대 24시간 맡겨 두고 받는 사람이 나중에 받아요.</p>
       <div id="xfRoot"></div>
-      <details class="xf-how"><summary>어떻게 빠른가요?</summary><p class="hint">WebRTC(P2P)로 보내는 기기와 받는 기기가 직접 이어져요. 파일은 덕질역 서버를 거치지 않고, 연결은 암호화(DTLS)돼요. 덕질역 서버는 처음에 두 기기를 서로 찾아 주는 일만 해요. 회사·학교처럼 막힌 망에서만 서버를 거쳐 받는 방법(50MB까지)을 쓸 수 있어요.</p></details>`;
+      <details class="xf-how"><summary>어떻게 빠른가요?</summary><p class="hint">WebRTC(P2P)로 보내는 기기와 받는 기기가 직접 이어져요. 파일은 덕질역 서버를 거치지 않고, 연결은 암호화(DTLS)돼요. 덕질역 서버는 처음에 두 기기를 서로 찾아 주는 일만 해요. 받는 사람마다 연결을 4개 열어 파일을 나눠 동시에 보내서 회선을 꽉 채워요. 그래도 가장 느린 쪽(보통 보내는 쪽 업로드 속도)보다 빠를 수는 없어서, 여러 명이 동시에 받으면 속도를 나눠 써요. 회사·학교처럼 막힌 망에서만 서버를 거쳐 받는 방법(50MB까지)을 쓸 수 있어요.</p></details>`;
     if (code && /^\d{8}$/.test(code)) { if (!(H && H.code === code)) startBox(code); }
     else if (code && /^\d{6}$/.test(code) && !(R && R.code === code)) { H = null; if (S && S.code === code) { /* 내 번호 */ } else startRecv(code); }
     else if (!code) { if (R && ['done', 'error'].includes(R.state)) stopRecv(true); if (H && H.state !== 'down') H = null; }
