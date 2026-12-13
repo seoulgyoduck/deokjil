@@ -160,45 +160,118 @@ function roman(name) {
   free.forEach(k => { const p = P.get(k); p[0] = Math.round(p[0] / GRID) * GRID; p[1] = Math.round(p[1] / GRID) * GRID; });
 
   /* 그리기 좌표 */
-  const S = 50, pos = new Map(), edgePoly = new Map();
+  const S = 50, pos = new Map(), edgePoly = new Map(), LW = 6.5, GAP = 7;   // 선 굵기, 나란한 노선 간격
   keys.forEach(k => pos.set(k, P.get(k).map(v => v * S)));
   loop.forEach(n => pos.set(n, P.get(n).map(v => v * S)));
   const RS = R * S;
+  // 사슬마다 그릴 길 후보(직선·꺾임 둘·Z 모양·옆으로 벌린 길)를 만들고,
+  // 다른 사슬과 포개지는 길이·남의 역 위를 지나는 것·원을 가로지르는 것·꺾인 수·실제 모양과 다른 정도로 점수를 매겨 가장 좋은 걸 골라요(여러 번 돌림).
+  const sgn = v => v > 0 ? 1 : v < 0 ? -1 : 0;
+  function cands(c) {
+    const pa = pos.get(c.a), pb = pos.get(c.b), vx = pb[0] - pa[0], vy = pb[1] - pa[1], ax = Math.abs(vx), ay = Math.abs(vy), L0 = Math.hypot(vx, vy) || 1;
+    const out = [], add = (poly, cost) => out.push({ poly, cost });
+    const oct = ax < 1 || ay < 1 || Math.abs(ax - ay) < 1;
+    add([pa, pb], oct ? 0 : 40);
+    if (!oct) {
+      const m = Math.min(ax, ay), sx = sgn(vx), sy = sgn(vy), ex = ax > ay ? [sx, 0] : [0, sy], e = Math.max(ax, ay) - m;
+      add([pa, [pa[0] + sx * m, pa[1] + sy * m], pb], 2);
+      add([pa, [pb[0] - sx * m, pb[1] - sy * m], pb], 2);
+      add([pa, [pa[0] + ex[0] * e / 2, pa[1] + ex[1] * e / 2], [pb[0] - ex[0] * e / 2, pb[1] - ex[1] * e / 2], pb], 4);
+      add([pa, [pa[0] + sx * m / 2, pa[1] + sy * m / 2], [pb[0] - sx * m / 2, pb[1] - sy * m / 2], pb], 4);
+    }
+    // 끝 구간(종점까지)은 방향을 8가지로 돌려 볼 수 있어요
+    const tEnd = !fixed.has(c.b) && c.b.edges.length === 1 ? 'b' : !fixed.has(c.a) && c.a.edges.length === 1 ? 'a' : null;
+    if (tEnd) {
+      const base = tEnd === 'b' ? pa : pb, tip = tEnd === 'b' ? c.b : c.a, len = Math.max(L0, c.steps * .66 * S);
+      const g = warp(tip.xy), g0 = warp((tEnd === 'b' ? c.a : c.b).xy), ga2 = Math.atan2(g[1] - g0[1], g[0] - g0[0]);
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4, q = [base[0] + Math.cos(a) * len, base[1] + Math.sin(a) * len];
+        let da = Math.abs(a - ga2) % (2 * Math.PI); if (da > Math.PI) da = 2 * Math.PI - da;
+        out.push({ poly: tEnd === 'b' ? [base, q] : [q, base], cost: da * 25, move: { node: tip, p: q } });
+      }
+    }
+    const u = [vx / L0, vy / L0], n = [-u[1], u[0]];
+    [-1.3, -.65, .65, 1.3].forEach(f => {
+      const off = f * S, k = Math.min(Math.abs(off), L0 / 3);
+      add([pa, [pa[0] + u[0] * k + n[0] * off, pa[1] + u[1] * k + n[1] * off], [pb[0] - u[0] * k + n[0] * off, pb[1] - u[1] * k + n[1] * off], pb], 8 + Math.abs(f) * 6 + (oct ? 0 : 30));
+    });
+    return out;
+  }
+  const segsOf = poly => { const r = []; for (let i = 0; i + 1 < poly.length; i++) r.push([poly[i], poly[i + 1]]); return r; };
+  function overlapLen(A, B) {
+    const dx = A[1][0] - A[0][0], dy = A[1][1] - A[0][1], l = Math.hypot(dx, dy); if (l < 1) return 0;
+    const ux = dx / l, uy = dy / l, ex = B[1][0] - B[0][0], ey = B[1][1] - B[0][1], m = Math.hypot(ex, ey); if (m < 1) return 0;
+    if (Math.abs(ux * ey - uy * ex) / m > .08) return 0;
+    if (Math.abs((B[0][0] - A[0][0]) * uy - (B[0][1] - A[0][1]) * ux) > GAP * 1.6) return 0;
+    const t1 = (B[0][0] - A[0][0]) * ux + (B[0][1] - A[0][1]) * uy, t2 = (B[1][0] - A[0][0]) * ux + (B[1][1] - A[0][1]) * uy;
+    return Math.max(0, Math.min(l, Math.max(t1, t2)) - Math.max(0, Math.min(t1, t2)));
+  }
+  const cross = (A, B) => {
+    const d = (p, q, r2) => (q[0] - p[0]) * (r2[1] - p[1]) - (q[1] - p[1]) * (r2[0] - p[0]);
+    const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 2;
+    if (near(A[0], B[0]) || near(A[0], B[1]) || near(A[1], B[0]) || near(A[1], B[1])) return false;
+    const d1 = d(A[0], A[1], B[0]), d2 = d(A[0], A[1], B[1]), d3 = d(B[0], B[1], A[0]), d4 = d(B[0], B[1], A[1]);
+    return d1 * d2 < 0 && d3 * d4 < 0;
+  };
+  const distSeg = (p, s) => { const [a, b] = s, dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)); return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t); };
+  const keyPts = { forEach: f => keys.forEach(k => f({ k, p: pos.get(k) })) };
+  function score(c, cand, placed) {
+    let sc = cand.cost; const ss = segsOf(cand.poly);
+    placed.forEach((segs2, c2) => { if (c2 === c) return; segs2.forEach(B => ss.forEach(A => { sc += overlapLen(A, B) * 3 + (cross(A, B) ? 70 : 0); })); });
+    keyPts.forEach(({ k, p }) => { if (k === c.a || k === c.b) return; ss.forEach(A => { const d = distSeg(p, A); if (d < 14) sc += (14 - d) * 25; }); });
+    // 원을 가로지르면 크게 깎음 (원 위 역에서 시작·끝나는 부분은 빼고)
+    const sd = side.get(c.a) || side.get(c.b) || 0;
+    if (sd) cand.poly.forEach((q, i) => { if (i === 0 || i === cand.poly.length - 1) return; const r0 = Math.hypot(q[0], q[1]); if ((sd > 0 && r0 < RS + 8) || (sd < 0 && r0 > RS - 8)) sc += 400; });
+    // 실제 모양 쪽(사이 역의 휜 좌표 무게중심)에 가까울수록 좋음
+    const mid = c.seq.slice(1, -1);
+    if (mid.length) { let gx = 0, gy = 0; mid.forEach(x => { const w = warp(x.xy); gx += w[0] * S / mid.length; gy += w[1] * S / mid.length; }); sc += Math.min(...ss.map(A => distSeg([gx, gy], A))) * .05; }
+    return sc;
+  }
+  const drawn = chains.filter(c => !c.arc && c.a !== c.b).sort((x, y) => y.steps - x.steps);
+  const placed = new Map();
+  for (let pass = 0; pass < 4; pass++) drawn.forEach(c => {
+    placed.delete(c);
+    let best = null; cands(c).forEach(cd => { const v = score(c, cd, placed); if (!best || v < best.v) best = { v, cd }; });
+    c.poly = best.cd.poly; if (best.cd.move) pos.set(best.cd.move.node, best.cd.move.p); placed.set(c, segsOf(c.poly));
+  });
   chains.forEach(c => {
     if (c.arc) { c.es.forEach(e => edgePoly.set(e, { arc: true })); return; }
-    const pa = pos.get(c.a), pb = pos.get(c.b), vx = pb[0] - pa[0], vy = pb[1] - pa[1], ax = Math.abs(vx), ay = Math.abs(vy);
-    let poly = [pa, pb];
-    if (ax > 1 && ay > 1 && Math.abs(ax - ay) > 1) {
-      const m = Math.min(ax, ay), sx2 = Math.sign(vx), sy2 = Math.sign(vy);
-      const b1 = [pa[0] + sx2 * m, pa[1] + sy2 * m], b2 = [pb[0] - sx2 * m, pb[1] - sy2 * m];
-      const mid = c.seq.slice(1, -1); let gx = 0, gy = 0;
-      mid.forEach(n => { const w = warp(n.xy); gx += w[0] * S / mid.length; gy += w[1] * S / mid.length; });
-      const sideOf = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
-      // 원 안으로 들어가는 꺾임은 피하고, 그다음은 실제 모양 쪽
-      const inside = b => { const r0 = Math.hypot(b[0], b[1]); const sd = side.get(c.a) || side.get(c.b); return sd > 0 ? r0 < RS + 10 : sd < 0 ? r0 > RS - 10 : false; };
-      let pick = b1;
-      if (inside(b1) && !inside(b2)) pick = b2;
-      else if (!(inside(b2) && !inside(b1)) && mid.length && sideOf(pa, pb, b1) !== sideOf(pa, pb, [gx, gy])) pick = b2;
-      poly = [pa, pick, pb];
-    }
+    const poly = c.poly || [pos.get(c.a), pos.get(c.b)];
     const segL = []; let tot = 0; for (let i = 0; i + 1 < poly.length; i++) { const l = Math.hypot(poly[i + 1][0] - poly[i][0], poly[i + 1][1] - poly[i][1]); segL.push(l); tot += l; }
     const at = t => { let r = t * tot; for (let i = 0; i < segL.length; i++) { if (r <= segL[i] + 1e-9 || i === segL.length - 1) { const u = segL[i] ? r / segL[i] : 0; return [poly[i][0] + (poly[i + 1][0] - poly[i][0]) * u, poly[i][1] + (poly[i + 1][1] - poly[i][1]) * u, i]; } r -= segL[i]; } };
     const where = c.seq.map((n, i) => at(i / c.steps));
     c.seq.forEach((n, i) => { if (!isKey(n)) pos.set(n, [where[i][0], where[i][1]]); });
     c.es.forEach((e, i) => {
       const p1 = where[i], p2 = where[i + 1], pl = [[p1[0], p1[1]]];
-      if (poly.length === 3 && p1[2] === 0 && (p2[2] === 1 || Math.hypot(p2[0] - poly[1][0], p2[1] - poly[1][1]) < .01)) pl.push(poly[1]);
+      for (let v = p1[2] + 1; v <= p2[2]; v++) pl.push(poly[v]);
       pl.push([p2[0], p2[1]]);
       const fwd = c.seq[i] === e.a; edgePoly.set(e, { pts: fwd ? pl : pl.slice().reverse() });
     });
   });
+
+  /* 겹침 점검: 다른 사슬의 선분이 같은 자리에 포개지면 알려 줘요 */
+  {
+    const segs = []; chains.forEach((c, ci) => c.es.forEach(e => { const g = edgePoly.get(e); if (g && g.pts) for (let i = 0; i + 1 < g.pts.length; i++) segs.push({ ci, p: g.pts[i], q: g.pts[i + 1], c }); }));
+    const bad = [];
+    for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+      const A = segs[i], B = segs[j]; if (A.ci === B.ci) continue;
+      const dx = A.q[0] - A.p[0], dy = A.q[1] - A.p[1], l = Math.hypot(dx, dy); if (l < 1) continue;
+      const ux = dx / l, uy = dy / l, ex = B.q[0] - B.p[0], ey = B.q[1] - B.p[1], m = Math.hypot(ex, ey); if (m < 1) continue;
+      if (Math.abs(ux * ey - uy * ex) / m > .05) continue;
+      const d = Math.abs((B.p[0] - A.p[0]) * uy - (B.p[1] - A.p[1]) * ux); if (d > 4) continue;
+      const t1 = (B.p[0] - A.p[0]) * ux + (B.p[1] - A.p[1]) * uy, t2 = (B.q[0] - A.p[0]) * ux + (B.q[1] - A.p[1]) * uy;
+      const ov = Math.min(l, Math.max(t1, t2)) - Math.max(0, Math.min(t1, t2)); if (ov > 8) bad.push(A.c.a.name + '~' + A.c.b.name + ' / ' + B.c.a.name + '~' + B.c.b.name);
+    }
+    let cr = 0; for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) if (segs[i].ci !== segs[j].ci && cross([segs[i].p, segs[i].q], [segs[j].p, segs[j].q])) { cr++; if (process.env.V) console.log('  ×', segs[i].c.a.name + '~' + segs[i].c.b.name, '/', segs[j].c.a.name + '~' + segs[j].c.b.name); }
+    console.log('가로지름', cr);
+    console.log('겹친 곳', bad.length, [...new Set(bad)].slice(0, 30).join(', '));
+  }
 
   /* ---------- SVG ---------- */
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const f1 = v => Math.round(v * 10) / 10;
   const all = [...pos.values()];
   let x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(...all.map(p => p[0])), y0 = Math.min(...all.map(p => p[1])), y1 = Math.max(...all.map(p => p[1]));
-  const LW = 6.5, GAP = 7;   // 선 굵기, 나란한 노선 간격
   const lineOrder = n => (lineByName.get(n) || {}).order ?? 99;
   const colorOf = n => (lineByName.get(n) || {}).color || '#888';
   const offPoly = (pts, off) => {
@@ -260,7 +333,7 @@ function roman(name) {
     for (let i = 0; i <= n; i++) { const x = p[0] + (q[0] - p[0]) * i / n, y = p[1] + (q[1] - p[1]) * i / n; if (x > b[0] - 3 && x < b[2] + 3 && y > b[1] - 3 && y < b[3] + 3) c++; }
     return c;
   };
-  const labels = [];
+  const labels = [], labelClash = [];
   stations.slice().sort((a, b) => (b.xfer - a.xfer) || (Math.hypot(...a.p) - Math.hypot(...b.p))).forEach(s => {
     const ko = s.n.name, en = roman(s.n.name), fk = s.xfer ? 12 : 10.5, fe = s.xfer ? 6.6 : 6;
     const w = Math.max(textW(ko, fk), textW(en, fe)), h = fk + fe + 2.5, r = s.xfer ? 9 : 6.5;
@@ -272,10 +345,11 @@ function roman(name) {
     C2.forEach(([al, dx, dy], ci) => {
       const b = [s.p[0] + dx, s.p[1] + dy, s.p[0] + dx + w, s.p[1] + dy + h];
       let sc2 = ci < 2 ? 0 : ci < 4 ? 3 : ci < 8 ? 6 : 30;
-      boxes.forEach(c => { if (hit(b, c)) sc2 += 120; });
+      boxes.forEach(c => { if (hit(b, c)) sc2 += 500; });
       lineSegs.forEach(sg => { sc2 += segHit(b, sg) * 6; });
       if (!best || sc2 < best.sc) best = { sc: sc2, b, al };
     });
+    if (best.sc >= 500) labelClash.push(s.n.name);
     boxes.push(best.b);
     const x = best.al === 'l' ? best.b[0] : best.al === 'r' ? best.b[2] : (best.b[0] + best.b[2]) / 2, anchor = best.al === 'l' ? 'start' : best.al === 'r' ? 'end' : 'middle';
     labels.push(`<text x="${f1(x)}" y="${f1(best.b[1] + fk - 1)}" text-anchor="${anchor}"${s.xfer ? ' class="x"' : ''}>${esc(ko)}</text><text x="${f1(x)}" y="${f1(best.b[1] + fk + fe + 1)}" text-anchor="${anchor}" class="e${s.xfer ? ' x' : ''}">${esc(en)}</text>`);
@@ -327,5 +401,6 @@ ${segsOut.map(s => `<path d="${s.d}" stroke="${colorOf(s.ln)}"/>`).join('\n')}
 <text x="${f1(x1 - 12)}" y="${f1(y1 - 14)}" text-anchor="end" style="font-size:10px;font-weight:500;fill:#9aa0a8">덕질역 deokjil.xyz · ${new Date().toISOString().slice(0, 10)} · 실제 거리·위치와 다를 수 있어요</text>
 </svg>`;
   fs.writeFileSync(OUT, svg);
+  console.log('이름 겹침', labelClash.length, labelClash.join(', '));
   console.log('stations', N.length, 'keys', keys.length, 'chains', chains.length, 'R', R.toFixed(2), 'size', Math.round(W) + 'x' + Math.round(H), 'river', riv.length, 'badges', badges.length);
 })();
