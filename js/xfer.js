@@ -10,7 +10,7 @@
    ========================================================== */
 (function () {
   'use strict';
-  const A = window.API, K = window.Common;
+  const A = window.API, K = window.Common, C = window.SITE_CONFIG || {};
   const { esc, alertBox, confirmBox } = K;
   let X = null;
 
@@ -19,6 +19,7 @@
   const TTL = 10 * 60e3, MAX_PEERS = 5, P2P_WAIT = 15000;
   const RELAY_FILE = 50 * 1024 * 1024, RELAY_TOTAL = 200 * 1024 * 1024;
   const MEM_WARN = 1.5 * 1024 ** 3;
+  const BOX_FILE = 50 * 1024 * 1024, BOX_TOTAL = 200 * 1024 * 1024, BOX_COUNT = 300;   // ☁️ 서버 보관 (v49, 무료 요금제 한도)
   const QR_JS = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';
 
   const sbOf = () => (A._x && A._x.sb) || null;
@@ -125,7 +126,7 @@
 
   /* 보내고 받는 동안 화면이 꺼지지 않게 (휴대폰은 화면이 꺼지면 전송이 멈춰요) */
   let lock = null;
-  const busyNow = () => (S && S.code) || (R && ['connecting', 'recv', 'ask'].includes(R.state));
+  const busyNow = () => (S && S.code) || (R && ['connecting', 'recv', 'ask'].includes(R.state)) || (U && ['prep', 'up'].includes(U.state)) || (H && H.state === 'down');
   async function wake() { try { if (busyNow() && !lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (e) {} }
   function sleepOk() { if (!busyNow() && lock) { lock.release().catch(() => {}); lock = null; } }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
@@ -432,6 +433,176 @@
     } catch (e) { if (R) { R.state = 'error'; R.err = e.message; drawRecv(); } }
   }
 
+  /* ====================== ☁️ 서버 보관 (최대 24시간, 8자리 번호) ====================== */
+  let mode = 'p2p';
+  try { mode = localStorage.getItem('deokjil_xfer_mode') === 'box' ? 'box' : 'p2p'; } catch (e) {}
+  let U = null;      // 올리기 { files, total, share, up, state: prep|up|done|error, err }
+  let H = null;      // 받기  { code, state: finding|ready|down|done|error, info, items, got }
+  let mine = null;   // 내 보관함
+  const base = () => (C.supabaseUrl || '').replace(/\/$/, '');
+  const boxCheck = list => {
+    const tot = list.reduce((n, f) => n + f.size, 0), big = list.filter(f => f.size > BOX_FILE);
+    return big.length ? `50MB가 넘는 파일이 ${big.length}개 있어요 (${esc(pathOf(big[0]))} ${size(big[0].size)}). 큰 파일은 ⚡ 바로 보내기로 보내 주세요.`
+      : tot > BOX_TOTAL ? `서버 보관은 한 번에 200MB까지예요 (지금 ${size(tot)}). 큰 파일은 ⚡ 바로 보내기로 보내 주세요.`
+      : list.length > BOX_COUNT ? `서버 보관은 한 번에 ${BOX_COUNT}개까지예요.` : '';
+  };
+  const left = iso => { const s = Math.max(0, (Date.parse(iso) - Date.now()) / 1000); return s >= 3600 ? `${Math.floor(s / 3600)}시간 ${Math.floor(s % 3600 / 60)}분` : `${Math.ceil(s / 60)}분`; };
+  const rpcx = async (name, args) => { const r = await sbOf().rpc(name, args); if (r.error) throw new Error(r.error.message); if (r.data && r.data.error) throw new Error(r.data.error); return r.data; };
+
+  function putFile(path, file, token, onp) {
+    return new Promise((ok, no) => {
+      const x = new XMLHttpRequest();
+      x.open('POST', `${base()}/storage/v1/object/xshare/${path}`);
+      x.setRequestHeader('Authorization', 'Bearer ' + token);
+      x.setRequestHeader('apikey', C.supabaseAnonKey);
+      x.setRequestHeader('x-upsert', 'false');
+      x.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+      x.upload.onprogress = e => onp(e.loaded);
+      x.onload = () => x.status < 300 ? ok() : no(new Error(`올리기 실패 (${x.status}) ${(() => { try { return JSON.parse(x.responseText).message || ''; } catch (e) { return ''; } })()}`));
+      x.onerror = () => no(new Error('네트워크 오류로 올리지 못했어요.'));
+      x.send(file);
+    });
+  }
+
+  async function startUpload() {
+    const files = picked.slice(), msg = boxCheck(files);
+    if (!files.length) return;
+    if (msg) return alertBox(msg.replace(/<[^>]+>/g, ''), '☁️ 서버 보관', '⚠️');
+    const hours = +(($('#xfHours') || {}).value || 24);
+    U = { files, total: files.reduce((n, f) => n + f.size, 0), up: 0, state: 'prep', m: meter() };
+    draw(); wake();
+    try {
+      U.share = await rpcx('xfer_share_create', { p_files: files.map(f => ({ name: pathOf(f), size: f.size, type: f.type || '' })), p_hours: hours });
+      U.state = 'up'; drawUp();
+      const token = await A.accessToken();
+      if (!token) throw new Error('로그인이 끝났어요. 다시 로그인해 주세요.');
+      let done = 0;
+      for (let i = 0; i < files.length; i++) {
+        U.i = i;
+        await putFile(`${U.share.id}/${i}`, files[i], token, n => { U.up = done + n; U.m.add(U.up); drawUp(); });
+        done += files[i].size; U.up = done;
+      }
+      await rpcx('xfer_share_ready', { p_id: U.share.id });
+      U.state = 'done'; picked = [];
+    } catch (e) {
+      U.state = 'error'; U.err = e.message || String(e);
+      if (U.share) rpcx('xfer_share_delete', { p_id: U.share.id }).catch(() => {});
+    }
+    sleepOk(); draw(); loadMine();
+  }
+  const upPct = () => U.total ? Math.min(100, Math.floor(U.up / U.total * 100)) : 100;
+  function drawUp() {
+    const el = $('#xfUp'); if (!el || !U) return;
+    const r = U.m.rate();
+    el.innerHTML = `<b>${U.state === 'prep' ? '⏳ 보관함 만드는 중…' : `☁️ 올리는 중 ${upPct()}%`}</b>
+      <small>${U.state === 'up' ? `${(U.i || 0) + 1}/${U.files.length}번째 · ${size(U.up)} / ${size(U.total)}${r ? ' · ' + speed(r) + ' · ' + eta((U.total - U.up) / r) + ' 남음' : ''}` : ''}</small>
+      <div class="xf-bar big"><i style="width:${upPct()}%"></i></div>`;
+  }
+
+  async function loadMine() {
+    if (!sbOf() || !A.me() || !A.isMember()) return;
+    try { mine = await rpcx('xfer_share_mine', {}); } catch (e) { mine = { error: e.message }; }
+    drawMine();
+  }
+  function drawMine() {
+    const el = $('#xfMine'); if (!el) return;
+    if (!mine) { el.innerHTML = '<div class="loading">⏳ 내 보관함 불러오는 중…</div>'; return; }
+    if (mine.error) { el.innerHTML = `<p class="xf-err">⚠️ ${esc(mine.error)}</p>`; return; }
+    const gauge = (v, max, label) => `<div class="xf-gauge"><span>${label}</span><div class="xf-bar"><i style="width:${Math.min(100, v / max * 100)}%"></i></div><small>${size(v)} / ${size(max)}</small></div>`;
+    el.innerHTML = `<h4 class="xf-h">📦 내 보관함 <small>${mine.shares.length}/10건</small></h4>
+      ${mine.shares.length ? mine.shares.map(x => `<div class="xf-box" data-id="${esc(x.id)}">
+        <div class="xf-fn"><b><code>${esc(x.code)}</code> ${esc(x.first || '')}${x.count > 1 ? ` 외 ${x.count - 1}개` : ''}</b>
+          <small>${size(x.total)} · ${x.ready ? `⏳ ${left(x.expires_at)} 남음 · 받은 사람 ${x.downloads}번` : '⚠️ 다 못 올림'}</small></div>
+        <span class="xf-acts">${x.ready ? `<button class="btn sm" type="button" data-bcopy="${esc(x.code)}">🔗</button>` : ''}<button class="btn sm danger" type="button" data-bdel="${esc(x.id)}" data-n="${x.count}">🗑</button></span></div>`).join('') : '<p class="hint">보관 중인 파일이 없어요.</p>'}
+      ${gauge(mine.mine, 300 * 1024 * 1024, '내 보관함')}${gauge(mine.site, 700 * 1024 * 1024, '덕질역 전체')}${gauge(mine.egress, 3 * 1024 ** 3, '이번 달 받기')}`;
+    el.querySelectorAll('[data-bcopy]').forEach(b => b.onclick = () => copy(linkOf(b.dataset.bcopy), '링크를 복사했어요.'));
+    el.querySelectorAll('[data-bdel]').forEach(b => b.onclick = async () => {
+      if (!await confirmBox('이 보관을 지울까요? 받는 사람도 더는 못 받아요.', '☁️ 서버 보관', '지우기', '그만두기')) return;
+      const id = b.dataset.bdel, n = +b.dataset.n;
+      try {
+        await rpcx('xfer_share_delete', { p_id: id });
+        sbOf().storage.from('xshare').remove([...Array(n)].map((_, i) => `${id}/${i}`)).catch(() => {});
+        if (U && U.share && U.share.id === id) U = null;
+      } catch (e) { alertBox(e.message, '☁️ 서버 보관', '⚠️'); }
+      draw(); loadMine();
+    });
+  }
+
+  /* 8자리 번호로 받기 */
+  async function startBox(code) {
+    R && stopRecv(true);
+    H = { code, state: 'finding', got: 0, m: meter() };
+    draw();
+    try {
+      if (!sbOf()) throw new Error('서버 보관은 실제 덕질역 사이트에서만 쓸 수 있어요 (로컬 데모 모드).');
+      const info = await rpcx('xfer_share_get', { p_code: code });
+      if (!H || H.code !== code) return;
+      H.info = info; H.items = info.files.map(f => ({ ...f, got: 0 })); H.state = 'ready';
+    } catch (e) { if (H) { H.state = 'error'; H.err = e.message; } }
+    drawBox();
+  }
+  async function fetchItem(i, zip) {
+    const it = H.items[i];
+    await rpcx('xfer_share_dl', { p_id: H.info.id, p_idx: i });
+    const tok = (await A.accessToken()) || C.supabaseAnonKey;
+    const res = await fetch(`${base()}/storage/v1/object/authenticated/xshare/${H.info.id}/${i}`, { headers: { apikey: C.supabaseAnonKey, Authorization: 'Bearer ' + tok } });
+    if (!res.ok) throw new Error(res.status === 400 || res.status === 404 ? '보관 시간이 끝났거나 지워진 파일이에요.' : '받기 실패 (' + res.status + ')');
+    const parts = []; let crc = 0, got = 0; const rd = res.body.getReader();
+    for (;;) {
+      const { done, value } = await rd.read(); if (done) break;
+      parts.push(value); got += value.byteLength; if (zip) crc = crc32(crc, value);
+      it.got = got; H.got += value.byteLength; H.m.add(H.got); drawBoxProg();
+    }
+    it.crc = crc; it.blob = new Blob(parts, { type: it.type || 'application/octet-stream' }); it.url = URL.createObjectURL(it.blob); it.done = true;
+  }
+  async function boxAll() {
+    const zip = H.items.some(it => it.name.includes('/')) && zipOk(H.items);
+    H.state = 'down'; H.got = 0; H.t0 = performance.now(); wake(); drawBox();
+    try {
+      for (let i = 0; i < H.items.length; i++) if (!H.items[i].done || zip) { H.items[i].got = 0; await fetchItem(i, zip); } else H.got += H.items[i].size;
+      H.state = 'done';
+      if (zip) {
+        const tops = new Set(H.items.map(it => it.name.split('/')[0]));
+        H.zipName = (tops.size === 1 && H.items[0].name.includes('/') ? [...tops][0] : '덕질전송-' + H.code) + '.zip';
+        H.zipUrl = URL.createObjectURL(makeZip(H.items)); download(null, H.zipUrl, H.zipName);
+      } else if (H.items.length <= 10) for (const it of H.items) { download(it); await sleep(300); }
+    } catch (e) { H.state = 'error'; H.err = e.message; }
+    sleepOk(); drawBox();
+  }
+  async function boxOne(i) {
+    try { H.state = 'down'; drawBox(); const it = H.items[i]; if (!it.done) { it.got = 0; await fetchItem(i, false); } download(it); H.state = H.items.every(x => x.done) ? 'done' : 'ready'; }
+    catch (e) { H.state = 'error'; H.err = e.message; }
+    drawBox();
+  }
+  function drawBoxProg() {
+    const el = $('#xfBoxProg'); if (!el || !H) return;
+    const tot = H.info.total, pct = tot ? Math.min(100, Math.floor(H.got / tot * 100)) : 100, r = H.m.rate();
+    el.innerHTML = `<small>${pct}% · ${size(H.got)} / ${size(tot)}${r ? ' · ' + speed(r) + ' · ' + eta((tot - H.got) / r) + ' 남음' : ''}</small><div class="xf-bar big"><i style="width:${pct}%"></i></div>`;
+  }
+  function drawBox() {
+    const el = $('#xfRecv'); if (!el || !H) return;
+    if (H.state === 'finding') el.innerHTML = `<div class="loading">🔎 <b>${esc(H.code)}</b> 찾는 중…</div>`;
+    else if (!H.info) el.innerHTML = `<p class="xf-err">⚠️ ${esc(H.err || '오류')}</p><p><button class="btn" type="button" data-again>다른 번호 넣기</button></p>`;
+    else {
+      const i = H.info, dirs = H.items.some(it => it.name.includes('/'));
+      el.innerHTML = `<div class="xf-from">☁️ ${i.nick ? `<b>${esc(i.nick)}</b>님이 보관한 ` : ''}${dirs ? '📁 폴더 · ' : ''}${H.items.length}개 · ${size(i.total)}</div>
+        <div class="xf-state ${H.state}"><b>${{ ready: '⬇ 받을 준비 됐어요', down: '☁️ 받는 중', done: '✅ 다 받았어요!', error: '⚠️ ' + esc(H.err || '') }[H.state] || ''}</b>
+          <small>⏳ ${left(i.expires_at)} 뒤 지워져요 · 받은 사람 ${i.downloads}번</small></div>
+        <div id="xfBoxProg"></div>
+        ${H.state !== 'down' ? `<p class="xf-row"><button class="btn primary" type="button" data-ball>${dirs && zipOk(H.items) ? '🗜 모두 받기 (ZIP, 폴더 그대로)' : H.items.length > 1 ? '⬇ 모두 받기' : '⬇ 받기'}</button></p>` : ''}
+        <div class="xf-files">${H.items.slice(0, 200).map((f, k) => `<div class="xf-file"><span class="xf-ic">${icon(f.name, f.type)}</span><div class="xf-fn"><b>${nameHtml(f.name)}</b><small>${size(f.size)}${f.got && !f.done ? ' · ' + Math.floor(f.got / Math.max(1, f.size) * 100) + '%' : ''}</small></div>
+          <span class="xf-fa">${f.done ? `<a class="btn sm" href="${f.url}" download="${esc(baseName(f.name))}">💾 저장</a>` : H.state === 'down' ? '' : `<button class="btn sm" type="button" data-bone="${k}">⬇</button>`}</span></div>`).join('')}</div>
+        ${H.zipUrl ? `<p class="xf-row"><a class="btn primary" href="${H.zipUrl}" download="${esc(H.zipName)}">🗜 ${esc(H.zipName)} 저장</a></p>` : ''}
+        ${H.state === 'done' ? H.items.filter(it => it.url && /^image\//.test(it.type)).slice(0, 12).map(it => `<img class="xf-thumb" src="${it.url}" alt="${esc(it.name)}">`).join('') : ''}
+        <p class="xf-row"><button class="btn" type="button" data-again>다른 번호 받기</button></p>`;
+      if (H.state === 'down') drawBoxProg();
+    }
+    const on = (q, f) => { const b = el.querySelector(q); if (b) b.onclick = f; };
+    on('[data-again]', () => { H = null; location.hash = '#/send'; });
+    on('[data-ball]', () => boxAll());
+    el.querySelectorAll('[data-bone]').forEach(b => b.onclick = () => boxOne(+b.dataset.bone));
+  }
+
   /* ====================== 화면 ====================== */
   const SHOW = 200;
   const nameHtml = n => { const i = n.lastIndexOf('/'); return i < 0 ? esc(n) : `<em class="xf-dir">${esc(n.slice(0, i + 1))}</em>${esc(n.slice(i + 1))}`; };
@@ -450,27 +621,44 @@
       <div class="xf-grid">
         <section class="panel raised xf-card xf-send">
           <h3>📤 보내기</h3>
-          ${S ? sendBox() : !canSend ? `<p>🔒 보내기는 로그인한 회원만 할 수 있어요. 받기는 누구나 돼요.</p><p><button class="btn primary" type="button" data-login>🔑 로그인</button></p>` : pickBox()}
+          ${S || U ? '' : `<div class="xf-tabs" role="tablist"><button type="button" role="tab" data-mode="p2p" class="${mode === 'p2p' ? 'on' : ''}">⚡ 바로 보내기<small>크기 제한 없음 · 둘 다 켜 두기</small></button><button type="button" role="tab" data-mode="box" class="${mode === 'box' ? 'on' : ''}">☁️ 서버 보관<small>최대 24시간 · 200MB까지</small></button></div>`}
+          ${S ? sendBox() : U ? upBox() : !canSend ? `<p>🔒 보내기는 로그인한 회원만 할 수 있어요. 받기는 누구나 돼요.</p><p><button class="btn primary" type="button" data-login>🔑 로그인</button></p>`
+            : mode === 'box' && !sbOf() ? '<p class="hint">☁️ 서버 보관은 실제 덕질역 사이트에서만 쓸 수 있어요 (로컬 데모 모드).</p>' : pickBox()}
+          ${mode === 'box' && !S && sbOf() && canSend ? '<div id="xfMine"></div>' : ''}
         </section>
         <section class="panel raised xf-card xf-recv">
           <h3>📥 받기</h3>
-          ${R ? '<div id="xfRecv"></div>' : `<form class="xf-codeform"><input class="input xf-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="6자리 번호"><button class="btn primary">받기</button></form>
-            <p class="hint">보내는 사람 화면의 6자리 번호를 넣거나, 링크·QR로 들어오면 바로 받아요.</p>`}
+          ${R || H ? '<div id="xfRecv"></div>' : `<form class="xf-codeform"><input class="input xf-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="번호" aria-label="6자리 또는 8자리 번호"><button class="btn primary">받기</button></form>
+            <p class="hint">보내는 사람 화면의 번호를 넣거나, 링크·QR로 들어오면 바로 받아요.<br><b>6자리</b> = ⚡ 바로 보내기 · <b>8자리</b> = ☁️ 서버 보관</p>`}
         </section>
       </div>`;
     bind();
-    if (R) drawRecv();
-    if (S) { drawPeers(); qr(); tickSend(); }
+    if (H) drawBox(); else if (R) drawRecv();
+    if (S) { drawPeers(); qr(S.code); tickSend(); }
+    if (U) { drawUp(); if (U.state === 'done') qr(U.share.code); }
+    if ($('#xfMine')) { drawMine(); if (!mine) loadMine(); }
   }
 
   function pickBox() {
     const total = picked.reduce((n, f) => n + f.size, 0);
     return `<input type="file" webkitdirectory multiple hidden id="xfPickDir">
       <label class="xf-drop" tabindex="0"><input type="file" multiple hidden id="xfPick">
-        <span class="xf-dic">⚡</span><b>파일을 끌어다 놓거나 눌러서 고르기</b><small>여러 개 · 폴더째 끌어다 놓기 · 크기 제한 없음 · Ctrl+V 붙여 넣기</small><span class="xf-prep">⏳ 휴대폰이 파일을 준비하는 중… 큰 영상은 몇 분 걸려요.<br><small>아이폰은 고른 파일을 먼저 복사해서 남은 저장 공간이 그만큼 있어야 해요. 한 번에 1~2개씩 고르면 빨라요.</small></span></label>
+        <span class="xf-dic">${mode === 'box' ? '☁️' : '⚡'}</span><b>파일을 끌어다 놓거나 눌러서 고르기</b><small>${mode === 'box' ? '파일마다 50MB · 한 번에 200MB · 받는 사람이 나중에 8자리 번호로 받아요' : '여러 개 · 폴더째 끌어다 놓기 · 크기 제한 없음 · Ctrl+V 붙여 넣기'}</small><span class="xf-prep">⏳ 휴대폰이 파일을 준비하는 중… 큰 영상은 몇 분 걸려요.<br><small>아이폰은 고른 파일을 먼저 복사해서 남은 저장 공간이 그만큼 있어야 해요. 한 번에 1~2개씩 고르면 빨라요.</small></span></label>
       <p class="xf-row xf-c xf-pickrow"><button class="btn" type="button" data-pickdir>📁 폴더 고르기</button>${IOS ? '<small class="hint">아이폰은 iOS 18.4 이상 · 폴더 안에서 \'열기\'</small>' : ''}</p>
       ${picked.length ? `<div class="xf-files">${fileRows(picked.map(f => ({ name: pathOf(f), size: f.size, type: f.type })))}</div>
-        <div class="xf-row"><span>${picked.length.toLocaleString('ko-KR')}개${folders(picked)} · <b>${size(total)}</b></span><button class="btn" type="button" data-clear>모두 빼기</button><button class="btn primary" type="button" data-start>⚡ 번호 만들기</button></div>` : ''}`;
+        <div class="xf-row"><span>${picked.length.toLocaleString('ko-KR')}개${folders(picked)} · <b>${size(total)}</b></span><button class="btn" type="button" data-clear>모두 빼기</button>${mode === 'box' ? `<select class="input xf-hours" id="xfHours" aria-label="보관 시간"><option value="1">1시간</option><option value="6">6시간</option><option value="24" selected>24시간</option></select><button class="btn primary" type="button" data-upload ${boxCheck(picked) ? 'disabled' : ''}>☁️ 올리고 번호 받기</button>` : '<button class="btn primary" type="button" data-start>⚡ 번호 만들기</button>'}</div>
+        ${mode === 'box' && boxCheck(picked) ? `<p class="xf-err">⚠️ ${boxCheck(picked)}</p>` : ''}` : ''}`;
+  }
+  function upBox() {
+    if (U.state === 'error') return `<p class="xf-err">⚠️ ${esc(U.err)}</p><p class="xf-row"><button class="btn primary" type="button" data-uretry>다시 하기</button><button class="btn" type="button" data-unew>처음으로</button></p>`;
+    if (U.state !== 'done') return `<div id="xfUp" class="xf-state"></div><p class="hint">다 올라갈 때까지 이 창을 닫지 마세요.</p>`;
+    const c = U.share.code;
+    return `<div class="xf-show"><p class="xf-ok">✅ 올렸어요! 이 번호로 받을 수 있어요.</p>
+        <div class="xf-big b8">${c.split('').map(x => `<span>${x}</span>`).join('')}</div>
+        <div class="xf-qr" id="xfQr"></div>
+        <div class="xf-row xf-c"><button class="btn" type="button" data-ucopy>🔗 링크 복사</button>${navigator.share ? '<button class="btn" type="button" data-ushare>📲 공유</button>' : ''}<button class="btn" type="button" data-ucode>번호 복사</button></div>
+        <p class="hint">${U.files.length}개 · ${size(U.total)} · <b>${left(U.share.expires_at)}</b> 뒤 자동으로 지워져요. 이 창을 닫아도 돼요.</p>
+        <p class="xf-row xf-c"><button class="btn primary" type="button" data-unew>☁️ 다른 파일 보관하기</button></p></div>`;
   }
 
   const folders = list => { const n = new Set(list.map(f => pathOf(f).split('/')[0]).filter((x, i, a) => pathOf(list[i]).includes('/'))).size; return n ? ` (폴더 ${n}개)` : ''; };
@@ -540,7 +728,7 @@
 
   function addFiles(list) {
     const arr = [...(list || [])].filter(f => f && f.size >= 0);
-    if (!arr.length || S) return;
+    if (!arr.length || S || U) return;
     picked = picked.concat(arr).slice(0, MAX_FILES);
     draw();
   }
@@ -570,6 +758,13 @@
     root.querySelectorAll('[data-rm]').forEach(b => b.onclick = e => { e.preventDefault(); picked.splice(+b.dataset.rm, 1); draw(); });
     on('[data-clear]', () => { picked = []; draw(); });
     on('[data-start]', () => startSend());
+    on('[data-upload]', () => startUpload());
+    root.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { mode = b.dataset.mode; try { localStorage.setItem('deokjil_xfer_mode', mode); } catch (e) {} draw(); });
+    on('[data-unew]', () => { U = null; draw(); });
+    on('[data-uretry]', () => { picked = U.files; U = null; startUpload(); });
+    on('[data-ucopy]', () => copy(linkOf(U.share.code), '링크를 복사했어요.'));
+    on('[data-ucode]', () => copy(U.share.code, '번호를 복사했어요.'));
+    on('[data-ushare]', () => navigator.share({ title: '덕질전송', text: `덕질전송 보관 번호 ${U.share.code}`, url: linkOf(U.share.code) }).catch(() => {}));
     on('[data-stop]', async () => { if ([...S.peers.values()].some(p => p.state === 'sending') && !await confirmBox('보내는 중이에요. 그만둘까요?', '덕질전송', '그만두기', '계속 보내기')) return; stopSend(); });
     on('[data-copy]', () => copy(linkOf(S.code), '링크를 복사했어요.'));
     on('[data-copycode]', () => copy(S.code, '번호를 복사했어요.'));
@@ -578,8 +773,9 @@
     const f = root.querySelector('.xf-codeform');
     if (f) {
       const inp = f.code;
-      inp.oninput = () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 6); if (inp.value.length === 6) f.requestSubmit(); };
-      f.onsubmit = e => { e.preventDefault(); const c = inp.value.replace(/\D/g, ''); if (c.length !== 6) return inp.focus(); location.hash = '#/send/' + c; };
+      let t = null;   // 8자리면 바로, 6자리면 조금 기다렸다가(8자리를 치는 중일 수도)
+      inp.oninput = () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 8); clearTimeout(t); if (inp.value.length === 8) f.requestSubmit(); else if (inp.value.length === 6) t = setTimeout(() => inp.value.length === 6 && f.requestSubmit(), 1200); };
+      f.onsubmit = e => { e.preventDefault(); clearTimeout(t); const c = inp.value.replace(/\D/g, ''); if (c.length !== 6 && c.length !== 8) return inp.focus(); location.hash = '#/send/' + c; };
     }
   }
   async function copy(t, msg) {
@@ -588,12 +784,12 @@
   }
 
   let qrLoad = null;
-  async function qr() {
-    const el = $('#xfQr'); if (!el || !S || !S.code) return;
+  async function qr(code) {
+    const el = $('#xfQr'); if (!el || !code) return;
     try {
       if (!window.qrcode) qrLoad = qrLoad || new Promise((ok, no) => { const s = document.createElement('script'); s.src = QR_JS; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
       await qrLoad;
-      const q = window.qrcode(0, 'M'); q.addData(linkOf(S.code)); q.make();
+      const q = window.qrcode(0, 'M'); q.addData(linkOf(code)); q.make();
       el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
     } catch (e) { el.remove(); }
   }
@@ -601,13 +797,13 @@
   /* 페이지 어디에 끌어다 놓아도, 붙여 넣어도 */
   function globalDrop() {
     if (globalDrop.on) return; globalDrop.on = true;
-    const here = () => !!document.getElementById('xfRoot') && !S;
+    const here = () => !!document.getElementById('xfRoot') && !S && !U;
     document.addEventListener('dragover', e => { if (here() && e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); document.body.classList.add('xf-dragging'); } });
     document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('xf-dragging'); });
     document.addEventListener('drop', e => { document.body.classList.remove('xf-dragging'); if (here() && e.dataTransfer && e.dataTransfer.files.length) { e.preventDefault(); if (!sbOf() || (A.me() && A.isMember())) filesFromDrop(e.dataTransfer).then(addFiles).catch(x => alertBox('폴더를 읽지 못했어요: ' + (x.message || x), '덕질전송', '⚠️')); } });
     document.addEventListener('paste', e => { if (here() && e.clipboardData && e.clipboardData.files.length && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); addFiles(e.clipboardData.files); } });
     window.addEventListener('beforeunload', e => {
-      const busy = (S && [...S.peers.values()].some(p => ['sending', 'flush', 'relay'].includes(p.state))) || (R && R.state === 'recv');
+      const busy = (S && [...S.peers.values()].some(p => ['sending', 'flush', 'relay'].includes(p.state))) || (R && R.state === 'recv') || (U && ['prep', 'up'].includes(U.state)) || (H && H.state === 'down');
       if (busy) { e.preventDefault(); e.returnValue = ''; }
     });
   }
@@ -616,13 +812,14 @@
     X.setAddr('', '덕질전송');
     globalDrop();
     X.content.innerHTML = `<h2 class="page-title">⚡ 덕질전송</h2>
-      <p class="hint xf-lead">서버에 올리지 않고 <b>기기끼리 바로</b> 보내요. 같은 와이파이면 공유기 최고 속도, 크기 제한 없음. 번호 하나로 PC↔휴대폰 어디든.</p>
+      <p class="hint xf-lead"><b>⚡ 바로 보내기</b>는 서버를 거치지 않고 기기끼리 보내요(크기 제한 없음, 같은 와이파이면 공유기 최고 속도). <b>☁️ 서버 보관</b>은 최대 24시간 맡겨 두고 받는 사람이 나중에 받아요.</p>
       <div id="xfRoot"></div>
       <details class="xf-how"><summary>어떻게 빠른가요?</summary><p class="hint">WebRTC(P2P)로 보내는 기기와 받는 기기가 직접 이어져요. 파일은 덕질역 서버를 거치지 않고, 연결은 암호화(DTLS)돼요. 덕질역 서버는 처음에 두 기기를 서로 찾아 주는 일만 해요. 회사·학교처럼 막힌 망에서만 서버를 거쳐 받는 방법(50MB까지)을 쓸 수 있어요.</p></details>`;
-    if (code && /^\d{6}$/.test(code) && !(R && R.code === code)) { if (S && S.code === code) { /* 내 번호 */ } else startRecv(code); }
-    else if (!code && R && ['done', 'error'].includes(R.state)) stopRecv(true);
+    if (code && /^\d{8}$/.test(code)) { if (!(H && H.code === code)) startBox(code); }
+    else if (code && /^\d{6}$/.test(code) && !(R && R.code === code)) { H = null; if (S && S.code === code) { /* 내 번호 */ } else startRecv(code); }
+    else if (!code) { if (R && ['done', 'error'].includes(R.state)) stopRecv(true); if (H && H.state !== 'down') H = null; }
     draw();
   }
 
-  window.Xfer = { init(x) { X = x; }, view, _state: () => ({ S, R, picked }) };
+  window.Xfer = { init(x) { X = x; }, view, _state: () => ({ S, R, U, H, picked }) };
 })();
