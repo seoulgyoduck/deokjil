@@ -104,7 +104,7 @@
       const note = $('#mtTtNote'), m = ttMsg(), dn = TT && TT.T ? `${RT().DAY_NAME[RT().serviceNow().day]} 시각표` : '';
       calcDelays();
       if (mode === 'live') note.innerHTML = last && !last.trains.length && TT && TT.T && ttTrains().length ? `<div class="msg info">실시간 위치가 비어 있어요. <a href="javascript:void 0" data-mode-go="tt">🕘 시각표 예상으로 보기</a></div>`
-        : dl && dl.list.length ? `<div class="rt-dsum">⏱ <b>지연</b> 평균 ${dl.avg.toFixed(1)}분 · 시각표와 맞춘 열차 ${dl.list.length}대 · 3분 이상 늦은 열차 ${dl.late.length}대${dl.late.length ? ': ' + dl.late.slice(0, 5).map(x => `<button type="button" class="rt-dep" data-train="${esc(x.live.trainNo)}">${esc(nd(x.live.trainNo))} ${esc(x.live.terminal)}행 ${RT().delayHtml(x.d.min)}</button>`).join(' ') : ''}</div>` : '';
+        : dl && dl.list.length ? `<div class="rt-dsum">⏱ <b>지연</b> 평균 ${dl.avg.toFixed(1)}분 · 시각표와 맞춘 열차 ${dl.list.length}대 · 3분 이상 늦은 열차 ${dl.late.length}대${dl.late.length ? ': ' + dl.late.slice(0, 5).map(x => `<button type="button" class="rt-dep" data-train="${esc(x.live.trainNo)}">${esc(ndo(x.live.trainNo))} ${esc(x.live.terminal)}행 ${RT().delayHtml(x.d.min)}</button>`).join(' ') : ''}</div>` : '';
       else note.innerHTML = m ? `<div class="msg info">${esc(m)}</div>` : `<div class="hint">${esc(dn)} 기준 · 지연·임시 열차는 반영되지 않아요.</div>`;
       note.querySelectorAll('.rt-dep[data-train]').forEach(b => b.onclick = () => openTrain(b.dataset.train));
       note.querySelectorAll('[data-mode-go]').forEach(a => a.onclick = () => setMode(a.dataset.modeGo));
@@ -150,7 +150,9 @@
     // K/S: 편성 제보로 고른 그림의 운영사 → 없으면 시각표 열차번호(열린데이터광장 "K4302"·"S902"·"3002K")
     const opSrc = no => { const b = fmBest(no), im = b && imageFor(L.name, b.carType, b.formation); if (im && im.op) return [im.op, '편성 제보']; const mt = dl && dl.tmap && dl.tmap.get(String(no)), t = !RT() ? '' : mt ? RT().opOfTr(L.name, mt) : TT && TT.T ? RT().opOf(TT.T, L.name, no) : ''; return t ? [t, '시각표'] : ['', '']; };
     const opOf = no => opSrc(no)[0];
-    const opHtml = no => { const [o, src] = opSrc(no); return o ? `<i class="mt-op ${o === 'K' ? 'k' : 's'}" title="${o === 'K' ? '코레일 차 (K차)' : '서울교통공사 차 (S차)'} · ${src} 기준">${o}</i>` : ''; };
+    // 색 네모 대신 번호 앞에 글자로: (K)188 → K188, 번호에 이미 글자가 있으면(K188·3002K) 그대로
+    const opHtml = () => '';
+    const ndo = no => { const n = nd(no), o = /[A-Za-z]/.test(n) ? '' : opOf(no); return o + n; };
     const fmTag = no => { const b = fmBest(no); return b ? ` <span class="mt-fm">${esc(b.formation)}편성${b.count > 1 ? ' ×' + b.count : ''}</span>` : ''; };
     async function loadFm() { try { fms = await window.API.formationToday(L.name); } catch (e) { fms = []; } drawFm(); }
     function drawFm() {
@@ -167,7 +169,7 @@
       const list = fms.filter(f => f.trainNo === String(no)), best = fmBest(no), img = best ? (imageFor(L.name, best.carType, best.formation) || LOGO) : LOGO;
       const me = window.API.me && window.API.me(), member = window.API.isMember && window.API.isMember();
       const types = typesOf(L.name);
-      const w = window.Common.openWin({ title: `🚇 ${L.name} ${esc(nd(no))}번 열차`, width: 420, html: `<div class="mt-trwin">
+      const w = window.Common.openWin({ title: `🚇 ${L.name} ${esc(ndo(no))}번 열차`, width: 420, html: `<div class="mt-trwin">
         ${img ? `<figure class="mt-img${img.logo ? ' mt-dj' : ''}"><img src="${esc(img.src)}" alt="${esc(img.type)}" loading="lazy"><figcaption><b>${esc(img.type)}</b>${best && img.op ? ` <i class="mt-op ${img.op === 'K' ? 'k' : 's'}">${img.op}차</i>` : ''} <small class="mt-imgnote">${best ? (img.approx ? '(비슷한 그림)' : '') : '아직 편성 제보가 없어요'}</small>${credit().name && /img\/trains\//.test(img.src) ? `<br><small>그림 <a href="${esc(credit().url || '#')}" target="_blank" rel="noopener">${esc(credit().name)}</a></small>` : ''}</figcaption></figure>` : ''}
         <p>${tr.terminal ? `<b>${esc(tr.terminal)}행</b>` : ''}${tr.station ? ` · 지금 ${esc(tr.station)} ${esc(tr.state || '')}` : tr.at ? ` · 지금 ${esc(tr.at)}` : ''}${tr.express ? ' · <span class="mt-exp">급행</span>' : ''}${tr.lastTrain ? ' · <span class="mt-last">막차</span>' : ''}</p>
         ${(() => { const m = !tr.est && TT && TT.T && last && last.trains.includes(tr) ? RT().delayOf(TT.T, tr, RT().serviceNow(Date.parse(last.fetchedAt)).sec) : null;
@@ -275,12 +277,12 @@
         const ds = [...new Set(mins.arrivals.map(a => a.direction).filter(Boolean))];
         dirs = !ds.length || ds.includes(UP) || ds.includes(DOWN) ? [UP, DOWN] : ds;
         body = dir => { const l = mins.arrivals.filter(a => a.direction === dir).sort((a, b) => (a.seconds ?? 1e9) - (b.seconds ?? 1e9)).slice(0, 3);
-          return l.length ? l.map(a => `<div class="mt-a"${a.trainNo ? ` data-train="${esc(a.trainNo)}" role="button" tabindex="0"` : ''}><div><span class="mt-term">${esc(a.terminal || String(a.towards).split('행')[0])}행</span>${a.trainNo ? ` ${icoHtml(a.trainNo)}${opHtml(a.trainNo)}<small class="mt-no">${esc(nd(a.trainNo))}</small>${fmTag(a.trainNo)}${dHtml(a.trainNo)}` : ''}${a.express ? ' <span class="mt-exp">급행</span>' : ''}${a.lastTrain ? ' <span class="mt-last">막차</span>' : ''}</div>
+          return l.length ? l.map(a => `<div class="mt-a"${a.trainNo ? ` data-train="${esc(a.trainNo)}" role="button" tabindex="0"` : ''}><div><span class="mt-term">${esc(a.terminal || String(a.towards).split('행')[0])}행</span>${a.trainNo ? ` ${icoHtml(a.trainNo)}${opHtml(a.trainNo)}<small class="mt-no">${esc(ndo(a.trainNo))}</small>${fmTag(a.trainNo)}${dHtml(a.trainNo)}` : ''}${a.express ? ' <span class="mt-exp">급행</span>' : ''}${a.lastTrain ? ' <span class="mt-last">막차</span>' : ''}</div>
             <div class="mt-msg">${a.seconds ? esc(mmss(a.seconds)) : esc(a.message || a.state)}</div>${a.seconds && a.message ? `<small>${esc(a.message)}</small>` : a.at ? `<small>지금: ${esc(a.at)}</small>` : ''}</div>`).join('') : '<div class="empty">도착 예정 열차가 없어요.</div>'; };
       } else {
         dirs = [UP, DOWN];
         body = dir => { const l = arrivalsAt(dir);
-          return l.length ? l.map(a => `<div class="mt-a" data-train="${esc(a.tr.trainNo)}" role="button" tabindex="0"><div><span class="mt-term">${esc(a.tr.terminal)}행</span> ${icoHtml(a.tr.trainNo)}${opHtml(a.tr.trainNo)}<small class="mt-no">${esc(nd(a.tr.trainNo))}</small>${fmTag(a.tr.trainNo)}${dHtml(a.tr.trainNo)}${a.tr.express ? ' <span class="mt-exp">급행</span>' : ''}${a.tr.lastTrain ? ' <span class="mt-last">막차</span>' : ''}</div><div class="mt-msg">${esc(msgOf(a))}</div></div>`).join('')
+          return l.length ? l.map(a => `<div class="mt-a" data-train="${esc(a.tr.trainNo)}" role="button" tabindex="0"><div><span class="mt-term">${esc(a.tr.terminal)}행</span> ${icoHtml(a.tr.trainNo)}${opHtml(a.tr.trainNo)}<small class="mt-no">${esc(ndo(a.tr.trainNo))}</small>${fmTag(a.tr.trainNo)}${dHtml(a.tr.trainNo)}${a.tr.express ? ' <span class="mt-exp">급행</span>' : ''}${a.tr.lastTrain ? ' <span class="mt-last">막차</span>' : ''}</div><div class="mt-msg">${esc(msgOf(a))}</div></div>`).join('')
             : `<div class="empty">${L.circle ? '순환선은 노선도에서 열차 위치를 봐 주세요.' : '다가오는 열차가 없어요.'}</div>`; };
       }
       const when = useMin ? mins.fetchedAt : last.fetchedAt;
@@ -298,7 +300,7 @@
       X.content.querySelectorAll('.mt-line li').forEach(li => {
         const list = at.get(li.dataset.st) || [];
         const mark = tr => { const b = fmBest(tr.trainNo);
-          return `<button type="button" class="mt-train${tr.express ? ' exp' : ''}${tr.lastTrain ? ' last' : ''}${tr.est ? ' est' : ''}" data-train="${esc(tr.trainNo)}" title="${esc(nd(tr.trainNo))}번 열차 · ${esc(tr.terminal)}행${tr.lastTrain ? ' 막차' : ''} · ${esc(tr.state)}${b ? ' · ' + esc(b.formation) + '편성' : ''}"><span class="mt-tr1">${icoHtml(tr.trainNo)}${opHtml(tr.trainNo)}${tr.express ? '<i class="mt-expm">급</i>' : ''}<b>${esc(nd(tr.trainNo))}</b> <small>${esc(tr.terminal)}</small></span>${(() => { const dh = tr.est ? '' : dHtml(tr.trainNo); return b || tr.lastTrain || dh ? `<span class="mt-tr2">${tr.lastTrain ? '<i class="mt-lastm">막차</i>' : ''}${dh}${b ? `<span>${esc(b.formation)}편성${b.count > 1 ? ' ×' + b.count : ''}</span>` : ''}</span>` : ''; })()}</button>`; };
+          return `<button type="button" class="mt-train${tr.express ? ' exp' : ''}${tr.lastTrain ? ' last' : ''}${tr.est ? ' est' : ''}" data-train="${esc(tr.trainNo)}" title="${esc(ndo(tr.trainNo))}번 열차 · ${esc(tr.terminal)}행${tr.lastTrain ? ' 막차' : ''} · ${esc(tr.state)}${b ? ' · ' + esc(b.formation) + '편성' : ''}"><span class="mt-tr1">${icoHtml(tr.trainNo)}${opHtml(tr.trainNo)}${tr.express ? '<i class="mt-expm">급</i>' : ''}<b>${esc(ndo(tr.trainNo))}</b> <small>${esc(tr.terminal)}</small></span>${(() => { const dh = tr.est ? '' : dHtml(tr.trainNo); return b || tr.lastTrain || dh ? `<span class="mt-tr2">${tr.lastTrain ? '<i class="mt-lastm">막차</i>' : ''}${dh}${b ? `<span>${esc(b.formation)}편성${b.count > 1 ? ' ×' + b.count : ''}</span>` : ''}</span>` : ''; })()}</button>`; };
         li.querySelector('.mt-l').innerHTML = list.filter(x => x.direction === '상행').map(mark).join('');
         li.querySelector('.mt-r').innerHTML = list.filter(x => x.direction === '하행').map(mark).join('');
       });
