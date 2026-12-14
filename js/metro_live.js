@@ -225,7 +225,7 @@
           if (fi < 0 || af <= fi) return;
           const sec = s[fi + 2] ?? s[fi + 1]; if (sec != null && (!top || sec > top.sec)) top = { sec, no };
         });
-        if (top) { const k = kst(); const day0 = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) - 9 * 36e5 - (now.sec >= 864e2 ? 864e5 : 0); return { ms: day0 + top.sec * 1000, no: top.no, src: '레일포털 시각표' }; }
+        if (top) { const k = kst(); const day0 = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) - 9 * 36e5 - (now.sec >= 864e2 ? 864e5 : 0); return { ms: day0 + top.sec * 1000, no: top.no, src: '열차 시각표' }; }
       }
     } catch (e) {}
     return null;

@@ -1,4 +1,7 @@
-// 덕질역 — 수도권 전철 열차 시각표 · 혼잡도 (레일포털 = 국가철도공단 철도산업정보센터 Open API)
+// 덕질역 — 수도권 전철 열차 시각표 · 혼잡도
+// · 시각표: 서울 열린데이터광장(SearchSTNBySubwayLineInfo 역 코드 + SearchSTNTimeTableByIDService 역별 시각표)
+//   키는 함수 비밀값 SEOUL_OPEN_KEY → 없으면 DB 금고 'seoul_open_key'(v51 seoul_open_key()). 이 키가 없을 때만 레일포털로 받아요.
+// · 혼잡도·역 정보는 레일포털(국가철도공단 철도산업정보센터 Open API)
 // · 인증키는 함수 비밀값 KRIC_SERVICE_KEY 에만 있어요(브라우저로 보내지 않아요).
 // · 시각표는 노선 × 요일(7 토 · 8 평일 · 9 휴일)마다 한 번 받아 DB(rail_timetable)에 저장하고 모두가 같이 봐요.
 //   없거나 14일 넘게 지난 시각표를 누가 열면 그때 뒤에서 새로 받아요(역마다 1번씩 부르므로 노선 하나에 역 수만큼).
@@ -21,6 +24,16 @@ async function loadKey() {
     const r = await fetch(`${SB_URL}/rest/v1/rpc/kric_key`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json" }, body: "{}" });
     if (r.ok) { vaultKey = String(await r.json() ?? "").trim(); vaultAt = Date.now(); }
   } catch (_) { /* 없으면 configured:false */ }
+}
+// 서울 열린데이터광장 키
+let seoulKey = "", seoulAt = 0;
+const skey = () => Deno.env.get("SEOUL_OPEN_KEY")?.trim() || seoulKey;
+async function loadSeoulKey() {
+  if (Deno.env.get("SEOUL_OPEN_KEY")?.trim() || (seoulKey && Date.now() - seoulAt < 36e5)) return;
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/seoul_open_key`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json" }, body: "{}" });
+    if (r.ok) { seoulKey = String(await r.json() ?? "").trim(); seoulAt = Date.now(); }
+  } catch (_) { /* 없으면 레일포털 */ }
 }
 const db = (path: string, init: RequestInit = {}) => fetch(`${SB_URL}/rest/v1/${path}`, { ...init, headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
 
@@ -147,10 +160,93 @@ async function pool<T>(items: T[], n: number, f: (x: T) => Promise<void>) {
   let i = 0;
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await f(items[i++]); }));
 }
+/* ---------- 서울 열린데이터광장 ---------- */
+const SEOUL = "http://openapi.seoul.go.kr:8088/";
+async function seoul(svc: string, a: number, b: number, args: string[], k = skey()): Promise<{ rows: Row[]; total: number }> {
+  const url = `${SEOUL}${encodeURIComponent(k)}/json/${svc}/${a}/${b}/${args.map((x) => encodeURIComponent(x || " ")).join("/")}/`;
+  let r: Response;
+  try { r = await fetch(url, { signal: AbortSignal.timeout(15000) }); } catch { throw new ApiError(502, "UPSTREAM", "열린데이터광장에 연결하지 못했어요."); }
+  const j = await r.json().catch(() => null) as Row | null;
+  if (!j) throw new ApiError(502, "UPSTREAM", "열린데이터광장 응답을 읽지 못했어요.");
+  const body = (j[svc] ?? null) as Row | null;
+  const res = ((body?.RESULT ?? j.RESULT) ?? {}) as Row;
+  const code = s(res.CODE);
+  if (code === "INFO-200") return { rows: [], total: 0 };        // 자료 없음
+  if (code === "INFO-100") throw new ApiError(503, "KEY", `열린데이터광장 인증키를 확인해 주세요. (${s(res.MESSAGE) || code})`);
+  if (code && code !== "INFO-000") throw new ApiError(502, "UPSTREAM", `열린데이터광장 오류: ${s(res.MESSAGE) || code}`);
+  return { rows: (body?.row ?? []) as Row[], total: Number(body?.list_total_count) || 0 };
+}
+type SSt = { cd: string; nm: string; ln: string };
+/* 모든 역(약 800개)을 받아 LINE_NUM 묶음마다 사이트 노선과 역 이름 겹침으로 짝지어요 (30일 저장) */
+async function seoulStations(): Promise<SSt[]> {
+  const c = await cacheGet("seoul:stations");
+  if (c && Date.now() - c.at < 30 * 864e5 && Array.isArray(c.data) && c.data.length > 100) return c.data as SSt[];
+  const out: SSt[] = [];
+  for (let a = 1; a < 5000; a += 1000) {
+    if ((await takeCalls(1)) < 1) throw new ApiError(429, "LIMIT", "오늘 호출 한도를 다 썼어요.");
+    const { rows, total } = await seoul("SearchSTNBySubwayLineInfo", a, a + 999, [" ", " ", " "]);
+    out.push(...rows.map((r) => ({ cd: s(r.STATION_CD), nm: s(r.STATION_NM), ln: s(r.LINE_NUM) })).filter((x) => x.cd && x.nm));
+    if (a + 999 >= total) break;
+  }
+  if (out.length) await cacheSet("seoul:stations", out);
+  return out;
+}
+function seoulMine(all: SSt[], ls: Line[], line: string): SSt[] {
+  const sets = ls.map((l) => ({ name: l.name, set: new Set(stationsOf(l).map(norm)) }));
+  const groups = new Map<string, SSt[]>();
+  all.forEach((x) => (groups.get(x.ln) ?? groups.set(x.ln, []).get(x.ln)!).push(x));
+  const mine = sets.find((l) => l.name === line)!;
+  const out: SSt[] = [];
+  for (const [ln, g] of groups) {
+    // 노선 이름이 같으면(01호선=1호선) 바로, 아니면 겹침이 가장 큰 노선
+    const lnNorm = ln.replace(/^0/, "").replace(/선$/, "");
+    let best = "", bs = 0, bc = 0;
+    for (const l of sets) {
+      const c = g.filter((x) => l.set.has(norm(x.nm))).length, sc = c / g.length;
+      const same = l.name.replace(/선$/, "") === lnNorm;
+      if (same && c >= 2) { best = l.name; bs = 2; break; }
+      if (c >= 2 && (sc > bs || (sc === bs && c > bc))) { best = l.name; bs = sc; bc = c; }
+    }
+    if (best === line && bs >= 0.5) out.push(...g.filter((x) => mine.set.has(norm(x.nm))));
+  }
+  return out;
+}
+const SEOUL_DAY: Record<number, string> = { 8: "1", 7: "2", 9: "3" };
+async function buildSeoul(line: string, day: number, L: Line, ls: Line[]) {
+  const mine = seoulMine(await seoulStations(), ls, line);
+  if (!mine.length) throw new ApiError(502, "MAP", "열린데이터광장 역 목록에서 이 노선을 찾지 못했어요.");
+  const names = stationsOf(L), idx = new Map(names.map((n, i) => [norm(n), i]));
+  const jobs = mine.flatMap((st) => [["1", st], ["2", st]] as [string, SSt][]);
+  const got = await takeCalls(jobs.length);
+  if (got < jobs.length) throw new ApiError(429, "LIMIT", "오늘 호출 한도가 모자라요. 내일 다시 받아요.");
+  const trains: Record<string, { x?: 1; s: number[] }> = {};
+  const okSt = new Set<string>();
+  let fail = 0;
+  await pool(jobs, 8, async ([dir, st]) => {
+    let rows: Row[] = [];
+    try { rows = (await seoul("SearchSTNTimeTableByIDService", 1, 1000, [st.cd, SEOUL_DAY[day], dir])).rows; }
+    catch (e) { if (e instanceof ApiError && (e.code === "KEY" || e.code === "LIMIT")) throw e; fail++; return; }
+    if (rows.length) okSt.add(st.cd);
+    const i = idx.get(norm(st.nm)); if (i === undefined) return;
+    for (const r of rows) {
+      const no = s(r.TRAIN_NO); if (!no) continue;
+      const tm = (v: unknown) => { const x = s(v); return !x || /^0{1,2}:?0{2}:?0{2}$/.test(x) ? -1 : toSec(x); };
+      const a = tm(r.ARRIVETIME), d = tm(r.LEFTTIME); if (a < 0 && d < 0) continue;
+      const t = trains[no] ?? (trains[no] = { s: [] });
+      const ex = s(r.EXPRESS_YN);
+      if (ex && !/^(G|N|0|일반)$/i.test(ex)) t.x = 1;
+      t.s.push(i, a, d);
+    }
+  });
+  if (!okSt.size) throw new ApiError(502, "EMPTY", "시각표를 하나도 받지 못했어요.");
+  return { trains, ok: okSt.size, fail };
+}
+
 async function build(line: string, day: number) {
   const ls = await lines();
   const L = ls.find((l) => l.name === line);
   if (!L) throw new ApiError(400, "LINE", "모르는 노선이에요.");
+  if (skey()) { const r = await buildSeoul(line, day, L, ls); return save(line, day, stationsOf(L), r.trains, r.ok, r.fail, "seoul"); }
   const all = await routes();
   const mine = mapLine(all, ls, line);
   if (!mine.length) throw new ApiError(502, "MAP", "레일포털 노선 구성에서 이 노선을 찾지 못했어요.");
@@ -179,6 +275,9 @@ async function build(line: string, day: number) {
     }
   });
   if (!ok) throw new ApiError(502, "EMPTY", "시각표를 하나도 받지 못했어요.");
+  return save(line, day, names, trains, ok, fail, "kric");
+}
+async function save(line: string, day: number, names: string[], trains: Record<string, { x?: 1; s: number[] }>, ok: number, fail: number, src: string) {
   // 정차역을 시간 순으로, 같은 역이 겹치면 하나만
   for (const t of Object.values(trains)) {
     const st: [number, number, number][] = [];
@@ -186,7 +285,7 @@ async function build(line: string, day: number) {
     st.sort((p, q) => (p[1] >= 0 ? p[1] : p[2]) - (q[1] >= 0 ? q[1] : q[2]));
     t.s = st.filter((x, k) => !k || x[0] !== st[k - 1][0] || Math.abs((x[1] >= 0 ? x[1] : x[2]) - (st[k - 1][1] >= 0 ? st[k - 1][1] : st[k - 1][2])) > 600).flat();
   }
-  const data = { v: 1, st: names, tr: trains, fail, at: new Date().toISOString() };
+  const data = { v: 1, src, st: names, tr: trains, fail, at: new Date().toISOString() };
   const n = Object.keys(trains).length;
   const r = await db("rail_timetable?on_conflict=line,day", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ line, day, data, stations: ok, trains: n, built_at: new Date().toISOString() }) });
   if (!r.ok) throw new ApiError(500, "DB", "시각표를 저장하지 못했어요.");
@@ -209,7 +308,7 @@ async function timetable(line: string, day: number) {
   const row = r.ok ? (await r.json() as Row[])[0] : undefined;
   const stale = !row || Date.now() - Date.parse(String(row.built_at)) > STALE_DAYS * 864e5;
   let building = false, error = "";
-  if (stale && key()) {
+  if (stale && (skey() || key())) {
     const k = `build:${line}:${day}`, c = await cacheGet(k);
     const st = (c?.data ?? {}) as Row;
     if (c && Date.now() - c.at < 10 * 60e3 && st.started) building = true;
@@ -222,7 +321,7 @@ async function timetable(line: string, day: number) {
       if (er?.waitUntil) er.waitUntil(job); else await job;
     }
   }
-  return { ok: true, line, day, building, error: error || undefined, configured: !!key(), builtAt: row?.built_at ?? null, data: row?.data ?? null };
+  return { ok: true, line, day, building, error: error || undefined, configured: !!(skey() || key()), builtAt: row?.built_at ?? null, data: row?.data ?? null };
 }
 
 /* ---------- 혼잡도 (서울교통공사 역만, 평일, 분기마다 측정) — 역마다 30일 저장 ---------- */
@@ -288,10 +387,14 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   const u = new URL(req.url), path = u.pathname.replace(/^.*\/rail/, "") || "/";
   try {
-    await loadKey();
+    await Promise.all([loadKey(), loadSeoulKey()]);
     if (path === "/status") {
       const q = await db(`rail_quota?day=eq.${new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10)}&select=calls`).then((r) => r.ok ? r.json() : []).catch(() => []) as Row[];
-      return json({ ok: true, configured: !!key(), callsToday: Number(q[0]?.calls ?? 0), limit: DAILY_LIMIT });
+      if (u.searchParams.get("probe")) {     // 열린데이터광장 연결 확인(sample 키, 5줄)
+        try { const p = await seoul("SearchSTNBySubwayLineInfo", 1, 2, [" ", " ", " "], "sample"); return json({ ok: true, probe: p.rows.length, total: p.total, seoul: !!skey() }); }
+        catch (e) { return json({ ok: false, probe: String(e instanceof Error ? e.message : e) }); }
+      }
+      return json({ ok: true, configured: !!(skey() || key()), seoul: !!skey(), kric: !!key(), callsToday: Number(q[0]?.calls ?? 0), limit: DAILY_LIMIT });
     }
     if (path === "/timetable") {
       const d = await timetable(u.searchParams.get("line") ?? "", Number(u.searchParams.get("day")));

@@ -63,17 +63,17 @@
       ${L.segments.map((sg, si) => `${sg.name ? `<div class="mt-seg">${esc(sg.name)}</div>` : ''}<ol class="mt-line" data-seg="${si}" style="--lc:${esc(L.color)}">${sg.stations.map(s => `<li data-st="${esc(s)}"><span class="mt-l"></span><button type="button" class="mt-name" data-go="${esc(s)}">${esc(s)}</button><span class="mt-r"></span></li>`).join('')}</ol>`).join('')}</div>
       <div class="sub-title"><span>📋 오늘의 편성제보</span><small>열차를 누르면 제보할 수 있어요 · 제보 +3P</small></div>
       <div id="mtFm"></div>
-      <div class="gb-credit">데이터 출처: <a href="https://data.seoul.go.kr/" target="_blank" rel="noopener">서울특별시 열린데이터광장</a> (서울시 지하철 실시간 열차 위치정보·도착정보) · 열차 위치는 역 기준이에요. 실제 운행과 조금 다를 수 있어요. · 편성은 회원 제보예요. · 시각표·혼잡도: <a href="https://data.kric.go.kr/" target="_blank" rel="noopener">국가철도공단 레일포털</a> (시각표 예상 위치는 계산한 값이에요)${credit().name ? ` · 열차 그림: <a href="${esc(credit().url || '#')}" target="_blank" rel="noopener">${esc(credit().name)}</a>` : ''}</div>`;
+      <div class="gb-credit">데이터 출처: <a href="https://data.seoul.go.kr/" target="_blank" rel="noopener">서울특별시 열린데이터광장</a> (서울시 지하철 실시간 열차 위치정보·도착정보) · 열차 위치는 역 기준이에요. 실제 운행과 조금 다를 수 있어요. · 편성은 회원 제보예요. · 시각표: 서울 열린데이터광장(서울시 역코드로 지하철역별 열차 시간표) · 혼잡도·역 정보: <a href="https://data.kric.go.kr/" target="_blank" rel="noopener">국가철도공단 레일포털</a> (시각표 예상 위치는 계산한 값이에요)${credit().name ? ` · 열차 그림: <a href="${esc(credit().url || '#')}" target="_blank" rel="noopener">${esc(credit().name)}</a>` : ''}</div>`;
     $('#mtFind').onsubmit = e => { e.preventDefault(); const q = norm(e.target.q.value); const s = all.find(x => x === q) || all.find(x => x.includes(q)); if (s) pick(s, true); else alert(L.name + '에 없는 역이에요.'); };
     X.content.querySelectorAll('[data-go]').forEach(b => b.onclick = () => pick(b.dataset.go, false));
     api('/status').then(s => { if (!s.configured) $('#mtStatus').innerHTML = '<div class="msg info">🔧 실시간 지하철 서버의 인증키를 준비하고 있어요. 곧 이용할 수 있어요.</div>'; })
       .catch(e => { $('#mtStatus').innerHTML = `<div class="msg err">⚠ ${esc(e.message)}</div>`; });
 
     let first = true, last = null, mins = null, fms = [];
-    /* 시각표(레일포털) — js/railtime.js */
+    /* 시각표(열린데이터광장) — js/railtime.js */
     const RT = () => window.RailTime;
     let mode = 'live', TT = null, ttRetry = null, diaFrom = null, diaSpan = 3 * 3600;
-    const ttMsg = () => !RT() ? '시각표 기능을 불러오지 못했어요.' : !TT ? '⏳ 시각표 불러오는 중…' : TT.T ? '' : TT.building ? '⏳ 이 노선 시각표를 레일포털에서 받는 중이에요. (처음 한 번, 1분쯤 걸려요)' : TT.configured === false ? '🔧 시각표 서버의 레일포털 인증키를 준비하고 있어요.' : '⚠ ' + (TT.error || '시각표가 아직 없어요.');
+    const ttMsg = () => !RT() ? '시각표 기능을 불러오지 못했어요.' : !TT ? '⏳ 시각표 불러오는 중…' : TT.T ? '' : TT.building ? '⏳ 이 노선 시각표를 받는 중이에요. (처음 한 번, 1분쯤 걸려요)' : TT.configured === false ? '🔧 시각표 서버의 인증키를 준비하고 있어요.' : '⚠ ' + (TT.error || '시각표가 아직 없어요.');
     async function loadTT() {
       if (!RT()) return;
       clearTimeout(ttRetry);
