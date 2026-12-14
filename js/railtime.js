@@ -95,9 +95,10 @@
   /* 운영사(K 코레일 차 / S 서울교통공사 차): 열린데이터광장 시각표 열차번호에 붙은 글자로 알아요.
      1호선 "K1902"·"S902", 3호선 "3002K"(글자 없으면 S), 4호선 "K4302"(글자 없으면 S). 1·3·4호선만, 숫자가 같은 열차가 K·S 둘 다면 모름 */
   const OP_LINES = { '1호선': '', '3호선': 'S', '4호선': 'S' };
+  const opOfTr = (line, tr) => !tr || !(line in OP_LINES) ? '' : /K/i.test(tr.no) ? 'K' : /S/i.test(tr.no) ? 'S' : OP_LINES[line];
   function opOf(T, line, no) {
     if (!T || !no || !(line in OP_LINES)) return '';
-    const one = tr => /K/i.test(tr.no) ? 'K' : /S/i.test(tr.no) ? 'S' : OP_LINES[line];
+    const one = tr => opOfTr(line, tr);
     no = String(no);
     if (/[KS]/i.test(no)) { const u = no.toUpperCase().replace(/^([A-Z]*)0+(?=\d)/, '$1'); if (T.byNo.has(u)) return one(T.byNo.get(u)); }
     const dg = no.replace(/\D/g, ''); if (!dg) return '';
@@ -169,19 +170,42 @@
     if (x < 3 * 3600) x += 24 * 3600;
     return Math.abs(x - fallback) < 3 * 3600 ? x : fallback;
   };
-  function delayOf(T, live, whenSec) {
-    const tr = find(T, live.trainNo); if (!tr) return null;
+  /* 실시간 열차 하나 → 시각표 열차. 숫자가 같은 열차가 여럿이면(1호선 K60·S60, 4호선 4302·K4302 등)
+     지금 그 역을 지나야 하는 시각이 가장 가깝고 행선이 맞는 것을 골라요 */
+  function expAt(tr, live, at) {
     const S = tr.stops, k = S.findIndex(x => x.name === live.station);
     if (k < 0) return null;
-    const at = recvSec(live, whenSec);
     let exp;
     if (live.state === '출발') exp = S[k].d;
     else if (live.state === '전역 출발') exp = k > 0 ? S[k - 1].d : S[k].a - 120;
     else if (live.state === '진입') exp = S[k].a - 30;
     else exp = S[k].a;
-    const min = Math.round((at - exp) / 60);
-    if (Math.abs(min) > 120) return null;                    // 다른 회차를 잘못 짝지은 것
-    return { min, stop: S[k], tr };
+    return { k, exp, gap: Math.abs(at - exp) };
+  }
+  function cands(T, no) {
+    no = String(no || ''); if (!T || !no) return [];
+    const out = new Set(), u = no.toUpperCase().replace(/^([A-Z]*)0+(?=\d)/, '$1');
+    if (T.byNo.has(no)) out.add(T.byNo.get(no));
+    if (T.byNo.has(u)) out.add(T.byNo.get(u));
+    const dg = no.replace(/\D/g, '');
+    if (dg) (T.byDigits.get(dg) || []).concat(T.byDigits.get(dg.replace(/^0+/, '')) || []).forEach(x => out.add(x));
+    return [...out];
+  }
+  function matchLive(T, live, whenSec) {
+    const at = recvSec(live, whenSec), term = norm(live.terminal || '');
+    let best = null;
+    for (const tr of cands(T, live.trainNo)) {
+      const e = expAt(tr, live, at); if (!e) continue;
+      const score = e.gap + (term && norm(tr.term) !== term ? 1800 : 0);     // 행선이 다르면 30분 벌점
+      if (!best || score < best.score) best = { tr, e, score, at };
+    }
+    return best;
+  }
+  function delayOf(T, live, whenSec) {
+    const m = matchLive(T, live, whenSec); if (!m) return null;
+    const min = Math.round((m.at - m.e.exp) / 60);
+    if (Math.abs(min) > 90) return null;                     // 다른 회차를 잘못 짝지은 것
+    return { min, stop: m.tr.stops[m.e.k], tr: m.tr };
   }
   /* 노선 전체: 실시간 열차마다 지연 → { list: [{ live, d }], avg, late(3분 이상) } */
   function delays(T, liveTrains, whenSec) {
@@ -269,6 +293,6 @@
     }).join('');
   }
 
-  window.RailTime = { api, load, index, find, opOf, positions, board, serviceNow, hm, DAY_NAME, trainHtml, delayOf, delays, delayText, delayHtml, nextHtml, stationHtml, congestionHtml, diagramHtml,
+  window.RailTime = { api, load, index, find, opOf, opOfTr, matchLive, positions, board, serviceNow, hm, DAY_NAME, trainHtml, delayOf, delays, delayText, delayHtml, nextHtml, stationHtml, congestionHtml, diagramHtml,
     congestion: (line, st) => api(`/congestion?line=${encodeURIComponent(line)}&station=${encodeURIComponent(st)}`) };
 })();

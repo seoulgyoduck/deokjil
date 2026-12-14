@@ -91,7 +91,7 @@
       dl = null;
       if (!TT || !TT.T || !last || !last.trains.length) return;
       const r = RT().delays(TT.T, last.trains, RT().serviceNow(Date.parse(last.fetchedAt)).sec);
-      r.lmap = new Map(r.list.map(x => [x.live.trainNo, x.d.min])); r.dmap = new Map(r.list.map(x => [x.d.tr.no, x.d.min]));
+      r.lmap = new Map(r.list.map(x => [x.live.trainNo, x.d.min])); r.dmap = new Map(r.list.map(x => [x.d.tr.no, x.d.min])); r.tmap = new Map(r.list.map(x => [x.live.trainNo, x.d.tr]));
       dl = r;
     }
     const dMin = no => dl && dl.lmap.has(String(no)) ? dl.lmap.get(String(no)) : null;
@@ -148,7 +148,7 @@
     const trainImg = no => { const b = fmBest(no); return (b && imageFor(L.name, b.carType, b.formation)) || LOGO; };
     const icoHtml = no => { const im = trainImg(no); return `<img class="mt-ico${im.logo ? ' mt-dj' : ''}" src="${esc(im.src)}" alt="" title="${esc(im.logo ? '편성 정보 없음' : im.type)}">`; };
     // K/S: 편성 제보로 고른 그림의 운영사 → 없으면 시각표 열차번호(열린데이터광장 "K4302"·"S902"·"3002K")
-    const opSrc = no => { const b = fmBest(no), im = b && imageFor(L.name, b.carType, b.formation); if (im && im.op) return [im.op, '편성 제보']; const t = RT() && TT && TT.T ? RT().opOf(TT.T, L.name, no) : ''; return t ? [t, '시각표'] : ['', '']; };
+    const opSrc = no => { const b = fmBest(no), im = b && imageFor(L.name, b.carType, b.formation); if (im && im.op) return [im.op, '편성 제보']; const mt = dl && dl.tmap && dl.tmap.get(String(no)), t = !RT() ? '' : mt ? RT().opOfTr(L.name, mt) : TT && TT.T ? RT().opOf(TT.T, L.name, no) : ''; return t ? [t, '시각표'] : ['', '']; };
     const opOf = no => opSrc(no)[0];
     const opHtml = no => { const [o, src] = opSrc(no); return o ? `<i class="mt-op ${o === 'K' ? 'k' : 's'}" title="${o === 'K' ? '코레일 차 (K차)' : '서울교통공사 차 (S차)'} · ${src} 기준">${o}</i>` : ''; };
     const fmTag = no => { const b = fmBest(no); return b ? ` <span class="mt-fm">${esc(b.formation)}편성${b.count > 1 ? ' ×' + b.count : ''}</span>` : ''; };
@@ -307,6 +307,8 @@
     async function loadPos() {
       try {
         const d = await api('/positions?line=' + encodeURIComponent(L.name));
+        // 같은 열차가 두 번 오는 경우(1호선 등) 하나만: 번호·역·상태·방향이 같으면 같은 열차
+        if (d && Array.isArray(d.trains)) { const seen = new Set(); d.trains = d.trains.filter(x => { const k = [x.trainNo, x.station, x.state, x.direction || x.updn || '', x.terminal].join('|'); return !seen.has(k) && seen.add(k); }); }
         last = d;
         drawMode();
         drawArr();
