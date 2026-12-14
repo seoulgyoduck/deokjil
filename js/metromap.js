@@ -284,7 +284,7 @@
       const near = nd.edges.map(e => e.a === nd ? e.b : e.a);
       info.innerHTML = `<button type="button" class="mm-x" aria-label="닫기">✕</button><b class="mm-name">${esc(nd.name)}</b>${nd.lines.length > 1 ? ' <small class="gb-tag">환승역</small>' : ''}
         <div class="mm-ls">${nd.lines.map(l => { const L = M.lines.find(x => x.name === l); return `<a class="mt-chip" style="--lc:${esc(L.color)}" href="#/metro/${encodeURIComponent(l)}" data-go="${esc(l)}">${esc(l)} 실시간 ›</a>`; }).join('')}</div>
-        <div class="mm-ls"><button type="button" class="btn sm" data-set="from">🟢 여기서 출발</button><button type="button" class="btn sm" data-set="to">🔴 여기로 도착</button>${window.MetroLive ? '<button type="button" class="btn sm" data-sinfo>🚻 역 정보</button>' : ''}</div>
+        <div class="mm-ls"><button type="button" class="btn sm" data-set="from">🟢 여기서 출발</button><button type="button" class="btn sm" data-set="to">🔴 여기로 도착</button>${''/* 레일포털 키 해결 전까지 잠시 꺼 둠: window.MetroLive ? '<button type="button" class="btn sm" data-sinfo>🚻 역 정보</button>' : '' */}</div>
         ${window.MetroLive ? `<div class="mm-ls">${nd.lines.map(l => `<button type="button" class="btn sm ml-favbtn" data-fav="${esc(l)}">${window.MetroLive.isFav({ t: 'st', line: l, st: nd.name }) ? '⭐' : '☆'} ${esc(l)}</button>`).join('')}</div>` : ''}
         <small class="hint">이웃 역: ${near.map(n => `<a href="#/metro/map/${encodeURIComponent(n.key)}" data-near="${esc(n.key)}">${esc(n.name)}</a>`).join(' · ') || '-'}</small>`;
       info.hidden = false;
@@ -349,8 +349,10 @@
       const plusP = ML.plusPath(legs[0].from, legs[legs.length - 1].alight, ML.atStr(), pref === 'xfer' ? 'transfer' : 'duration').catch(e => ({ err: e }));
       const exitP = new Map(); const exitsOf = st => exitP.get(st) || exitP.set(st, ML.exits(st).catch(e => ({ err: e }))).get(st);
       legs.forEach(g => exitsOf(g.alight)); exitsOf(legs[0].from);
+      /* 레일포털 키 해결 전까지 잠시 꺼 둠 (레일포털 환승 거리·계단/엘리베이터 문)
       const railP = new Map(); const railOf = (line, st) => { const k = line + '|' + st; return railP.get(k) || railP.set(k, ML.railStation(line, st).catch(() => null)).get(k); };
-      legs.forEach(g => railOf(g.line, g.alight));
+      legs.forEach(g => railOf(g.line, g.alight)); */
+      const railOf = () => Promise.resolve(null);
       const P = await plusP;
       const xfSec = st => { const t = P && !P.err && (P.transfers || []).find(x => ML.norm(x.station) === ML.norm(st) && x.sec); return t ? t.sec : null; };
       const apiLeg = g => P && !P.err && (P.legs || []).find(x => ML.norm(x.from) === ML.norm(g.from) && ML.norm(x.to) === ML.norm(g.alight));
@@ -393,10 +395,10 @@
           ${x.nx ? `<div class="ml-xf">🔁 <b>${esc(x.g.alight)}</b>에서 ${esc(x.nx.line)}(으)로 환승 · 이동 ${x.walkKnown ? '' : '약 '}${M(x.walk)}분${x.rt ? ` <small>(환승 거리 ${x.rt.dist}m)</small>` : x.walkKnown ? '' : ' <small>(어림)</small>'}
             ${x.doors.length ? `<div class="ml-doors"><small>${x.doorSrc ? '계단·엘리베이터 가까운 문' : '빠른환승'}</small> ${ML.doorHtml(x.doors)}</div>` : ''}</div>`
             : x.doors.length ? `<div class="ml-doors"><small>빠른하차${x.doorSrc ? ' (계단·엘리베이터 가까운 문)' : ''}</small> ${ML.doorHtml(x.doors)}</div>` : ''}
-          <button type="button" class="ml-bell" data-sinfo="${esc(x.g.line)}|${esc(x.g.alight)}">🚻 ${esc(x.g.alight)}역 정보</button>
+          ${''/* 레일포털 키 해결 전까지 잠시 꺼 둠: <button type="button" class="ml-bell" data-sinfo="${esc(x.g.line)}|${esc(x.g.alight)}">🚻 ${esc(x.g.alight)}역 정보</button> */}
         </li>`).join('')}</ol>
         <div class="ml-foot">${ML.bellHtml({ label: favItem.from + ' → ' + favItem.to, legs: favItem.legs })}
-          <small class="hint">다음 열차는 서울시 실시간 도착정보(안 되면 열차 위치)로, 환승 이동 시간·빠른환승/하차 문은 서울교통공사 정보(없으면 레일포털 환승 거리·계단/엘리베이터 가까운 문)로 보여 줘요.${pErr && exErr ? ' 환승 정보를 아직 못 받아서 환승 이동은 4분으로 어림했어요.' : ''}</small></div></div>`;
+          <small class="hint">다음 열차는 서울시 실시간 도착정보(안 되면 열차 위치)로, 환승 이동 시간·빠른환승/하차 문은 서울교통공사 정보로 보여 줘요.${pErr && exErr ? ' 환승 정보를 아직 못 받아서 환승 이동은 4분으로 어림했어요.' : ''}</small></div></div>`;
       bindHead(); ML.bindBells(box);
       box.querySelectorAll('[data-sinfo]').forEach(b => b.onclick = () => { const [l, s] = b.dataset.sinfo.split('|'); ML.openStationInfo([l], s); });
     }
