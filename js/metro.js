@@ -310,7 +310,7 @@
       try {
         const d = await api('/positions?line=' + encodeURIComponent(L.name));
         // 같은 열차가 두 번 오는 경우(1호선 등) 하나만: 번호·역·상태·방향이 같으면 같은 열차
-        if (d && Array.isArray(d.trains)) { const seen = new Set(); d.trains = d.trains.filter(x => { const k = [x.trainNo, x.station, x.state, x.direction || x.updn || '', x.terminal].join('|'); return !seen.has(k) && seen.add(k); }); }
+        if (d && Array.isArray(d.trains)) { const seen = new Set(); d.trains = d.trains.filter(x => { const k = [x.trainNo, norm(x.station)].join('|');     /* 상태(도착·출발)만 다른 같은 열차도 하나로 */ return !seen.has(k) && seen.add(k); }); }
         last = d;
         drawMode();
         drawArr();
