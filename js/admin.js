@@ -107,7 +107,7 @@
   /* ---------- 틀 ---------- */
   const NAV = [
     ['#/', '📊', '대시보드'], ['#/posts', '📝', '글 관리'], ['#/new', '✏️', '새 글 쓰기'], ['#/boards', '🗂️', '게시판'],
-    ['#/comments', '💬', '댓글 관리', 'pending'], ['#/gallery', '📸', '사진 승인', 'photos'], ['#/reports', '🚨', '신고', 'reports'], ['#/inquiries', '📮', '문의', 'inquiries'], ['#/market', '🛒', '장터'], ['#/members', '👥', '회원'], ['#/memo', '📨', '쪽지'], ['#/ads', '💰', '광고'], ['#/design', '🎨', '디자인'], ['#/code', '🧩', '코드'], ['#/trains', '🖼️', '편성 그림'], ['#/tickets', '🎫', '덕질호 승차권'], ['#/exam', '🎓', '덕력 검정'], ['#/stamps', '🚉', '스탬프 랠리'], ['#/subway', '🚇', '지하철 운전'], ['#/settings', '⚙️', '설정']
+    ['#/comments', '💬', '댓글 관리', 'pending'], ['#/gallery', '📸', '사진 승인', 'photos'], ['#/reports', '🚨', '신고', 'reports'], ['#/inquiries', '📮', '문의', 'inquiries'], ['#/market', '🛒', '장터'], ['#/members', '👥', '회원'], ['#/memo', '📨', '쪽지'], ['#/ads', '💰', '광고'], ['#/keys', '🔑', '인증키'], ['#/design', '🎨', '디자인'], ['#/code', '🧩', '코드'], ['#/trains', '🖼️', '편성 그림'], ['#/tickets', '🎫', '덕질호 승차권'], ['#/exam', '🎓', '덕력 검정'], ['#/stamps', '🚉', '스탬프 랠리'], ['#/subway', '🚇', '지하철 운전'], ['#/settings', '⚙️', '설정']
   ];
   const NAV_AUTHOR = [['#/posts', '📝', '내 글'], ['#/new', '✏️', '새 글 쓰기']];
   function buildShell() {
@@ -153,6 +153,7 @@
       else if (window.AdminTrains && window.AdminTrains.handles(p)) await window.AdminTrains.view(main);
       else if (window.AdminTickets && window.AdminTickets.handles(p)) await window.AdminTickets.view(main);
       else if (window.AdminAds && window.AdminAds.handles(p)) await window.AdminAds.view(main);
+      else if (window.AdminKeys && window.AdminKeys.handles(p)) await window.AdminKeys.view(main);
       else if (window.AdminExam && window.AdminExam.handles(p)) await window.AdminExam.view(main);
       else if (window.AdminStamp && window.AdminStamp.handles(p)) await window.AdminStamp.view(main);
       else if (p === 'comments') await viewComments(a || (pending ? 'pending' : 'all'));
