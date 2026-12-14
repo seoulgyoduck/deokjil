@@ -24,10 +24,12 @@
         <fieldset><legend>🖥 PC 배너</legend>
           <div class="field"><label for="adPc">광고 코드</label><textarea class="input code" id="adPc" rows="6" spellcheck="false" maxlength="8000" placeholder="&lt;script …&gt;&lt;/script&gt;">${esc(c.pc)}</textarea></div>
           <div class="field"><label for="adPs">크기</label><select class="input" id="adPs">${sizeOpts(PC, c.pw, c.ph)}</select></div>
+          <div class="field"><label for="adPz">화면에 보일 크기</label><select class="input" id="adPz">${[100, 80, 70, 60, 50, 40].map(n => `<option value="${n}"${+(c.ps || 100) === n ? ' selected' : ''}>${n}%${n === 100 ? ' (원래 크기)' : ''}</option>`).join('')}</select><div class="hint">광고 회사 배너 크기는 그대로 두고 사이트에서만 줄여 보여요.</div></div>
         </fieldset>
         <fieldset><legend>📱 휴대폰 배너 (비우면 휴대폰에선 PC 코드)</legend>
           <div class="field"><label for="adMo">광고 코드</label><textarea class="input code" id="adMo" rows="6" spellcheck="false" maxlength="8000">${esc(c.mobile)}</textarea></div>
           <div class="field"><label for="adMs">크기</label><select class="input" id="adMs">${sizeOpts(MO, c.mw, c.mh)}</select></div>
+          <div class="field"><label for="adMz">화면에 보일 크기</label><select class="input" id="adMz">${[100, 80, 70, 60, 50, 40].map(n => `<option value="${n}"${+(c.ms || 100) === n ? ' selected' : ''}>${n}%${n === 100 ? ' (원래 크기)' : ''}</option>`).join('')}</select><div class="hint">광고 회사 배너 크기는 그대로 두고 사이트에서만 줄여 보여요.</div></div>
         </fieldset>
         <div class="field"><label for="adN">한 화면 광고 수</label><select class="input" id="adN">${[1, 2, 3].map(n => `<option value="${n}"${+c.count === n ? ' selected' : ''}>${n}개 — ${['아래', '위·아래', '위·가운데·아래'][n - 1]}</option>`).join('')}</select></div>
         <fieldset><legend>광고를 넣을 화면</legend>
@@ -40,15 +42,15 @@
       <div id="adBox" style="margin-top:14px"></div>`;
     const read = () => {
       const [pw, ph] = $('#adPs').value.split('x').map(Number), [mw, mh] = $('#adMs').value.split('x').map(Number);
-      return { on: $('#adOn').checked, count: +$('#adN').value, pc: $('#adPc').value.trim(), pw, ph, mobile: $('#adMo').value.trim(), mw, mh, pages: [...main.querySelectorAll('input[name=pg]:checked')].map(x => x.value) };
+      return { on: $('#adOn').checked, count: +$('#adN').value, pc: $('#adPc').value.trim(), pw, ph, mobile: $('#adMo').value.trim(), mw, mh, ps: +$('#adPz').value, ms: +$('#adMz').value, pages: [...main.querySelectorAll('input[name=pg]:checked')].map(x => x.value) };
     };
     $('#adPrev').onclick = () => {
       const v = read(), box = $('#adBox'); box.innerHTML = '';
       if (!window.Ads) return;
-      [['🖥 PC', v.pc, v.pw, v.ph], ['📱 휴대폰', v.mobile || v.pc, v.mw, v.mh]].forEach(([t, code, w, h]) => {
+      [['🖥 PC', v.pc, v.pw, v.ph, v.ps], ['📱 휴대폰', v.mobile || v.pc, v.mw, v.mh, v.ms]].forEach(([t, code, w, h, s]) => {
         if (!code) return;
-        const d = document.createElement('div'); d.className = 'ad-slot'; d.innerHTML = `<span class="ad-label">${t} ${w}×${h}</span>`;
-        d.appendChild(window.Ads.frame(code, w, h)); box.appendChild(d);
+        const d = document.createElement('div'); d.className = 'ad-slot'; d.innerHTML = `<span class="ad-label">${t} ${w}×${h}${s < 100 ? ' · ' + s + '%' : ''}</span>`;
+        d.appendChild(window.Ads.frame(code, w, h, s)); box.appendChild(d);
       });
       if (!box.children.length) box.innerHTML = '<div class="msg">광고 코드를 먼저 넣어 주세요.</div>';
     };
