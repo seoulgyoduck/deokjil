@@ -92,6 +92,20 @@
     return null;
   }
 
+  /* 운영사(K 코레일 차 / S 서울교통공사 차): 열린데이터광장 시각표 열차번호에 붙은 글자로 알아요.
+     1호선 "K1902"·"S902", 3호선 "3002K"(글자 없으면 S), 4호선 "K4302"(글자 없으면 S). 1·3·4호선만, 숫자가 같은 열차가 K·S 둘 다면 모름 */
+  const OP_LINES = { '1호선': '', '3호선': 'S', '4호선': 'S' };
+  function opOf(T, line, no) {
+    if (!T || !no || !(line in OP_LINES)) return '';
+    const one = tr => /K/i.test(tr.no) ? 'K' : /S/i.test(tr.no) ? 'S' : OP_LINES[line];
+    no = String(no);
+    if (/[KS]/i.test(no)) { const u = no.toUpperCase().replace(/^([A-Z]*)0+(?=\d)/, '$1'); if (T.byNo.has(u)) return one(T.byNo.get(u)); }
+    const dg = no.replace(/\D/g, ''); if (!dg) return '';
+    const l = T.byDigits.get(dg) || T.byDigits.get(dg.replace(/^0+/, '')) || [];
+    const ops = new Set(l.map(one).filter(Boolean));
+    return ops.size === 1 ? [...ops][0] : '';
+  }
+
   /* 진행 방향: 두 역이 같이 있는 갈래에서 번호가 작아지면 상행(앞쪽) */
   function dirOf(L, tr) {
     let low = 0, high = 0;
@@ -255,6 +269,6 @@
     }).join('');
   }
 
-  window.RailTime = { api, load, index, find, positions, board, serviceNow, hm, DAY_NAME, trainHtml, delayOf, delays, delayText, delayHtml, nextHtml, stationHtml, congestionHtml, diagramHtml,
+  window.RailTime = { api, load, index, find, opOf, positions, board, serviceNow, hm, DAY_NAME, trainHtml, delayOf, delays, delayText, delayHtml, nextHtml, stationHtml, congestionHtml, diagramHtml,
     congestion: (line, st) => api(`/congestion?line=${encodeURIComponent(line)}&station=${encodeURIComponent(st)}`) };
 })();
