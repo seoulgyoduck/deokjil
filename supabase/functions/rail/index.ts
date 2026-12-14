@@ -27,9 +27,10 @@ async function loadKey() {
 }
 // 서울 열린데이터광장 키
 let seoulKey = "", seoulAt = 0;
-const skey = () => Deno.env.get("SEOUL_OPEN_KEY")?.trim() || seoulKey;
+const envSeoul = () => (Deno.env.get("SEOUL_OPEN_KEY") ?? Deno.env.get("seoul_open_key") ?? "").trim();   // 함수 비밀값 이름은 대문자·소문자 둘 다
+const skey = () => envSeoul() || seoulKey;
 async function loadSeoulKey() {
-  if (Deno.env.get("SEOUL_OPEN_KEY")?.trim() || (seoulKey && Date.now() - seoulAt < 36e5)) return;
+  if (envSeoul() || (seoulKey && Date.now() - seoulAt < 36e5)) return;
   try {
     const r = await fetch(`${SB_URL}/rest/v1/rpc/seoul_open_key`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json" }, body: "{}" });
     if (r.ok) { seoulKey = String(await r.json() ?? "").trim(); seoulAt = Date.now(); }
