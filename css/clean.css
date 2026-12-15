@@ -334,3 +334,22 @@ html[data-theme=dark] .chip.on { background: var(--ink); color: var(--face); }
 .si-doors { flex: none; display: flex; flex-wrap: wrap; gap: 3px; justify-content: flex-end; max-width: 45%; }
 .si-doors .si-tag { font-size: 12px; padding: 2px 6px; }
 .si-row > .mt-badge { flex: none; }
+
+/* ===== 전철 노선도: 네이버 지도 노선도처럼 담백하게 ===== */
+.mm-wrap, html[data-theme=dark] .mm-wrap { background: #fff; border-color: var(--line); }
+html[data-theme=dark] .mm-wrap { background: #1b1e23; }
+.mm-svg .mm-ln { stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round; }
+.mm-svg .mm-st { fill: #fff; stroke-width: 1.5; }
+.mm-svg .mm-st.ix { fill: #fff; stroke: #5b6470; stroke-width: 1.6; }
+html[data-theme=dark] .mm-svg .mm-st, html[data-theme=dark] .mm-svg .mm-st.ix { fill: #1b1e23; }
+html[data-theme=dark] .mm-svg .mm-st.ix { stroke: #c3cad3; }
+.mm-svg .mm-lb { font-size: var(--fs, 11px); font-weight: 500; fill: #333d4b; stroke: #fff; stroke-width: calc(var(--fs, 11px) * .3); paint-order: stroke; letter-spacing: -.02em; }
+.mm-svg .mm-lb.ix { font-weight: 700; fill: #191f28; font-size: calc(var(--fs, 11px) * 1.05); }
+html[data-theme=dark] .mm-svg .mm-lb { fill: #c9d0d8; stroke: #1b1e23; }
+html[data-theme=dark] .mm-svg .mm-lb.ix { fill: #f2f4f6; }
+.mm-svg .mm-lb.hid { display: none !important; }
+.mm-svg.far .mm-lb, .mm-svg.mid .mm-lb { display: inline; }
+.mm-svg.rt .mm-lb.onrt { font-weight: 800; }
+.mm-svg .mm-ring { stroke: var(--blue); stroke-width: 2.5; }
+.mm-legend .mt-chip { border-width: 0; background: var(--soft); padding: 3px 10px 3px 8px; display: inline-flex; align-items: center; gap: 6px; }
+.mm-legend .mt-chip::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--lc); }

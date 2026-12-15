@@ -49,8 +49,8 @@
     if (good) return xferCar.length ? { ...d, xferCar } : d;
     if (!k) { if (d && d.err) throw d.err; return d; }
     const mine = a => { const l = (a || []).filter(r => sameLine(r.ln, line)); return l.length ? l : (a || []); };
-    const r = { ok: true, line, station: st, src: 'korail', transfer: [], stairCar: [], elevCar: [], toilet: mine(k.toilet), elevator: mine(k.elevator), gate: mine(k.gate), xferCar, missing: [] };
-    if (!r.toilet.length && !r.elevator.length && !r.gate.length && !xferCar.length) return { ok: true, src: 'korail', notFound: true };
+    const r = { ok: true, line, station: st, src: 'korail', transfer: [], stairCar: k.stairCar || [], elevCar: k.elevCar || [], toilet: mine(k.toilet), elevator: mine(k.elevator), gate: mine(k.gate), xferCar, missing: [] };
+    if (!r.toilet.length && !r.elevator.length && !r.gate.length && !xferCar.length && !r.stairCar.length && !r.elevCar.length) return { ok: true, src: 'korail', notFound: true };
     return r;
   }
   /* 코레일 빠른 환승 문 → doorsFor 와 같은 모양 */
@@ -191,7 +191,8 @@
   const doorHtml = l => l.map(r => `<span class="ml-door"><b>${esc(r.door)}</b> <small>${esc([r.pos || r.fac, r.elv ? '엘리베이터 ' + r.elv : ''].filter(Boolean).join(' · '))}</small></span>`).join('');
 
   /* 레일포털 역 정보 → 빠른하차 문(계단·승강기 가까운 문) */
-  function railDoors(d) {
+  function railDoors(d, toward) {
+    if (toward && d) { const f = l => (l || []).filter(r => r.kind && norm(r.kind).includes(norm(toward))); const st = f(d.stairCar), el = f(d.elevCar); if (st.length || el.length) d = { ...d, stairCar: st, elevCar: el }; }
     const one = (r, what) => ({ door: r.car && r.door ? `${r.car}-${r.door}` : (r.car || r.door), pos: what + (r.plf ? ` · ${r.plf}번 승강장` : '') + (r.kind && !/일반|^$/.test(r.kind) ? ' · ' + r.kind : ''), fac: what });
     const l = [...(d.stairCar || []).map(r => one(r, '🪜 계단')), ...(d.elevCar || []).map(r => one(r, '🛗 엘리베이터'))].filter(x => x.door);
     const seen = new Set(); return l.filter(x => { const k = x.door + x.fac; if (seen.has(k)) return false; seen.add(k); return true; });

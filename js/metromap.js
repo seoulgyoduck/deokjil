@@ -94,6 +94,21 @@
   function edgePts(M, e) { const b = M.mode === 'schem' && M.schem && M.schem.bends[ekey(e)]; return b ? [e.a.xy, b.p, e.b.xy] : [e.a.xy, e.b.xy]; }
   function edgeO(e, line) { const n = e.lines.length, i = e.lines.indexOf(line); return n < 2 || i < 0 ? 0 : (i - (n - 1) / 2) * W; }
   const nrm = (p, q, o) => { const dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy) || 1; return [-dy / d * o, dx / d * o]; };
+  /* 꺾이는 곳을 둥글게 (네이버 지도 노선도처럼) */
+  function roundPath(pts, f, R = 7) {
+    if (pts.length < 3) return 'M' + pts.map(p => f(p[0]) + ' ' + f(p[1])).join('L');
+    let d = 'M' + f(pts[0][0]) + ' ' + f(pts[0][1]);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+      const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, l2 = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
+      const cross = Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) / (l1 * l2);
+      if (cross < .05) { d += 'L' + f(b[0]) + ' ' + f(b[1]); continue; }
+      const r = Math.min(R, l1 / 2, l2 / 2);
+      const p1 = [b[0] - (b[0] - a[0]) / l1 * r, b[1] - (b[1] - a[1]) / l1 * r], p2 = [b[0] + (c[0] - b[0]) / l2 * r, b[1] + (c[1] - b[1]) / l2 * r];
+      d += 'L' + f(p1[0]) + ' ' + f(p1[1]) + 'Q' + f(b[0]) + ' ' + f(b[1]) + ' ' + f(p2[0]) + ' ' + f(p2[1]);
+    }
+    const z = pts[pts.length - 1]; return d + 'L' + f(z[0]) + ' ' + f(z[1]);
+  }
   function draw(M) {
     const f = v => Math.round(v * 10) / 10;
     let paths = '';
@@ -121,25 +136,24 @@
           else m = u || v || [0, 0];
           return [p[0] + m[0], p[1] + m[1]];
         });
-        paths += `<path class="mm-ln" data-line="${esc(L)}" stroke="${esc(sg.line.color)}" d="M${out.map(p => f(p[0]) + ' ' + f(p[1])).join('L')}"/>`;
+        paths += `<path class="mm-ln" data-line="${esc(L)}" stroke="${esc(sg.line.color)}" d="${roundPath(out, f)}"/>`;
       });
     });
     let dots = '', labels = '';
     M.nodes.forEach(nd => {
       const ix = nd.lines.length > 1, end = nd.edges.length === 1;
       const col = (M.lines.find(l => l.name === nd.lines[0]) || {}).color || '#888';
-      dots += ix ? `<circle class="mm-st ix" data-st="${esc(nd.key)}" cx="${f(nd.xy[0])}" cy="${f(nd.xy[1])}" r="${Math.min(4.5 + nd.lines.length * 1.3, 9)}"/>`
-        : `<circle class="mm-st" data-st="${esc(nd.key)}" cx="${f(nd.xy[0])}" cy="${f(nd.xy[1])}" r="3.4" stroke="${esc(col)}"/>`;
-      // 이름은 선이 지나는 방향의 옆쪽에
+      dots += ix ? `<circle class="mm-st ix" data-st="${esc(nd.key)}" cx="${f(nd.xy[0])}" cy="${f(nd.xy[1])}" r="${nd.lines.length > 2 ? 5.6 : 4.8}"/>`
+        : `<circle class="mm-st" data-st="${esc(nd.key)}" cx="${f(nd.xy[0])}" cy="${f(nd.xy[1])}" r="3" stroke="${esc(col)}"/>`;
+      // 이름은 선이 지나는 방향의 옆쪽에 (위치는 확대할 때마다 화면 크기에 맞춰 다시 정함 — declutter)
       const nb = e => { const cp = edgePts(M, e); return e.a === nd ? cp[1] : cp[cp.length - 2]; };
       let dx = 0, dy = 0; nd.edges.forEach(e => { const o = nb(e); const vx = o[0] - nd.xy[0], vy = o[1] - nd.xy[1], d = Math.hypot(vx, vy) || 1; dx += vx / d; dy += vy / d; });
       let nx, ny;
       if (Math.hypot(dx, dy) < .3 && nd.edges.length) { const o = nb(nd.edges[0]); const vx = o[0] - nd.xy[0], vy = o[1] - nd.xy[1], d = Math.hypot(vx, vy) || 1; nx = -vy / d; ny = vx / d; }
       else { const d = Math.hypot(dx, dy) || 1; nx = -dx / d; ny = -dy / d; }
       if (nx < 0) { nx = -nx; ny = -ny; }   // 되도록 오른쪽
-      const gap = ix ? 10 : 7, tx = nd.xy[0] + nx * gap, ty = nd.xy[1] + ny * gap + 3.5;
-      const anchor = Math.abs(nx) < .35 ? 'middle' : 'start';
-      labels += `<text class="mm-lb${ix ? ' ix' : ''}${nd.lines.length > 2 ? ' ix3' : ''}${end ? ' end' : ''}" data-st="${esc(nd.key)}" x="${f(tx)}" y="${f(ty + (Math.abs(nx) < .35 ? (ny > 0 ? 6 : -2) : 0))}" text-anchor="${anchor}">${esc(nd.name)}</text>`;
+      const pri = nd.lines.length > 2 ? 4 : ix ? 3 : end ? 2 : 1;
+      labels += `<text class="mm-lb${ix ? ' ix' : ''}${nd.lines.length > 2 ? ' ix3' : ''}${end ? ' end' : ''}" data-st="${esc(nd.key)}" data-p="${pri}" data-x="${f(nd.xy[0])}" data-y="${f(nd.xy[1])}" data-nx="${nx.toFixed(2)}" data-ny="${ny.toFixed(2)}" data-r="${ix ? (nd.lines.length > 2 ? 5.6 : 4.8) : 3}" x="${f(nd.xy[0] + nx * 8)}" y="${f(nd.xy[1] + ny * 8 + 3.5)}">${esc(nd.name)}</text>`;
     });
     return `<g class="mm-lines">${paths}</g><g class="mm-dots">${dots}</g><g class="mm-labels">${labels}</g><g class="mm-sel"></g>`;
   }
@@ -229,13 +243,48 @@
     const T = { k: 1, x: 0, y: 0 }; let route = null;
     const apply = () => {
       g.setAttribute('transform', `translate(${T.x.toFixed(1)} ${T.y.toFixed(1)}) scale(${T.k.toFixed(4)})`);
-      svg.style.setProperty('--fs', (T.k < 1 ? 10.5 / T.k : 11 / Math.min(T.k, 1.6) * 1.6 / Math.max(T.k, 1)).toFixed(2) + 'px');
-      svg.classList.toggle('far', T.k < .35); svg.classList.toggle('mid', T.k >= .35 && T.k < .8);
+      svg.style.setProperty('--fs', (FS / T.k).toFixed(2) + 'px');
+      if (!dcl) dcl = requestAnimationFrame(declutter);
     };
+    /* 이름 겹치면 숨기기: 화면 크기 기준으로 이름 상자를 놓고, 중요한 역(환승 많은 역 → 환승 → 종점 → 나머지)부터 자리 차지 */
+    const FS = 11.5; let dcl = 0, LB = null;
+    function declutter() {
+      dcl = 0;
+      if (!LB) LB = [...g.querySelectorAll('.mm-lb')].map(t => ({ t, p: +t.dataset.p, x: +t.dataset.x, y: +t.dataset.y, nx: +t.dataset.nx, ny: +t.dataset.ny, r: +t.dataset.r, n: t.textContent.length }))
+        .sort((a, b) => b.p - a.p);
+      const k = T.k, [w, h] = size(), cell = 60, grid = new Map(), boxes = [];
+      const hit = b => { for (let gx = Math.floor(b[0] / cell); gx <= Math.floor(b[2] / cell); gx++) for (let gy = Math.floor(b[1] / cell); gy <= Math.floor(b[3] / cell); gy++) for (const o of grid.get(gx + ',' + gy) || []) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return true; return false; };
+      const put = b => { for (let gx = Math.floor(b[0] / cell); gx <= Math.floor(b[2] / cell); gx++) for (let gy = Math.floor(b[1] / cell); gy <= Math.floor(b[3] / cell); gy++) (grid.get(gx + ',' + gy) || grid.set(gx + ',' + gy, []).get(gx + ',' + gy)).push(b); };
+      const rt = svg.classList.contains('rt');
+      const order = rt ? [...LB.filter(L => L.t.classList.contains('onrt')), ...LB.filter(L => !L.t.classList.contains('onrt'))] : LB;
+      order.forEach(L => {
+        const sx = L.x * k + T.x, sy = L.y * k + T.y;
+        const minP = k < .35 ? 4 : k < .9 ? 3 : k < 1.3 ? 2 : 1;
+        if (sx < -150 || sy < -40 || sx > w + 150 || sy > h + 40 || (L.p < minP && !(rt && L.t.classList.contains('onrt')))) { L.t.classList.add('hid'); return; }
+        const fs = (L.p >= 3 ? FS + .5 : FS), tw = L.n * fs * .98, th = fs * 1.25, gap = L.r * k + 4;
+        // 오른쪽·왼쪽·위·아래 중 빈 곳 (먼저 선 옆쪽)
+        const tries = [[L.nx, L.ny], [-L.nx, -L.ny], [1, 0], [-1, 0], [0, -1], [0, 1]];
+        let ok = null;
+        for (const [ux, uy] of tries) {
+          const side = Math.abs(ux) < .35 ? 0 : ux > 0 ? 1 : -1;
+          const ax = sx + ux * gap, ay = sy + uy * gap;
+          const x0 = side === 0 ? ax - tw / 2 : side > 0 ? ax : ax - tw;
+          const y0 = Math.abs(ux) < .35 ? (uy > 0 ? ay : ay - th) : ay - th / 2;
+          const b = [x0 - 2, y0 - 1, x0 + tw + 2, y0 + th + 1];
+          if (!hit(b)) { ok = { b, x0, y0 }; break; }
+        }
+        const must = rt && L.t.classList.contains('onrt');
+        if (!ok && !must) { L.t.classList.add('hid'); return; }
+        if (!ok) { const x0 = sx + gap; ok = { b: [x0, sy - th / 2, x0 + tw, sy + th / 2], x0, y0: sy - th / 2 }; }
+        put(ok.b); L.t.classList.remove('hid');
+        L.t.setAttribute('text-anchor', 'start');
+        L.t.setAttribute('x', ((ok.x0 - T.x) / k).toFixed(1)); L.t.setAttribute('y', ((ok.y0 + th * .8 - T.y) / k).toFixed(1));
+      });
+    }
     const size = () => [svg.clientWidth || 360, svg.clientHeight || 500];
     const fit = (x0, y0, x1, y1) => { const [w, h] = size(); T.k = Math.min(w / (x1 - x0), h / (y1 - y0)); T.x = w / 2 - (x0 + x1) / 2 * T.k; T.y = h / 2 - (y0 + y1) / 2 * T.k; apply(); };
     const core = () => { const b = bbox(M.nodes.filter(n => Math.hypot(n.geo[0], n.geo[1]) < 9 * PX)); fit(b.x0 + 30, b.y0 + 10, b.x1 - 60, b.y1 - 10); };
-    const paint = () => { g.innerHTML = draw(M); if (route) showRoute(route, false); };
+    const paint = () => { g.innerHTML = draw(M); LB = null; if (route) showRoute(route, false); apply(); };
     paint();
     const zoomAt = (f, cx, cy) => { const k = Math.min(6, Math.max(.12, T.k * f)); f = k / T.k; T.x = cx - (cx - T.x) * f; T.y = cy - (cy - T.y) * f; T.k = k; apply(); };
     const center = (nd, k) => { const [w, h] = size(); T.k = k || Math.max(T.k, 1.6); T.x = w / 2 - nd.xy[0] * T.k; T.y = h * .42 - nd.xy[1] * T.k; apply(); };
@@ -310,7 +359,7 @@
     const findNode = (v, kind) => { const q = norm(v); if (!q) return null; if (picked[kind] && norm(picked[kind].name) === q) return picked[kind];
       return M.nodes.find(n => norm(n.name) === q) || M.nodes.find(n => norm(n.name).startsWith(q)) || null; };
     $('#mmSwap').onclick = () => { [rf.from.value, rf.to.value] = [rf.to.value, rf.from.value]; [picked.from, picked.to] = [picked.to, picked.from]; };
-    $('#mmClear').onclick = () => { route = null; liveTok++; $('#mmResult').innerHTML = ''; $('#mmLive').innerHTML = ''; $('#mmClear').hidden = true; svg.classList.remove('rt'); $('.mm-route-g', g) && $('.mm-route-g', g).remove(); };
+    $('#mmClear').onclick = () => { route = null; liveTok++; $('#mmResult').innerHTML = ''; $('#mmLive').innerHTML = ''; $('#mmClear').hidden = true; svg.classList.remove('rt'); $('.mm-route-g', g) && $('.mm-route-g', g).remove(); g.querySelectorAll('.onrt').forEach(t => t.classList.remove('onrt')); apply(); };
     rf.onsubmit = e => {
       e.preventDefault();
       const a = findNode(rf.from.value, 'from'), b = findNode(rf.to.value, 'to'), box = $('#mmResult');
@@ -376,7 +425,7 @@
         const ex = await exitsOf(g.alight), exArr = Array.isArray(ex) ? ex : [];
         let doors = nx ? ML.doorsFor(exArr, g.line, g.after, 'xf', nx.line) : ML.doorsFor(exArr, g.line, g.after, 'out'), doorSrc = '';
         if (!doors.length && rs && nx && ML.xferDoors) doors = ML.xferDoors(rs, nx.line, pick.terminal || g.toward);
-        if (!doors.length && rs) { doors = ML.railDoors(rs).slice(0, 4); doorSrc = doors.length ? 'rail' : ''; }
+        if (!doors.length && rs) { doors = ML.railDoors(rs, g.after).slice(0, 4); doorSrc = doors.length ? 'rail' : ''; }
         const lastBad = lt && lt.ms < t0 + dep * 1000 - 60e3;
         rows.push({ nodes: r.legs[i].nodes, g, nx, pick, how, later, dep, arr, ride, walk, walkKnown, rt, doors, doorSrc, exErr: !Array.isArray(ex) && !doorSrc && !rt, lt, lastBad, wait: i ? Math.max(0, dep - ready) : dep });
         ready = arr + walk;
@@ -450,7 +499,7 @@
       const lb = new Set(all.map(n => n.key));
       g.querySelector('.mm-labels').insertAdjacentHTML('beforebegin', `<g class="mm-route-g">${svgp}</g>`);
       g.querySelectorAll('.mm-lb').forEach(t => t.classList.toggle('onrt', lb.has(t.getAttribute('data-st'))));
-      svg.classList.add('rt');
+      svg.classList.add('rt'); apply();
       if (move) { const b = bbox(all); fit(b.x0 - 20, b.y0 - 20, b.x1 + 20, b.y1 + 20); if (T.k > 1.4) { const [w, h] = size(); zoomAt(1.4 / T.k, w / 2, h / 2); } }
       $('#mmClear').hidden = false;
       const tot = r.legs.reduce((t, l) => t + l.time, 0) || 1;
