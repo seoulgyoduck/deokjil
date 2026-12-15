@@ -323,10 +323,10 @@
     let tick = 0;
     timer = setInterval(() => { if (document.hidden || !$('.mt-line')) return; tick++;
       if (mode === 'tt') renderMarks();
-      loadMin();                                   // 도착정보 키는 횟수 제한이 풀려 20초마다
-      if (tick % 3 === 0) loadFm().then(loadPos);
-      if (tick % 90 === 0) loadTT();
-    }, 20000);
+      loadMin();                                   // 도착정보 키는 횟수 제한이 풀려 15초마다
+      loadPos(); if (tick % 4 === 0) loadFm();     // 열차 위치도 15초마다(키 제한 풀림), 편성 제보는 1분마다
+      if (tick % 120 === 0) loadTT();
+    }, 15000);
   }
   window.addEventListener('hashchange', () => { if (!/^#\/metro/.test(location.hash)) stop(); });
   window.Metro = { init: ctx => { X = ctx; }, stop: () => stop(), route: async a => { stop(); await view(a ? decodeURIComponent(a) : ''); } };
