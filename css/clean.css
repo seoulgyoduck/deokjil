@@ -368,7 +368,6 @@ html[data-theme=dark] .mm-svg.sin .mm-dim { fill: #1b1e23; }
 .mm-svg.sin .mm-rt { stroke-width: 9; opacity: .95; }
 
 /* 🧭 종합 길찾기 (trip.js, tp-) */
-.tp-form { background: var(--face); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin: 8px 0 12px; }
 .tp-od { position: relative; display: grid; gap: 8px; padding-right: 46px; }
 .tp-in { position: relative; display: flex; align-items: center; gap: 0; }
 .tp-in > span { position: absolute; left: 12px; width: 9px; height: 9px; border-radius: 50%; background: #12a46b; z-index: 1; }
@@ -391,7 +390,7 @@ html[data-theme=dark] .mm-svg.sin .mm-dim { fill: #1b1e23; }
 .tp-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .tp-mapw { position: sticky; top: 70px; }
 .tp-map { height: 520px; border-radius: 16px; border: 1px solid var(--line); overflow: hidden; background: var(--soft); }
-@media (max-width: 860px) { .tp-body { grid-template-columns: 1fr; } .tp-mapw { position: static; order: -1; } .tp-map { height: 260px; } }
+@media (max-width: 900px) { .tp-body { grid-template-columns: 1fr; } .tp-map { height: 260px; } }
 .tp-card { background: var(--face); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; cursor: pointer; transition: border-color .15s; }
 .tp-card.on { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
 .tp-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -429,3 +428,35 @@ html[data-theme=dark] .mm-svg.sin .mm-dim { fill: #1b1e23; }
 .tp-arr small { color: var(--ink3); font-size: 11px; }
 .tp-arr.none { color: var(--ink3); }
 .tp-last { font-style: normal; color: #e5322d; font-size: 11px; font-weight: 700; }
+
+/* 🧭 길찾기 통합: 노선도 길찾기 모양(mm-route · mr · jr)으로 */
+.tp-form .mm-in { position: relative; }
+.tp-form .mm-in .tp-here { position: static; flex: none; }
+.tp-form .tp-sug { top: calc(100% + 6px); }
+.tp-body { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); margin-top: 4px; }
+.tp-col > #tpList > .mr:first-child, .tp-col > #tpList > .msg:first-child { margin-top: 0; }
+.tp-opt { cursor: pointer; margin-top: 10px; transition: border-color .15s, box-shadow .15s; }
+.tp-opt:hover { border-color: var(--line2); }
+.tp-opt.on { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
+.tp-opt:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.tp-opt .mr-head { flex-wrap: wrap; row-gap: 4px; margin-bottom: 10px; }
+.tp-opt .mr-time { font-size: 28px; }
+.tp-opt .tp-best { margin-left: auto; }
+.tp-kind { font-size: 12px; font-weight: 700; color: var(--ink3); }
+.tp-opt .tp-best + .tp-kind { margin-left: 0; }
+.tp-opt .mr-head > .mr-meta + .tp-kind { margin-left: auto; }
+.mr-bar span.walk { background: var(--line2); color: var(--ink3); min-width: 6px; padding: 0 6px; }
+.tp-live:empty { display: none; }
+.tp-live { margin-top: 8px; font-size: 13px; color: var(--ink2); }
+#tpLive > .ml-live:first-child, #tpLive > .tp-walkln:first-child { margin-top: 0; }
+.tp-walkln { margin: 10px 0; padding: 10px 14px; border-radius: 12px; background: var(--soft); font-size: 14px; color: var(--ink2); }
+.tp-walkln b { color: var(--ink); }
+.tp-walkln small { color: var(--ink3); margin-left: 4px; }
+#tpLive > .btn { margin-top: 4px; }
+.jr .tp-ride { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--ink2); }
+.jr .tp-ride b { color: var(--ink); font-size: 14px; font-weight: 700; }
+.jr .tp-ride span { font-size: 13px; }
+.jr-top a { text-decoration: none; }
+.jr-top .mt-badge { margin-left: 2px; }
+.tp-mapw { position: sticky; top: 76px; margin-top: 12px; }
+@media (max-width: 900px) { .tp-body { grid-template-columns: 1fr; } .tp-mapw { position: static; } }
