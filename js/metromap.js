@@ -375,6 +375,7 @@
         const later = how === 'live' ? list.filter(x => x !== pick && x.sec > pick.sec).slice(0, 2) : [];
         const ex = await exitsOf(g.alight), exArr = Array.isArray(ex) ? ex : [];
         let doors = nx ? ML.doorsFor(exArr, g.line, g.after, 'xf', nx.line) : ML.doorsFor(exArr, g.line, g.after, 'out'), doorSrc = '';
+        if (!doors.length && rs && nx && ML.xferDoors) doors = ML.xferDoors(rs, nx.line, pick.terminal || g.toward);
         if (!doors.length && rs) { doors = ML.railDoors(rs).slice(0, 4); doorSrc = doors.length ? 'rail' : ''; }
         const lastBad = lt && lt.ms < t0 + dep * 1000 - 60e3;
         rows.push({ nodes: r.legs[i].nodes, g, nx, pick, how, later, dep, arr, ride, walk, walkKnown, rt, doors, doorSrc, exErr: !Array.isArray(ex) && !doorSrc && !rt, lt, lastBad, wait: i ? Math.max(0, dep - ready) : dep });

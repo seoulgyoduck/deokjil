@@ -36,8 +36,32 @@
   const positions = line => fn('metro', '/positions' + q({ line }), 20e3);
   const plusPath = (from, to, at, type) => fn('metro-plus', '/path' + q({ from, to, at, type: type || 'duration' }), 60e3).then(d => d.path);
   const exits = st => fn('metro-plus', '/exit' + q({ station: st }), 36e5).then(d => d.exits || []);
-  // 역 정보: 서울 열린데이터광장(station-info, 서울교통공사 1~8호선 역). 레일포털 키가 되면 fn('rail', '/station'…)으로 코레일 역도
-  const railStation = (line, st) => fn('station-info', '/station' + q({ line, station: st }), 36e5);
+  // 역 정보: 서울교통공사 1~8호선 역은 서울 열린데이터광장(station-info 함수),
+  // 코레일 등 나머지 역은 국가철도공단 파일 데이터로 만든 data/korail-stinfo.json (tools/korail_stinfo.py)
+  let KR = null;
+  const korail = () => KR || (KR = fetch('data/korail-stinfo.json').then(r => r.ok ? r.json() : { st: {} }).catch(() => ({ st: {} })));
+  const kkey = s => String(s || '').replace(/\(.*?\)|\s/g, '').replace(/역$/, '');
+  async function railStation(line, st) {
+    const [d, K] = await Promise.all([fn('station-info', '/station' + q({ line, station: st }), 36e5).catch(e => ({ err: e })), korail()]);
+    const k = (K.st || {})[kkey(st)];
+    const xferCar = k ? (k.xferCar || []).filter(r => sameLine(r.ln, line)) : [];
+    const good = d && !d.err && !d.notFound && d.configured !== false;
+    if (good) return xferCar.length ? { ...d, xferCar } : d;
+    if (!k) { if (d && d.err) throw d.err; return d; }
+    const mine = a => { const l = (a || []).filter(r => sameLine(r.ln, line)); return l.length ? l : (a || []); };
+    const r = { ok: true, line, station: st, src: 'korail', transfer: [], stairCar: [], elevCar: [], toilet: mine(k.toilet), elevator: mine(k.elevator), gate: mine(k.gate), xferCar, missing: [] };
+    if (!r.toilet.length && !r.elevator.length && !r.gate.length && !xferCar.length) return { ok: true, src: 'korail', notFound: true };
+    return r;
+  }
+  /* 코레일 빠른 환승 문 → doorsFor 와 같은 모양 */
+  function xferDoors(d, toLine, term) {
+    let l = (d && d.xferCar || []).filter(r => sameLine(r.to, toLine));
+    const t = term && l.filter(r => r.dir && norm(term).includes(norm(r.dir)));
+    if (t && t.length) l = t;
+    const seen = new Set();
+    return l.filter(r => { const k = r.car + '-' + r.door; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 4)
+      .map(r => ({ door: r.car + '-' + r.door, pos: '빠른 환승' + (r.after ? ` · ${r.after} 방면` : ''), fac: '빠른 환승' }));
+  }
   const sch = (st, wk) => fn('metro-plus', '/sch' + q({ station: st, wk }), 36e5).then(d => d.trains || []);
 
   /* ---------- 시간 ---------- */
@@ -181,9 +205,9 @@
   /* 역 정보 창 내용 — 칸 그림(빠른하차) · 환승 카드 · 출구 번호 배지(엘리베이터) · 화장실 목록 */
   const CARS = { '1호선': 10, '2호선': 10, '3호선': 10, '4호선': 10, '5호선': 8, '6호선': 8, '7호선': 8, '8호선': 6, '9호선': 6, '신분당선': 6, '수인분당선': 6, '공항철도': 6, '우이신설선': 2, '서해선': 4, '경강선': 4, '경춘선': 8, '경의중앙선': 8 };
   function stationInfoHtml(d, o = {}) {
-    const seoul = d && d.src === 'seoul';
+    const seoul = d && d.src === 'seoul', kor = d && d.src === 'korail';
     if (!d || d.configured === false) return '<div class="si-empty">역 정보 인증키를 준비하고 있어요.</div>';
-    if (d.notFound) return `<div class="si-empty">${seoul ? '이 역은 편의 정보가 없어요.<br><small>지금은 서울교통공사 1~8호선 역만 있어요.</small>' : '레일포털에서 이 역을 찾지 못했어요.'}</div>`;
+    if (d.notFound) return `<div class="si-empty">${seoul || kor ? '이 역은 등록된 편의 정보가 없어요.' : '레일포털에서 이 역을 찾지 못했어요.'}</div>`;
     const lc = o.color || '#3182f6';
     const sec = (ic, t, body, cnt) => body ? `<section class="si-sec"><h4><span class="si-ic">${ic}</span>${t}${cnt ? `<small>${cnt}</small>` : ''}</h4>${body}</section>` : '';
     // 빠른하차: 방면별로 열차 칸을 그리고, 계단·엘리베이터 가까운 문을 칸 위에 표시
@@ -205,19 +229,24 @@
     const tf = (d.transfer || []).map(t => { const m = Math.max(1, Math.round((t.sec || (t.dist || 0) / 1.1 + 30) / 60)); return `<div class="si-xf"><span class="mt-badge"${o.colorOf && o.colorOf(t.line) ? ` style="--lc:${esc(o.colorOf(t.line))}"` : ''}>${esc(t.line)}</span><div class="si-xfm"><b>${t.dist ? t.dist + 'm' : '환승'}</b>${t.dist ? `<span>걸어서 약 ${m}분</span>` : ''}${t.from || t.to ? `<small>${esc(t.from)}${t.to ? ' → ' + esc(t.to) : ''}</small>` : ''}</div></div>`; }).join('');
     const EVST = { S: '보수 중', T: '운행 중지', I: '점검 중', B: '공사 중' };
     const exitNo = e => { const m = String(e || '').match(/\d+/); return m ? m[0] : ''; };
-    const ev = (d.elevator || []).slice().sort((a, b) => (parseInt(exitNo(a.exit)) || 99) - (parseInt(exitNo(b.exit)) || 99)).map(t => `<li class="si-row"><span class="si-exit${exitNo(t.exit) ? '' : ' in'}">${exitNo(t.exit) || '안'}</span><div><b>${esc(t.from)}${t.to ? ' <i>↔</i> ' + esc(t.to) : ''}</b>${t.loc ? `<small>${esc(t.loc)}</small>` : ''}</div>${EVST[t.st] ? `<span class="si-st bad">${EVST[t.st]}</span>` : t.st ? '<span class="si-st ok">운행</span>' : ''}</li>`).join('');
+    const ev = (d.elevator || []).slice().sort((a, b) => (parseInt(exitNo(a.exit)) || 99) - (parseInt(exitNo(b.exit)) || 99)).map(t => `<li class="si-row"><span class="si-exit${exitNo(t.exit) ? '' : ' in'}">${exitNo(t.exit) || '안'}</span><div>${t.from ? `<b>${esc(t.from)}${t.to ? ' <i>↔</i> ' + esc(t.to) : ''}</b>${t.loc ? `<small>${esc(t.loc)}</small>` : ''}` : `<b class="si-loc">${esc(t.loc || '엘리베이터')}</b>`}</div>${EVST[t.st] ? `<span class="si-st bad">${EVST[t.st]}</span>` : t.st ? '<span class="si-st ok">운행</span>' : ''}</li>`).join('');
     const toi = (d.toilet || []).map(t => `<li class="si-row"><span class="si-gate${/안/.test(t.gate || '') ? ' in' : ''}">${esc(t.gate || '위치')}</span><div><b>${esc([t.ground, t.floor].filter(Boolean).join(' ') || '역 안')}${t.exit ? ` · ${esc(t.exit)}번 출구 쪽` : ''}</b><small>${esc([t.sex, t.loc].filter(Boolean).join(' · '))}</small></div>${t.wc ? '<span class="si-st ok" title="휠체어 사용 가능">♿</span>' : ''}${t.diaper ? '<span class="si-st">기저귀대</span>' : ''}</li>`).join('');
     const gates = new Map(); (d.gate || []).forEach(g => { if (g.exit && g.fac) (gates.get(g.exit) || gates.set(g.exit, []).get(g.exit)).push(g.fac); });
     const gt = [...gates].sort((a, b) => (parseInt(a[0]) || 99) - (parseInt(b[0]) || 99)).map(([e, f]) => `<li class="si-row"><span class="si-exit">${esc(e)}</span><div><small>${esc([...new Set(f)].slice(0, 8).join(', '))}</small></div></li>`).join('');
+    // 빠른 환승(코레일): 갈아탈 노선·방면별로 몇 호차 몇 번 문
+    const xg = new Map(); (d.xferCar || []).forEach(r => { const k = r.to + '|' + (r.after || '') + '|' + (r.dir || ''); (xg.get(k) || xg.set(k, []).get(k)).push(r); });
+    const xc = [...xg].map(([k, l]) => { const [to, after, dir] = k.split('|'), seen = new Set(); const ds = l.filter(r => { const z = r.car + '-' + r.door; if (seen.has(z)) return false; seen.add(z); return true; });
+      return `<li class="si-row"><span class="mt-badge"${o.colorOf && o.colorOf(to) ? ` style="--lc:${esc(o.colorOf(to))}"` : ''}>${esc(to)}</span><div><b>${after ? esc(after) + ' 방면으로' : esc(to) + ' 갈아타기'}</b><small>${dir ? esc(dir) + '행 열차에서' : '이 열차에서'}</small></div><span class="si-doors">${ds.map(r => `<span class="si-tag">${esc(r.car)}-${esc(r.door)}</span>`).join('')}</span></li>`; }).join('');
     const NM = { transfer: '환승정보', stairCar: '인접 계단 차량번호', elevCar: '인접 승강기 차량번호', toilet: '화장실', elevator: '엘리베이터', gate: '출구정보' };
     const html = sec('🚪', '빠른하차', doorBody)
       + sec('🔁', '환승', tf && `<div class="si-xfs">${tf}</div>`)
+      + sec('⚡', '빠른 환승', xc && `<ul class="si-list">${xc}</ul><div class="si-legend"><span class="si-hint">숫자 = 호차-문</span></div>`)
       + sec('🛗', '엘리베이터', ev && `<ul class="si-list">${ev}</ul>`, (d.elevator || []).length + '대')
       + sec('🚻', '화장실', toi && `<ul class="si-list">${toi}</ul>`)
       + sec('🚶', '출구별 주요 시설', gt && `<ul class="si-list">${gt}</ul>`);
     return `<div class="si" style="--lc:${esc(lc)}">${html || '<div class="si-empty">이 역은 등록된 편의 정보가 없어요.</div>'}`
       + (d.missing && d.missing.length ? `<div class="hint">레일포털에서 아직 활용신청하지 않은 정보: ${d.missing.map(m => NM[m] || m).join(', ')}</div>` : '')
-      + `<div class="si-credit">자료 · ${seoul ? '서울 열린데이터광장(서울교통공사)' : '레일포털(국가철도공단 철도산업정보센터)'}</div></div>`;
+      + `<div class="si-credit">자료 · ${seoul ? '서울 열린데이터광장(서울교통공사)' + (d.xferCar && d.xferCar.length ? ' · 국가철도공단' : '') : kor ? '국가철도공단(공공데이터포털)' : '레일포털(국가철도공단 철도산업정보센터)'}</div></div>`;
   }
   async function openStationInfo(lines_, st) {
     const W = window.Common && window.Common.openWin; if (!W) return;
@@ -388,7 +417,7 @@
     homeTimer = setInterval(() => { if (!document.hidden) draw(); }, 30e3);
   }
 
-  window.MetroLive = { CARS, norm, lines, graphOf, dist, dirOf, arrivals, positions, plusPath, exits, sch, railStation, railDoors, railTransfer, stationInfoHtml, openStationInfo, etaOf, nextTrains, etaTxt, doorsFor, doorHtml, lastTrain, routeLast, lastTxt, bellHtml, bindBells, clock, atStr, todayAt, minsLeft,
+  window.MetroLive = { CARS, norm, lines, graphOf, dist, dirOf, arrivals, positions, plusPath, exits, sch, railStation, railDoors, railTransfer, xferDoors, stationInfoHtml, openStationInfo, etaOf, nextTrains, etaTxt, doorsFor, doorHtml, lastTrain, routeLast, lastTxt, bellHtml, bindBells, clock, atStr, todayAt, minsLeft,
     favs, isFav, toggleFav, alarms, hasAlarm, toggleAlarm, toast, check, startAlarms, homeBoard };
   startAlarms();
 })();
