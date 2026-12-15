@@ -30,7 +30,7 @@ new Function('window', 'document', fs.readFileSync(path.join(ROOT, 'js/metromap.
   // 노선을 따라 이어지는 핵심 역 세 개(a-k-b): k를 a-b 직선 쪽으로 당겨 쓸데없는 지그재그를 없앰
   const trip = [];
   M.segs.forEach(sg => { const ks = sg.ids.filter(n => n && isKey(n)); for (let i = 1; i + 1 < ks.length; i++) if (ks[i - 1] !== ks[i + 1]) trip.push([ks[i - 1], ks[i], ks[i + 1]]); });
-  const STR = +(process.env.STR || .8), REP = +(process.env.REP || 1.8);
+  const STR = +(process.env.STR || 1), REP = +(process.env.REP || 1.8);
   const SH = +(process.env.SH || 1.6);
   const IT = 4000;
   for (let it = 0; it < IT; it++) {
@@ -95,7 +95,22 @@ new Function('window', 'document', fs.readFileSync(path.join(ROOT, 'js/metromap.
   // 사슬 그리기: 45° 배수면 직선, 아니면 꺾는 점 하나. 사이 역은 고르게.
   const S = 40, pos = new Map(keys.map(k => [k, P.get(k).map(v => v * S)])), bends = {};
   const ekey = (a, b) => a.key < b.key ? a.key + '|' + b.key : b.key + '|' + a.key;
-  let bent = 0;
+  let bent = 0, nudged = 0;
+  const drawn = [];
+  // 두 선분이 거의 같은 직선 위에서 포개지는 길이
+  function overlap(p, q) {
+    let tot = 0; const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy); if (L < 1e-6) return 0;
+    const ux = dx / L, uy = dy / L;
+    for (const [a, b] of drawn) {
+      const ex = b[0] - a[0], ey = b[1] - a[1], M = Math.hypot(ex, ey); if (M < 1e-6) continue;
+      if (Math.abs(ux * ey / M - uy * ex / M) > .08) continue;            // 평행 아님
+      if (Math.abs((a[0] - p[0]) * uy - (a[1] - p[1]) * ux) > S * .25) continue;   // 같은 줄 아님
+      const t1 = (a[0] - p[0]) * ux + (a[1] - p[1]) * uy, t2 = (b[0] - p[0]) * ux + (b[1] - p[1]) * uy;
+      const lo = Math.max(0, Math.min(t1, t2)), hi = Math.min(L, Math.max(t1, t2));
+      if (hi - lo > 1) tot += hi - lo;
+    }
+    return tot;
+  }
   chains.forEach(c => {
     const pa = pos.get(c.a), pb = pos.get(c.b), vx = pb[0] - pa[0], vy = pb[1] - pa[1];
     let poly = [pa, pb];
@@ -110,6 +125,26 @@ new Function('window', 'document', fs.readFileSync(path.join(ROOT, 'js/metromap.
       const want = mid.length ? side(ga, gb, [gx, gy]) : 0, s1 = side(pa, pb, b1);
       poly = [pa, want && s1 !== want ? b2 : b1, pb]; bent++;
     }
+    // 이미 그린 선과 겹치면(같은 방향으로 포개짐) 반대로 꺾거나 옆으로 비켜 감
+    {
+      const cand = [{ poly, cost: 0 }];
+      if (poly.length === 3) { const o = [pa[0] + pb[0] - poly[1][0], pa[1] + pb[1] - poly[1][1]]; cand.push({ poly: [pa, o, pb], cost: 2 }); }
+      const L = Math.hypot(vx, vy);
+      // 나란히: 사이 역만 옆으로 조금 옮긴 평행선 (끝 환승역에서 살짝 갈라짐)
+      if (L > 1) for (const sg of [1, -1]) {
+        const base = cand[cand.length > 1 ? 0 : 0].poly, off = S * .35 * sg;
+        const pv = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l * off, (b[0] - a[0]) / l * off]; };
+        const sh = base.map((q, i) => { if (i === 0 || i === base.length - 1) return q; const n1 = pv(base[i - 1], q), n2 = pv(q, base[i + 1]); return [q[0] + (n1[0] + n2[0]) / 2, q[1] + (n1[1] + n2[1]) / 2]; });
+        const n0 = pv(base[0], base[1]), nE = pv(base[base.length - 2], base[base.length - 1]);
+        const pl = [base[0], [base[0][0] + n0[0], base[0][1] + n0[1]], ...sh.slice(1, -1), [base[base.length - 1][0] + nE[0], base[base.length - 1][1] + nE[1]], base[base.length - 1]];
+        cand.push({ poly: pl, cost: 3, par: 1 });
+      }
+      const ov = pl => { let t = 0; for (let i = 0; i + 1 < pl.length; i++) t += overlap(pl[i], pl[i + 1]); return t; };
+      let best = null;
+      cand.forEach(x => { x.score = ov(x.poly) / S * 20 + x.cost; if (!best || x.score < best.score) best = x; });
+      if (best.poly !== poly) { poly = best.poly; nudged++; }
+      for (let i = 0; i + 1 < poly.length; i++) drawn.push([poly[i], poly[i + 1]]);
+    }
     // 사슬 길이를 따라 역 놓기
     const segL = []; let tot = 0; for (let i = 0; i + 1 < poly.length; i++) { const l = Math.hypot(poly[i + 1][0] - poly[i][0], poly[i + 1][1] - poly[i][1]); segL.push(l); tot += l; }
     const at = t => { let r = t * tot; for (let i = 0; i < segL.length; i++) { if (r <= segL[i] || i === segL.length - 1) { const u = segL[i] ? r / segL[i] : 0; return [poly[i][0] + (poly[i + 1][0] - poly[i][0]) * u, poly[i][1] + (poly[i + 1][1] - poly[i][1]) * u, i]; } r -= segL[i]; } };
@@ -122,5 +157,5 @@ new Function('window', 'document', fs.readFileSync(path.join(ROOT, 'js/metromap.
   const out = { made: new Date().toISOString().slice(0, 10), spacing: S, stations: {}, bends };
   N.forEach(n => { const p = pos.get(n); out.stations[n.key] = [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]; });
   fs.writeFileSync(process.env.OUT || path.join(ROOT, 'data/metro-schematic.json'), JSON.stringify(out));
-  console.log('keys', keys.length, 'chains', chains.length, 'bent', bent, 'stations', N.length);
+  console.log('keys', keys.length, 'chains', chains.length, 'bent', bent, 'nudged', nudged, 'stations', N.length);
 })();
