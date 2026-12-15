@@ -323,7 +323,8 @@
     let tick = 0;
     timer = setInterval(() => { if (document.hidden || !$('.mt-line')) return; tick++;
       if (mode === 'tt') renderMarks();
-      if (tick % 3 === 0) { loadFm().then(loadPos); loadMin(); }
+      loadMin();                                   // 도착정보 키는 횟수 제한이 풀려 20초마다
+      if (tick % 3 === 0) loadFm().then(loadPos);
       if (tick % 90 === 0) loadTT();
     }, 20000);
   }

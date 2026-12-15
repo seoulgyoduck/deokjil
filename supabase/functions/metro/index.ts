@@ -3,13 +3,15 @@
 //   SEOUL_POSITION_KEY: 열차 위치정보 키 (예전 이름 SEOUL_SUBWAY_KEY 도 받아요) · SEOUL_ARRIVAL_KEY: 도착정보 키
 // · 서울 API는 인증키 하나에 하루 1,000회라서 아껴 써요.
 //   - 노선도와 "몇 정거장 전"은 열차 위치 하나로 해요. 노선 하나에 한 번이면 모두가 같이 봐요.
-//   - "몇 분 후" 도착은 고른 역만 도착정보 키로 받아 와 역마다 60초 같이 써요. 한도를 다 쓰면 화면이 "몇 정거장 전"으로 돌아가요.
-//   - 노선·역별 마지막 응답을 DB(metro_cache)에 두고 모든 서버가 같이 써요(위치 90초, 도착 60초).
+//   - "몇 분 후" 도착은 고른 역만 도착정보 키로 받아 와 역마다 20초 같이 써요(도착 키는 횟수 제한 풀림). 한도를 다 쓰면 화면이 "몇 정거장 전"으로 돌아가요.
+//   - 노선·역별 마지막 응답을 DB(metro_cache)에 두고 모든 서버가 같이 써요(위치 90초, 도착 20초).
 //   - 하루 호출 수를 DB(metro_quota)에서 세고, 남은 시간÷남은 횟수로 호출 간격을 벌려 하루 내내 고르게 써요(v29). 새벽 1~5시에는 부르지 않아요.
 // · 주소: /functions/v1/metro/positions?line=수인분당선   /functions/v1/metro/arrivals?line=수인분당선&station=정자   /functions/v1/metro/status
 const BASE = "http://swopenapi.seoul.go.kr/api/subway/";
 const TIMEOUT_MS = 8000;
-const DAILY_LIMIT = 950;                  // 1,000회 중 여유 50회
+const DAILY_LIMIT = 950;                  // 열차 위치 키: 1,000회 중 여유 50회
+// 도착정보 키는 활용사례 등록으로 횟수 제한이 풀렸어요(2026-12-15). 혹시 몰라 하루 상한만 넉넉히 둬요(간격 벌리기는 사실상 없어짐).
+const ARR_DAILY_LIMIT = Number(Deno.env.get("ARR_DAILY_LIMIT") ?? "0") || 50000;
 /* 열어 둔 노선: 서울 API 노선 이름 → subwayId. 역 순서는 사이트의 data/metro-lines.json (화면과 같이 써요) */
 const LINE_IDS: Record<string, string> = {
   "1호선": "1001", "2호선": "1002", "3호선": "1003", "4호선": "1004", "5호선": "1005", "6호선": "1006", "7호선": "1007", "8호선": "1008", "9호선": "1009",
@@ -17,7 +19,7 @@ const LINE_IDS: Record<string, string> = {
 };
 const LINES = Object.keys(LINE_IDS);
 const CACHE_SEC = 90;        // 이보다 오래된 자료만 새로 받아요. 하루 한도 안에 들어가도록 DB(metro_take_call)가 호출 간격을 더 벌려요.
-const ARR_CACHE_SEC = 60;
+const ARR_CACHE_SEC = 20;
 /* 역 이름 확인용: 이 목록에 있는 역만 받아요 (아무 이름으로 한도를 쓰지 못하게) */
 const LINES_URL = Deno.env.get("METRO_LINES_URL") ?? "https://deokjil.xyz/data/metro-lines.json";
 let stationSets: Record<string, Set<string>> | null = null;
@@ -54,7 +56,7 @@ async function writeCache(k: string, data: unknown) {
 }
 async function takeCall(kind: "pos" | "arr", force: boolean): Promise<boolean> {
   try {
-    const r = await db("rpc/metro_take_call", { method: "POST", body: JSON.stringify({ p_limit: DAILY_LIMIT, p_kind: kind, p_force: force }) });
+    const r = await db("rpc/metro_take_call", { method: "POST", body: JSON.stringify({ p_limit: kind === "arr" ? ARR_DAILY_LIMIT : DAILY_LIMIT, p_kind: kind, p_force: force }) });
     return r.ok ? (await r.json()) === true : false;
   } catch { return false; }
 }
