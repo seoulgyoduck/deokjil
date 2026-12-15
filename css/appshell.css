@@ -1,0 +1,119 @@
+/* 덕질역 모바일 앱 화면 (js/appshell.js) — html.mui = 휴대폰·앱, html.app = 설치한 앱 */
+.mbar, .mpull { display: none; }
+html.mui {
+  --mbar-h: 64px;
+  --mbar-gap: max(12px, env(safe-area-inset-bottom));
+}
+
+/* ---- 위쪽: 얇은 앱 헤더 (메뉴줄·검색칸은 하단 바로 옮김) ---- */
+html.mui .site-head { position: sticky; top: 0; z-index: 60; padding-top: env(safe-area-inset-top); }
+html.mui .site-top { padding: 8px 14px; min-height: 52px; gap: 6px; }
+html.mui .site-top .site-sub, html.mui .site-top .visit { display: none; }
+html.mui .site-title { font-size: 19px; }
+html.mui .site-title .logo { width: 30px; height: 30px; }
+html.mui .site-bar { display: none; }
+html.mui .site-top .me-btn:first-of-type { margin-left: auto; }
+html.mui .theme-btn, html.mui .me-btn, html.mui .hamb { min-width: 40px; min-height: 40px; }
+
+/* ---- 내용: 바에 가리지 않게 아래 여백 ---- */
+html.mui body { padding-bottom: calc(var(--mbar-h) + var(--mbar-gap) + 16px); -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain; }
+html.mui #content { min-height: 60vh; }
+html.mui .site-foot { margin-top: 24px; padding: 20px 16px 8px; font-size: 12px; }
+html.app .site-foot { display: none; }
+html.mui #content.pg-in { animation: pgIn .22s cubic-bezier(.2, .7, .3, 1); }
+@keyframes pgIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { html.mui #content.pg-in { animation: none; } }
+
+/* ---- 하단 플로팅바 ---- */
+html.mui .mbar {
+  display: flex; position: fixed; z-index: 70; left: 50%; bottom: var(--mbar-gap);
+  transform: translateX(-50%); width: min(calc(100% - 24px), 420px); height: var(--mbar-h);
+  padding: 6px; gap: 2px; border-radius: 22px;
+  background: color-mix(in srgb, var(--face) 86%, transparent);
+  backdrop-filter: saturate(1.8) blur(18px); -webkit-backdrop-filter: saturate(1.8) blur(18px);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(17, 24, 39, .14), 0 2px 6px rgba(17, 24, 39, .06);
+  transition: transform .28s cubic-bezier(.2, .7, .3, 1), opacity .2s;
+}
+html[data-theme=dark].mui .mbar { box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+html.mui.mbar-hide .mbar { transform: translate(-50%, calc(100% + var(--mbar-gap) + 8px)); }
+html.mui.mbar-kb .mbar, html.mui.mbar-off .mbar, html.mui.msheet-open .mbar, body.menu-open .mbar { transform: translate(-50%, calc(100% + var(--mbar-gap) + 8px)); opacity: 0; pointer-events: none; }
+.mb-i {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border: 0; background: transparent; border-radius: 16px; color: var(--ink3); text-decoration: none !important;
+  font: inherit; font-size: 11px; font-weight: 600; letter-spacing: -.01em; cursor: pointer; position: relative;
+  transition: color .15s, background .15s, transform .12s;
+}
+.mb-i svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.mb-i:active { transform: scale(.92); }
+.mb-i.on { color: var(--blue); background: var(--blue-lt); }
+.mb-i.on svg { stroke-width: 2.2; }
+.mb-i:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+/* 글쓰기는 가운데 강조 버튼 */
+.mb-i[data-t=write] { color: #fff; background: var(--blue); margin: 2px 4px; box-shadow: 0 4px 12px color-mix(in srgb, var(--blue) 40%, transparent); }
+.mb-i[data-t=write].on { background: var(--blue-dk); color: #fff; }
+
+/* ---- 검색 시트 ---- */
+.msheet { position: fixed; inset: 0; z-index: 90; }
+.ms-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, .35); opacity: 0; transition: opacity .2s; }
+.ms-box {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 85vh; overflow: auto;
+  background: var(--face); border-radius: 20px 20px 0 0; padding: 8px 16px calc(20px + env(safe-area-inset-bottom));
+  transform: translateY(100%); transition: transform .24s cubic-bezier(.2, .7, .3, 1); box-shadow: 0 -8px 30px rgba(0, 0, 0, .12);
+}
+.msheet.on .ms-scrim { opacity: 1; }
+.msheet.on .ms-box { transform: none; }
+.ms-grip { width: 40px; height: 4px; border-radius: 4px; background: var(--line2, #d1d6db); margin: 4px auto 12px; }
+.ms-form { display: flex; align-items: center; gap: 8px; background: var(--soft, #f2f4f6); border-radius: 14px; padding: 0 6px 0 12px; height: 48px; }
+.ms-form svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--ink3); stroke-width: 2; stroke-linecap: round; }
+.ms-form input, .ms-form input:focus { border: 0 !important; box-shadow: none !important; padding: 0 !important; border-radius: 0 !important; }
+.ms-form input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 16px; color: var(--ink); outline: none; height: 100%; }
+.ms-x { border: 0; background: transparent; color: var(--ink2); font: inherit; font-size: 15px; padding: 8px 10px; cursor: pointer; }
+.ms-sec { display: flex; align-items: center; justify-content: space-between; margin: 18px 2px 8px; }
+.ms-sec b { font-size: 14px; color: var(--ink); }
+.ms-clr { border: 0; background: none; color: var(--ink3); font: inherit; font-size: 13px; cursor: pointer; }
+.ms-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ms-chip { border: 1px solid var(--line); background: var(--face); color: var(--ink); border-radius: 999px; padding: 7px 13px; font: inherit; font-size: 14px; cursor: pointer; }
+.ms-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ms-quick a { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 14px; background: var(--soft, #f2f4f6); color: var(--ink) !important; text-decoration: none !important; font-size: 14px; font-weight: 600; }
+.ms-quick a span { font-size: 20px; }
+
+/* ---- 당겨서 새로고침 ---- */
+html.app .mpull {
+  display: grid; place-items: center; position: fixed; z-index: 65; left: 50%; top: calc(env(safe-area-inset-top) + 56px);
+  width: 38px; height: 38px; border-radius: 50%; background: var(--face); border: 1px solid var(--line);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .12); transform: translate(-50%, -60px); opacity: 0; transition: opacity .15s;
+  pointer-events: none;
+}
+.mpull svg { width: 20px; height: 20px; fill: none; stroke: var(--ink3); stroke-width: 2.2; stroke-linecap: round; }
+.mpull.vis { opacity: 1; }
+.mpull.ready svg { stroke: var(--blue); }
+.mpull.spin { animation: pullSpin .6s linear infinite; }
+@keyframes pullSpin { to { transform: translate(-50%, 84px) rotate(360deg); } }
+
+/* ---- 알림 띠 ---- */
+.mtoast {
+  position: fixed; z-index: 95; left: 50%; bottom: calc(var(--mbar-h, 0px) + var(--mbar-gap, 16px) + 14px);
+  transform: translate(-50%, 20px); opacity: 0; transition: transform .25s, opacity .25s;
+  display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px);
+  background: #191f28; color: #fff; border-radius: 14px; padding: 12px 14px 12px 16px; font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
+}
+.mtoast.on { transform: translate(-50%, 0); opacity: 1; }
+.mtoast button { border: 0; background: var(--blue); color: #fff; font: inherit; font-weight: 700; font-size: 13px; border-radius: 10px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
+
+/* ---- 앱 설치 화면 (#/app) ---- */
+.ap-hero { display: flex; gap: 16px; align-items: center; padding: 8px 0 18px; }
+.ap-hero img { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 6px 18px rgba(49, 130, 246, .25); }
+.ap-hero h2 { margin: 0 0 4px; font-size: 22px; }
+.ap-hero p { margin: 0; color: var(--ink2); font-size: 14px; }
+.ap-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.ap-card { border: 1px solid var(--line); border-radius: 16px; padding: 18px; background: var(--face); }
+.ap-card h3 { margin: 0 0 8px; font-size: 16px; }
+.ap-card p, .ap-card ol { color: var(--ink2); font-size: 14px; margin: 0 0 12px; }
+.ap-card ol { padding-left: 18px; }
+.ap-card ol li { margin: 4px 0; }
+.ap-card .btn { width: 100%; justify-content: center; }
+.ap-feat { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 18px 0; }
+.ap-feat div { background: var(--soft, #f2f4f6); border-radius: 14px; padding: 14px; font-size: 13px; color: var(--ink2); }
+.ap-feat b { display: block; color: var(--ink); font-size: 14px; margin-bottom: 2px; }
+.ap-on { display: inline-block; background: var(--blue-lt); color: var(--blue); border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700; }

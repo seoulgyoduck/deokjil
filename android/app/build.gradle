@@ -1,0 +1,41 @@
+// 덕질역 안드로이드 앱: 웹사이트(https://deokjil.xyz)를 크롬 Trusted Web Activity로 띄움.
+// 버전 올릴 때 versionCode +1, versionName 바꾸기. 서명 정보는 환경 변수(저장소에 키 넣지 않음).
+plugins { id 'com.android.application' }
+def VC = 1          // 앱 껍데기 버전: 올리면 data/app.json android.code 도 같이
+def VN = '1.0.0'
+android {
+    namespace 'xyz.deokjil.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'xyz.deokjil.app'
+        minSdk 21
+        targetSdk 35
+        versionCode VC
+        versionName VN
+        resValue 'string', 'appName', '덕질역'
+        resValue 'string', 'launcherName', '덕질역'
+        resValue 'string', 'hostName', 'deokjil.xyz'
+        resValue 'string', 'launchUrl', "https://deokjil.xyz/main.html?app=android&v=${VC}"
+        resValue 'string', 'providerAuthority', 'xyz.deokjil.app.fileprovider'
+        resValue 'color', 'colorPrimary', '#3182F6'
+        resValue 'color', 'navigationColor', '#FFFFFF'
+        resValue 'color', 'backgroundColor', '#FFFFFF'
+    }
+    signingConfigs {
+        release {
+            storeFile System.getenv('DJ_KEYSTORE') ? file(System.getenv('DJ_KEYSTORE')) : null
+            storePassword System.getenv('DJ_KEY_PASS')
+            keyAlias 'deokjil'
+            keyPassword System.getenv('DJ_KEY_PASS')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (System.getenv('DJ_KEYSTORE')) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }

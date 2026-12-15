@@ -1,0 +1,10 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "xyz.deokjil.app",
+    "sha256_cert_fingerprints": [
+      "ED:74:F6:8F:15:29:7C:55:DF:32:DB:4C:03:EA:D7:73:BF:0D:1C:67:6D:20:32:BE:B9:05:36:85:DD:71:0A:72"
+    ]
+  }
+}]
