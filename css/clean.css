@@ -134,68 +134,93 @@ html[data-theme=dark] .chip.on { background: var(--ink); color: var(--face); }
 .mm-route .mm-rrow .btn.primary { min-width: 96px; }
 #mmResult:empty, #mmLive:empty { display: none; }
 
-/* 경로 요약 타임라인 */
-.mr { margin-top: 14px; background: var(--face); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px 14px; }
-.mr-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
-.mr-time { font-size: 34px; font-weight: 800; letter-spacing: -.04em; line-height: 1; color: var(--ink); }
+/* 경로 요약: 시간 + 노선 비율 막대 */
+.mr { margin-top: 14px; background: var(--face); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+.mr-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+.mr-time { font-size: 32px; font-weight: 800; letter-spacing: -.04em; line-height: 1; color: var(--ink); }
 .mr-time small { font-size: 16px; font-weight: 700; margin-left: 2px; }
-.mr-meta { font-size: 14px; color: var(--ink2); line-height: 1.4; font-weight: 600; }
+.mr-meta { font-size: 14px; color: var(--ink2); font-weight: 600; }
 .mr-meta small { font-weight: 400; color: var(--ink3); font-size: 12px; }
-.mr-tl { list-style: none; margin: 0; padding: 0; }
-.mr-leg { position: relative; padding-left: 26px; }
-.mr-leg::before { content: ''; position: absolute; left: 7px; top: 14px; bottom: -14px; width: 4px; border-radius: 2px; background: var(--lc); }
-.mr-leg.end::before { display: none; }
-.mr-stop { position: relative; font-size: 16px; line-height: 1.6; }
-.mr-stop::before { content: ''; position: absolute; left: -24px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--face); border: 3px solid var(--lc); }
-.mr-stop.a::before { border-color: #22a06b; background: #22a06b; box-shadow: 0 0 0 3px var(--face); }
-.mr-stop.b::before { border-color: #e5484d; background: #e5484d; box-shadow: 0 0 0 3px var(--face); }
-.mr-stop.xf::before { width: 12px; height: 12px; left: -25px; top: 4px; border-color: var(--ink); }
-.mr-stop em { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--ink2); background: var(--line2); border-radius: 5px; padding: 1px 6px; margin-left: 6px; vertical-align: 2px; }
-.mr-ride { padding: 4px 0 14px; font-size: 13px; color: var(--ink2); }
-.mr-ride > span:not(.mt-badge) { margin-left: 4px; }
-.mr-ride details { margin-top: 4px; }
-.mr-ride summary { cursor: pointer; color: var(--ink3); font-size: 12.5px; width: max-content; list-style: none; }
-.mr-ride summary::-webkit-details-marker { display: none; }
-.mr-ride summary::after { content: ' ▾'; font-size: 10px; }
-.mr-ride details[open] summary::after { content: ' ▴'; }
-.mr-ride details p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.7; color: var(--ink2); }
+.mr-bar { display: flex; gap: 3px; height: 26px; overflow: hidden; border-radius: 7px; }
+.mr-bar span { flex-shrink: 0 !important; flex-basis: auto !important; display: flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 7px; background: var(--lc); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.mr-bar b { font-weight: 800; }
+.mr-ends { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.mr-ends i { font-style: normal; color: var(--ink3); margin: 0 3px; }
 
-/* 지금 출발하면 */
-.ml-live, html[data-theme=dark] .ml-live { margin-top: 10px; border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; background: var(--face); }
-.ml-lh { margin-bottom: 8px; }
-.ml-lh > b { font-size: 15px; font-weight: 700; }
+/* 지금 출발하면: 단계 카드 (왼쪽 노선 색 줄 + 카드) */
+.ml-live, html[data-theme=dark] .ml-live { margin-top: 10px; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; background: var(--face); }
+.ml-lh { margin-bottom: 10px; }
+.ml-lh > b { font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
 .ml-lh .btn.sm { min-height: 30px; }
-.ml-sum2 { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; font-size: 13px; color: var(--ink2); }
-.ml-sum2 b { font-size: 26px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); }
-.ml-sum2 small { color: var(--ink3); }
-.ml-steps { list-style: none; margin: 0; padding: 0; }
-.ml-steps > li { position: relative; border: 0; margin: 0; padding: 0 0 16px 26px; }
-.ml-steps > li::before { content: ''; position: absolute; left: 7px; top: 14px; bottom: 0; width: 4px; border-radius: 2px; background: var(--lc, #888); }
-.ml-steps > li.end { padding-bottom: 0; }
-.ml-steps > li.end::before { display: none; }
-.ml-st { position: relative; font-size: 15.5px; margin-bottom: 4px; }
-.ml-st::before { content: ''; position: absolute; left: -24px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--face); border: 3px solid var(--lc, #888); }
-.ml-steps > li:first-child .ml-st::before { background: #22a06b; border-color: #22a06b; }
-.ml-steps > li.end .ml-st::before { background: #e5484d; border-color: #e5484d; }
-.ml-st small { color: var(--ink3); font-size: 12.5px; }
-.ml-next { font-size: 13.5px; color: var(--ink2); }
-.ml-next .ml-min { color: #e5484d; font-size: 17px; font-weight: 800; margin-right: 2px; }
-.ml-src { display: inline-block; margin-left: 2px; padding: 0 6px; border-radius: 5px; background: var(--line2); color: var(--ink3); font-size: 11px; font-weight: 600; vertical-align: 1px; }
-.ml-sub { font-size: 12.5px; color: var(--ink3); margin-top: 2px; }
-.ml-ride { font-size: 13.5px; color: var(--ink2); margin-top: 4px; }
-.ml-ride b { color: var(--ink); }
-.ml-xf, html[data-theme=dark] .ml-xf { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--soft); font-size: 13px; color: var(--ink2); }
-.ml-xf b { color: var(--ink); }
-.ml-doors { margin-top: 6px; gap: 4px 6px; }
-.ml-doors > small { color: var(--ink3); font-size: 12px; font-weight: 600; }
-.ml-door { border: 1px solid var(--line); border-radius: 6px; background: var(--face); padding: 0 7px; font-size: 12.5px; }
-.ml-door b { font-size: 13px; }
-.ml-door small { color: var(--ink3); }
-.ml-bell, html[data-theme=dark] .ml-bell { margin-top: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink2); border-radius: 8px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; }
+.jr-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.jr-sum > div { background: var(--soft); border-radius: 12px; padding: 10px 14px; }
+.jr-sum small { display: block; font-size: 12px; color: var(--ink3); font-weight: 600; }
+.jr-sum b { font-size: 24px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); line-height: 1.25; }
+.jr-sum > div:first-child b { color: var(--blue); }
+.jr-sum i { font-style: normal; font-size: 14px; font-weight: 700; margin-left: 1px; }
+.jr-hint { font-size: 12.5px; color: var(--ink3); margin: -6px 0 12px; }
+.jr-tl { list-style: none; margin: 0; padding: 0; }
+.jr-tl > li { display: grid; grid-template-columns: 30px 1fr; gap: 0 12px; }
+.jr-rail { position: relative; display: flex; justify-content: center; }
+.jr-rail::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 6px; margin-left: -3px; background: var(--lc, var(--line)); border-radius: 3px; }
+.jr-step .jr-rail::before { top: 14px; }
+.jr-step.end .jr-rail::before { display: none; }
+.jr-walk .jr-rail::before { background: none; border-left: 3px dotted var(--ink3); width: 0; margin-left: -1.5px; border-radius: 0; }
+.jr-node { position: relative; z-index: 1; display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 4px; margin-top: 10px; border-radius: 15px; background: var(--face); border: 3px solid var(--lc); color: var(--ink); font-size: 12px; font-weight: 800; line-height: 1; }
+.jr-step:first-child .jr-node { background: var(--lc); color: #fff; }
+.jr-step.end .jr-node { background: var(--ink); border-color: var(--ink); color: var(--face); }
+.jr-card { position: relative; min-width: 0; margin-bottom: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--face); }
+.jr-card.now { border: 2px solid var(--lc); padding: 13px 15px; }
+.jr-step.end .jr-card { margin-bottom: 0; }
+.jr-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; color: var(--ink2); }
+.jr-clock { font-size: 13px; font-weight: 700; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.jr-st { font-size: 20px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); }
+.jr-top .mt-badge { align-self: center; }
+.jr-cap { font-size: 12px; font-weight: 600; color: var(--ink3); margin-bottom: 4px; letter-spacing: 0; }
+.jr-plat { position: relative; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--soft); }
+.jr-dir { font-size: 22px; font-weight: 800; letter-spacing: -.03em; line-height: 1.3; color: var(--ink); }
+.jr-nx { margin-top: 4px; font-size: 13px; color: var(--ink2); }
+.jr-sta { display: inline-block; margin-left: 4px; padding: 1px 10px; border: 2px solid var(--lc); border-radius: 999px; font-weight: 800; color: var(--ink); background: var(--face); }
+.jr-info { position: absolute; right: 10px; top: 10px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--face); color: var(--ink2); font-size: 15px; cursor: pointer; }
+.jr-info:hover { color: var(--blue); border-color: var(--blue); }
+.jr-sec { margin-top: 14px; }
+.jr-train { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; padding: 3px 0; font-size: 14px; color: var(--ink2); }
+.jr-train b { min-width: 74px; font-size: 16px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.jr-train.first b { font-size: 20px; color: var(--blue); }
+.jr-train span { font-weight: 600; color: var(--ink); }
+.jr-train em { font-style: normal; }
+.jr-train small { color: var(--ink3); font-size: 12px; }
+.jr-ride { margin-top: 12px; border-top: 1px solid var(--line2); }
+.jr-ride summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 12px 0 2px; cursor: pointer; list-style: none; font-size: 15px; }
+.jr-ride summary::-webkit-details-marker { display: none; }
+.jr-ride summary b { font-weight: 800; white-space: nowrap; }
+.jr-ride summary span { margin-left: auto; font-size: 13px; color: var(--ink2); white-space: nowrap; }
+.jr-ride summary::after { content: '›'; font-size: 20px; line-height: 1; color: var(--ink3); transition: transform .15s; }
+.jr-ride[open] summary::after { transform: rotate(90deg); }
+.jr-stops { list-style: none; margin: 8px 0 0; padding: 0 0 0 4px; border-left: 3px solid var(--lc); }
+.jr-stops li { position: relative; padding: 2px 0 2px 14px; font-size: 13px; color: var(--ink2); }
+.jr-stops li::before { content: ''; position: absolute; left: -6px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--face); border: 2px solid var(--lc); }
+.jr-stops li.ed { font-weight: 800; color: var(--ink); }
+.jr-last { margin-top: 10px; font-size: 13px; color: var(--ink2); }
+.jr-door { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line2); }
+.jr-big { font-size: 18px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); margin-bottom: 8px; }
+.jr-cars { display: flex; gap: 4px; max-width: 420px; }
+.jr-cars i { flex: 1; height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--lc) 18%, var(--line2)); }
+.jr-cars i.on { background: var(--lc); }
+.jr-note { margin-top: 6px; font-size: 12.5px; color: var(--ink3); }
+.jr-more { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.jr-more span { font-size: 12px; color: var(--ink2); background: var(--soft); border-radius: 6px; padding: 2px 8px; }
+.jr-more b { color: var(--ink); }
+.jr-wk { margin: -2px 0 12px; padding: 9px 12px; border-radius: 10px; background: var(--soft); font-size: 13.5px; color: var(--ink2); }
+.jr-wk b { color: var(--ink); }
+.jr-wk small { color: var(--ink3); margin-left: 2px; }
+.jr-link { margin-top: 8px; border: 0; background: none; padding: 0; color: var(--blue); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ml-bell, html[data-theme=dark] .ml-bell { border: 1px solid var(--line); background: transparent; color: var(--ink2); border-radius: 8px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; }
 .ml-bell:hover { color: var(--ink); background: var(--soft); }
 .ml-bell.on { background: color-mix(in srgb, #f5a623 16%, transparent); border-color: #f5a623; color: var(--ink); }
 .ml-foot { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line2); }
-.ml-foot .ml-bell { margin-top: 0; }
+.ml-door { border: 1px solid var(--line); border-radius: 6px; background: var(--face); padding: 0 7px; font-size: 12.5px; }
+.ml-door small { color: var(--ink3); }
 .ml-card, html[data-theme=dark] .ml-card { border-radius: 12px; border: 1px solid var(--line); border-top: 3px solid var(--lc, #888); background: var(--face); padding: 12px 14px; }
 
 /* 노선도 그림·역 창 */
@@ -218,8 +243,13 @@ html[data-theme=dark] .chip.on { background: var(--ink); color: var(--face); }
   main#content, html[data-theme=dark] main#content { padding: 22px 16px; border-radius: 14px; }
   .page-title, html[data-theme=dark] .page-title { font-size: 22px; }
   .mm-route { padding: 12px !important; }
-  .mr, .ml-live, html[data-theme=dark] .ml-live { padding: 14px 14px 12px; }
-  .mr-time { font-size: 30px; }
+  .mr, .ml-live, html[data-theme=dark] .ml-live { padding: 14px 12px 12px; }
+  .mr-time { font-size: 28px; }
+  .jr-tl > li { grid-template-columns: 26px 1fr; gap: 0 8px; }
+  .jr-node { min-width: 26px; height: 26px; font-size: 11px; }
+  .jr-card { padding: 12px; } .jr-card.now { padding: 11px; }
+  .jr-sum b { font-size: 20px; } .jr-sum > div { padding: 8px 10px; }
+  .jr-dir { font-size: 19px; }
   .mm-route .mm-opt { max-width: none; flex-basis: 100%; }
   .mm-route .mm-rrow .btn { flex: 1; }
 }

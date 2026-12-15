@@ -377,31 +377,58 @@
         let doors = nx ? ML.doorsFor(exArr, g.line, g.after, 'xf', nx.line) : ML.doorsFor(exArr, g.line, g.after, 'out'), doorSrc = '';
         if (!doors.length && rs) { doors = ML.railDoors(rs).slice(0, 4); doorSrc = doors.length ? 'rail' : ''; }
         const lastBad = lt && lt.ms < t0 + dep * 1000 - 60e3;
-        rows.push({ g, nx, pick, how, later, dep, arr, ride, walk, walkKnown, rt, doors, doorSrc, exErr: !Array.isArray(ex) && !doorSrc && !rt, lt, lastBad, wait: i ? Math.max(0, dep - ready) : dep });
+        rows.push({ nodes: r.legs[i].nodes, g, nx, pick, how, later, dep, arr, ride, walk, walkKnown, rt, doors, doorSrc, exErr: !Array.isArray(ex) && !doorSrc && !rt, lt, lastBad, wait: i ? Math.max(0, dep - ready) : dep });
         ready = arr + walk;
       }
       if (!alive()) return;
       const T = sec => ML.clock(t0 + sec * 1000), M = sec => Math.max(0, Math.round(sec / 60));
       const end = rows[rows.length - 1].arr, dead = rows.find(x => x.lastBad);
       const exErr = rows.every(x => x.exErr), pErr = P && P.err;
-      const src = x => x.how === 'tt' ? '시간표' : x.how === 'guess' ? '어림' : x.pick.src === 'pos' ? '위치로 어림' : '실시간';
-      box.innerHTML = `<div class="ml-live">${head}
-        <div class="ml-sum2"><span>도착 예정</span><b>${T(end)}</b><small>약 ${M(end)}분${approx ? ' · 일부 어림' : ''}</small></div>
-        ${dead ? `<div class="msg err">${esc(dead.g.from)} ${esc(dead.g.line)} ${esc(dead.g.next)} 방면 막차(${ML.clock(dead.lt.ms)})가 이미 끊겼거나 갈아타기 전에 떠나요.</div>` : ''}
-        <ol class="ml-steps">${rows.map((x, i) => `<li style="--lc:${esc(x.g.color)}">
-          <div class="ml-st"><b>${esc(x.g.from)}</b> <span class="mt-badge" style="--lc:${esc(x.g.color)}">${esc(x.g.line)}</span> <small>${esc(x.g.next)} 방면${x.g.toward ? ' · ' + esc(x.g.toward) : ''}</small></div>
-          <div class="ml-next"><b class="ml-min">${x.how === 'guess' ? '약 ' : ''}${M(x.dep)}분 후</b> <span>${T(x.dep)} 출발${x.pick.terminal ? ' · ' + esc(x.pick.terminal) + '행' : ''}${x.pick.trainNo ? ' · ' + esc(x.pick.trainNo) : ''}</span>${x.pick.express ? ' <span class="mt-exp">급행</span>' : ''}${x.pick.last ? ' <span class="mt-last">막차</span>' : ''} <small class="ml-src">${src(x)}</small>
-            ${i && x.wait ? `<div class="ml-sub">갈아탄 뒤 ${M(x.wait)}분 기다림</div>` : ''}
-            ${x.later.length ? `<div class="ml-sub">그다음 ${x.later.map(y => `${M(y.sec)}분${y.terminal ? ' (' + esc(y.terminal) + ')' : ''}`).join(' · ')}</div>` : ''}</div>
-          <div class="ml-ride">${x.g.stops}개 역 · ${M(x.ride)}분 → <b>${esc(x.g.alight)}</b> ${T(x.arr)}</div>
-          ${x.lt ? `<div class="ml-sub">${ML.lastTxt(x.lt)}</div>` : ''}
-          ${x.nx ? `<div class="ml-xf">${esc(x.g.alight)}에서 <b>${esc(x.nx.line)}</b> 환승 · 걸어서 ${x.walkKnown ? '' : '약 '}${M(x.walk)}분${x.rt ? ` <small>(${x.rt.dist}m)</small>` : ''}
-            ${x.doors.length ? `<div class="ml-doors"><small>${x.doorSrc ? '계단·엘리베이터 가까운 문' : '빠른환승'}</small> ${ML.doorHtml(x.doors)}</div>` : ''}</div>`
-            : x.doors.length ? `<div class="ml-doors"><small>빠른하차${x.doorSrc ? ' (계단·엘리베이터 가까운 문)' : ''}</small> ${ML.doorHtml(x.doors)}</div>` : ''}
-          <button type="button" class="ml-bell" data-sinfo="${esc(x.g.line)}|${esc(x.g.alight)}">${esc(x.g.alight)}역 정보 ›</button>
-        </li>`).join('')}<li class="end" style="--lc:${esc(rows[rows.length - 1].g.color)}"><div class="ml-st"><b>${esc(rows[rows.length - 1].g.alight)}</b> <small>${T(end)} 도착</small></div></li></ol>
+      const src = x => x.how === 'tt' ? '시간표' : x.how === 'guess' ? '어림' : x.pick.src === 'pos' ? '위치로 어림' : '';
+      const short = l => /^\d+호선$/.test(l) ? l.replace('호선', '') : l.replace(/선$/, '').slice(0, 2);
+      const CARS = { '1호선': 10, '2호선': 10, '3호선': 10, '4호선': 10, '5호선': 8, '6호선': 8, '7호선': 8, '8호선': 6, '9호선': 6, '신분당선': 6, '수인분당선': 6, '공항철도': 6, '우이신설선': 2, '서해선': 4, '경강선': 4, '경춘선': 8, '경의중앙선': 8 };
+      // 내릴 때: 첫 문을 크게(몇 호차·문 번호 + 칸 막대), 나머지는 작게
+      const doorBox = (x, label) => {
+        if (!x.doors.length) return '';
+        const d0 = x.doors[0], m = String(d0.door).match(/(\d+)\D+(\d+)/) || String(d0.door).match(/(\d+)/);
+        const car = m ? +m[1] : 0, n = Math.max(CARS[x.g.line] || 10, car);
+        const what = (d0.pos || d0.fac || '').replace(/^[^\p{L}\d]+/u, '');
+        return `<div class="jr-door"><div class="jr-cap">${label}</div>
+          <div class="jr-big">${car ? `${car}호차 · 문 ${esc(d0.door)}` : `문 ${esc(d0.door)}`}</div>
+          ${car ? `<div class="jr-cars" aria-hidden="true">${Array.from({ length: n }, (_, k) => `<i${k + 1 === car ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}
+          ${what ? `<div class="jr-note">${esc(what)}${x.doorSrc ? ' 가까운 칸' : ''}</div>` : ''}
+          ${x.doors.length > 1 ? `<div class="jr-more">${x.doors.slice(1).map(o => `<span>문 <b>${esc(o.door)}</b>${o.pos || o.fac ? ' ' + esc((o.pos || o.fac).replace(/^[^\p{L}\d]+/u, '')) : ''}</span>`).join('')}</div>` : ''}</div>`;
+      };
+      const step = (x, i) => {
+        const trains = [x.pick, ...x.later];
+        return `<li class="jr-step" style="--lc:${esc(x.g.color)}">
+          <div class="jr-rail"><span class="jr-node">${i ? esc(short(x.g.line)) : '출'}</span></div>
+          <div class="jr-card${i === 0 ? ' now' : ''}">
+            <div class="jr-top"><span class="jr-clock">${T(x.dep)}</span><b class="jr-st">${esc(x.g.from)}</b> <span class="mt-badge" style="--lc:${esc(x.g.color)}">${esc(x.g.line)}</span></div>
+            <div class="jr-plat"><div class="jr-cap">승강장에는 이렇게 보여요</div>
+              <div class="jr-dir">${esc(x.g.toward || x.g.next)} 방면</div>
+              <div class="jr-nx">다음 역 <span class="jr-sta">${esc(x.g.next)}</span></div>
+              <button type="button" class="jr-info" data-sinfo="${esc(x.g.line)}|${esc(x.g.from)}" title="${esc(x.g.from)}역 정보">ⓘ</button></div>
+            <div class="jr-sec"><div class="jr-cap">지금 오는 열차 (${ML.clock(t0)} 기준)${src(x) ? ` · ${src(x)}` : ''}</div>
+              ${trains.map((t, k) => `<div class="jr-train${k ? '' : ' first'}"><b>${x.how === 'guess' && !k ? '약 ' : ''}${M(t.sec)}분 후</b><span>${t.terminal ? esc(t.terminal) + '행' : (k ? '' : '다음 열차')}</span>${t.express ? '<em class="mt-exp">급행</em>' : ''}${t.last ? '<em class="mt-last">막차</em>' : ''}${!k && i && x.wait ? `<small>${M(x.wait)}분 기다림</small>` : ''}</div>`).join('')}</div>
+            <details class="jr-ride"><summary><b>${x.g.stops}개 역 · ${M(x.ride)}분 승차</b><span>${esc(x.g.alight)} ${T(x.arr)} 도착</span></summary>
+              <ol class="jr-stops">${x.nodes.map((n, k) => `<li${k === 0 || k === x.nodes.length - 1 ? ' class="ed"' : ''}>${esc(n.name)}</li>`).join('')}</ol></details>
+            ${x.lt ? `<div class="jr-last">🌙 ${ML.lastTxt(x.lt)}</div>` : ''}
+            ${doorBox(x, x.nx ? '갈아탈 때' : '내릴 때')}
+          </div></li>
+          ${x.nx ? `<li class="jr-walk"><div class="jr-rail"></div><div class="jr-wk">🚶 <b>${esc(x.g.alight)}</b>에서 ${esc(x.nx.line)}(으)로 환승 · 걸어서 ${x.walkKnown ? '' : '약 '}${M(x.walk)}분${x.rt ? ` <small>${x.rt.dist}m</small>` : ''}</div></li>` : ''}`;
+      };
+      const lastRow = rows[rows.length - 1];
+      box.innerHTML = `<div class="ml-live jr">${head}
+        <div class="jr-sum"><div><small>도착 예정</small><b>${T(end)}</b></div><div><small>걸리는 시간</small><b>${M(end)}<i>분</i></b></div><div><small>환승</small><b>${rows.length - 1}<i>번</i></b></div></div>
+        ${approx ? '<div class="jr-hint">실시간 범위를 벗어난 열차는 배차 간격으로 어림했어요.</div>' : ''}
+        ${dead ? `<div class="msg err">🌙 ${esc(dead.g.from)} ${esc(dead.g.line)} ${esc(dead.g.next)} 방면 막차(${ML.clock(dead.lt.ms)})가 이미 끊겼거나 갈아타기 전에 떠나요.</div>` : ''}
+        <ol class="jr-tl">${rows.map(step).join('')}
+          <li class="jr-step end" style="--lc:${esc(lastRow.g.color)}"><div class="jr-rail"><span class="jr-node">도</span></div>
+            <div class="jr-card"><div class="jr-top"><span class="jr-clock">${T(end)}</span><b class="jr-st">${esc(lastRow.g.alight)}</b> 도착</div>
+            <button type="button" class="jr-link" data-sinfo="${esc(lastRow.g.line)}|${esc(lastRow.g.alight)}">${esc(lastRow.g.alight)}역 화장실·엘리베이터 ›</button></div></li></ol>
         <div class="ml-foot">${ML.bellHtml({ label: favItem.from + ' → ' + favItem.to, legs: favItem.legs })}
-          <small class="hint">다음 열차는 서울시 실시간 도착정보, 환승 시간·빠른하차 문은 서울교통공사 정보예요.${pErr && exErr ? ' 환승 정보를 못 받아 환승 이동은 4분으로 어림했어요.' : ''}</small></div></div>`;
+          <small class="hint">열차는 서울시 실시간 도착정보, 환승 시간·문 번호는 서울교통공사 정보예요.${pErr && exErr ? ' 환승 정보를 못 받아 환승 이동은 4분으로 어림했어요.' : ''}</small></div></div>`;
       bindHead(); ML.bindBells(box);
       box.querySelectorAll('[data-sinfo]').forEach(b => b.onclick = () => { const [l, s] = b.dataset.sinfo.split('|'); ML.openStationInfo([l], s); });
     }
@@ -425,14 +452,11 @@
       svg.classList.add('rt');
       if (move) { const b = bbox(all); fit(b.x0 - 20, b.y0 - 20, b.x1 + 20, b.y1 + 20); if (T.k > 1.4) { const [w, h] = size(); zoomAt(1.4 / T.k, w / 2, h / 2); } }
       $('#mmClear').hidden = false;
-      const last = r.legs[r.legs.length - 1].nodes, endName = last[last.length - 1].name;
+      const tot = r.legs.reduce((t, l) => t + l.time, 0) || 1;
       $('#mmResult').innerHTML = `<div class="mr">
-        <div class="mr-head"><span class="mr-time">${Math.round(r.time)}<small>분</small></span><span class="mr-meta">환승 ${r.legs.length - 1}번 · ${r.stops}개 역<br><small>역 사이 거리로 어림</small></span></div>
-        <ol class="mr-tl">${r.legs.map((l, i) => `<li class="mr-leg" style="--lc:${esc(l.color)}">
-          <div class="mr-stop${i ? ' xf' : ' a'}"><b>${esc(l.nodes[0].name)}</b>${i ? '<em>환승</em>' : ''}</div>
-          <div class="mr-ride"><span class="mt-badge" style="--lc:${esc(l.color)}">${esc(l.line)}</span>${l.toward ? ` <span>${esc(l.toward)} 방면</span>` : ''}
-            <details><summary>${l.nodes.length - 1}개 역 · ${Math.round(l.time)}분</summary><p>${l.nodes.map(n => esc(n.name)).join(' · ')}</p></details></div>
-        </li>`).join('')}<li class="mr-leg end" style="--lc:${esc(r.legs[r.legs.length - 1].color)}"><div class="mr-stop b"><b>${esc(endName)}</b></div></li></ol></div>`;
+        <div class="mr-head"><span class="mr-time">${Math.round(r.time)}<small>분</small></span><span class="mr-meta">환승 ${r.legs.length - 1}번 · ${r.stops}개 역 <small>· 거리로 어림</small></span></div>
+        <div class="mr-bar">${r.legs.map(l => `<span style="--lc:${esc(l.color)};flex-grow:${(l.time / tot).toFixed(3)}"><b>${esc(l.line)}</b>${Math.round(l.time)}분</span>`).join('')}</div>
+        <div class="mr-ends">${[r.legs[0].nodes[0].name, ...r.legs.slice(1).map(l => l.nodes[0].name), r.legs[r.legs.length - 1].nodes.slice(-1)[0].name].map(esc).join(' <i>›</i> ')}</div></div>`;
     }
     let autoGo = false;
     try { const last = JSON.parse(localStorage.getItem('deokjil_metro_route') || 'null'); if (last && M.byKey.get(last.from) && M.byKey.get(last.to)) { rf.from.value = M.byKey.get(last.from).name; rf.to.value = M.byKey.get(last.to).name; picked.from = M.byKey.get(last.from); picked.to = M.byKey.get(last.to); autoGo = !!last.go; } } catch (e) {}
