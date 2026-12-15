@@ -117,3 +117,20 @@ html.app .mpull {
 .ap-feat div { background: var(--soft, #f2f4f6); border-radius: 14px; padding: 14px; font-size: 13px; color: var(--ink2); }
 .ap-feat b { display: block; color: var(--ink); font-size: 14px; margin-bottom: 2px; }
 .ap-on { display: inline-block; background: var(--blue-lt); color: var(--blue); border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
+
+/* ---- 휴대폰 화면 폭에 맞추기: 어떤 화면도 가로로 넘치지 않게 ---- */
+html.mui, html.mui body { max-width: 100%; overflow-x: clip; }
+html.mui .wbody, html.mui #content { min-width: 0; max-width: 100%; overflow-x: clip; }
+html.mui #content img, html.mui #content video, html.mui #content iframe { max-width: 100%; height: auto; }
+html.mui #content pre { max-width: 100%; overflow-x: auto; }
+html.mui #content table { max-width: 100%; }
+html.mui #content .tbl-wrap, html.mui #content .post-body table { display: block; overflow-x: auto; }
+html.mui #content :where(h1, h2, h3, p, li, a, b, span, small, div) { overflow-wrap: anywhere; }
+html.mui #content :where(.input, input, select, textarea) { max-width: 100%; }
+/* 헤더: 로고·이름은 한 줄, 버튼은 작게, 닉네임은 길면 … */
+html.mui .site-title { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; flex: none; }
+html.mui .site-top { flex-wrap: nowrap; }
+html.mui .site-top .me-btn, html.mui .site-top .theme-btn, html.mui .site-top .hamb { min-width: 36px; min-height: 36px; padding: 0 8px; flex: none; }
+html.mui #meBtn { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; flex-direction: row; font-size: 13px; }
+@media (max-width: 380px) { html.mui .site-title { font-size: 17px; } html.mui .site-title .logo { width: 26px; height: 26px; } html.mui #bDm { display: none; } }
+html.mui .site-title .logo { margin: 0 !important; }

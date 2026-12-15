@@ -311,7 +311,7 @@
     const sg = segs(p), tot = sg.reduce((t, x) => t + x.min, 0) || 1;
     const barH = p.kind === 'walk' ? `<span class="walk" style="flex-grow:1">🚶 걸어서 ${p.meters.toLocaleString()}m</span>`
       : sg.map(x => x.k === 'walk' ? `<span class="walk" style="flex-grow:${(x.min / tot).toFixed(3)}">${x.min >= 5 ? '🚶' + x.min : ''}</span>`
-        : `<span style="--lc:${esc(x.color)};flex-grow:${(x.min / tot).toFixed(3)}"><b>${esc(x.k === 'sub' ? lineShort(x.nm) : altTxt(x))}</b>${x.min}분</span>`).join('');
+        : `<span style="--lc:${esc(x.color)};flex-grow:${(x.min / tot).toFixed(3)}"><b>${esc(x.k === 'sub' ? lineShort(x.nm) : altTxt(x))}</b>${x.min / tot >= 0.2 ? x.min + '분' : ''}</span>`).join('');
     const ends = p.kind === 'walk' ? [p.A.n, p.B.n] : [rides[0].f.n, ...rides.slice(1).map(l => l.f.n), rides[rides.length - 1].t.n];
     return `<article class="mr tp-opt${i === 0 ? ' on' : ''}" data-i="${i}" tabindex="0" role="button" aria-pressed="${i === 0}">
       <div class="mr-head"><span class="mr-time">${mins(p.total)}</span><span class="mr-meta">${clk(now, p.total)} 도착 · ${p.kind === 'walk' ? '도보만' : `환승 ${p.xfers}번 · 도보 ${p.walk}분`}</span>${i === 0 ? '<span class="tp-best">추천</span>' : ''}<span class="tp-kind">${KIND[p.kind]}</span></div>

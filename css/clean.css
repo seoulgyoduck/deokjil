@@ -460,3 +460,18 @@ html[data-theme=dark] .mm-svg.sin .mm-dim { fill: #1b1e23; }
 .jr-top .mt-badge { margin-left: 2px; }
 .tp-mapw { position: sticky; top: 76px; margin-top: 12px; }
 @media (max-width: 900px) { .tp-body { grid-template-columns: 1fr; } .tp-mapw { position: static; } }
+/* 노선 비율 막대: 조각이 많아도 칸 안에 맞게 줄임(글자는 잘림) — 노선도·종합 길찾기 공용 */
+.mr { min-width: 0; overflow: hidden; }
+.mr-bar span { flex-shrink: 1 !important; flex-basis: 0 !important; min-width: 26px; text-overflow: clip; }
+.mr-bar span.walk { min-width: 8px; }
+.mr-bar span b { overflow: hidden; text-overflow: ellipsis; }
+.mr-ends { overflow-wrap: anywhere; line-height: 1.5; }
+.tp-opt .mr-head > * { min-width: 0; }
+@media (max-width: 760px) {
+  .tp-opt { padding: 14px 14px 12px; }
+  .tp-opt .mr-time { font-size: 24px; }
+  .tp-opt .mr-meta { font-size: 13px; }
+  .mr-bar { height: 24px; gap: 2px; }
+  .mr-bar span { padding: 0 6px; font-size: 11px; gap: 3px; }
+  .jr-top { flex-wrap: wrap; row-gap: 4px; }
+}
