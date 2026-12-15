@@ -205,11 +205,14 @@
     let M; try { M = await build(); } catch (e) { X.content.innerHTML = X.errBox(e); return; }
     const bbox = ns => ({ x0: Math.min(...ns.map(n => n.xy[0])) - 50, y0: Math.min(...ns.map(n => n.xy[1])) - 30, x1: Math.max(...ns.map(n => n.xy[0])) + 100, y1: Math.max(...ns.map(n => n.xy[1])) + 30 });
     const names = [...new Set(M.nodes.map(n => n.name))].sort((a, b) => a.localeCompare(b, 'ko'));
-    X.content.innerHTML = `<h2 class="page-title">🗺 덕질역 지하철 노선도 <small class="gb-sub">수도권 전철 ${M.lines.length}개 노선 · ${M.nodes.length}개 역</small></h2>
-      <p><a class="btn sm" href="#/metro">🚇 실시간 열차 위치</a></p>
-      <form class="panel raised mm-route" id="mmRoute">
-        <div class="mm-rrow"><label>🟢 출발<input class="input" name="from" list="mmList" placeholder="출발역" maxlength="20" autocomplete="off"></label><button type="button" class="btn sm" id="mmSwap" aria-label="출발·도착 바꾸기">⇅</button><label>🔴 도착<input class="input" name="to" list="mmList" placeholder="도착역" maxlength="20" autocomplete="off"></label></div>
-        <div class="mm-rrow"><span class="mm-opt"><label><input type="radio" name="pref" value="time" checked> 최단 시간</label><label><input type="radio" name="pref" value="xfer"> 최소 환승</label></span><button class="btn primary" type="submit">🧭 길찾기</button><button class="btn" type="button" id="mmClear" hidden>지우기</button></div>
+    X.content.innerHTML = `<div class="mm-top"><h2 class="page-title">전철 노선도 <small class="gb-sub">수도권 ${M.lines.length}개 노선 · ${M.nodes.length}개 역</small></h2><a class="btn sm" href="#/metro">실시간 열차 위치 ›</a></div>
+      <form class="mm-route" id="mmRoute">
+        <div class="mm-od">
+          <label class="mm-in a"><span>출발</span><input class="input" name="from" list="mmList" placeholder="출발역" maxlength="20" autocomplete="off"></label>
+          <label class="mm-in b"><span>도착</span><input class="input" name="to" list="mmList" placeholder="도착역" maxlength="20" autocomplete="off"></label>
+          <button type="button" class="mm-swap" id="mmSwap" aria-label="출발·도착 바꾸기" title="출발·도착 바꾸기">⇅</button>
+        </div>
+        <div class="mm-rrow"><span class="mm-opt" role="radiogroup" aria-label="길찾기 기준"><label><input type="radio" name="pref" value="time" checked><span>최단 시간</span></label><label><input type="radio" name="pref" value="xfer"><span>최소 환승</span></label></span><button class="btn" type="button" id="mmClear" hidden>지우기</button><button class="btn primary" type="submit">길찾기</button></div>
         <datalist id="mmList">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
         <div id="mmResult"></div>
         <div id="mmLive"></div>
@@ -334,13 +337,13 @@
         off += g.ride + (i < r.legs.length - 1 ? 300 : 0);
         return g;
       });
-      const head = `<div class="ml-lh"><b>🕒 지금 출발하면</b><span><button type="button" class="btn sm" id="mlRe">↻ 새로</button> <button type="button" class="btn sm" id="mlFav"></button></span></div>`;
-      box.innerHTML = `<div class="ml-live">${head}<div class="loading">⏳ 실시간 열차·환승 정보 확인 중…</div></div>`;
+      const head = `<div class="ml-lh"><b>지금 출발하면</b><span><button type="button" class="btn sm" id="mlRe" title="새로 고침">↻</button> <button type="button" class="btn sm" id="mlFav"></button></span></div>`;
+      box.innerHTML = `<div class="ml-live">${head}<div class="loading">실시간 열차·환승 정보 확인 중…</div></div>`;
       const favItem = { t: 'rt', from: legs[0].from, to: legs[legs.length - 1].alight, fromKey: r.legs[0].nodes[0].key, toKey: r.legs[r.legs.length - 1].nodes.slice(-1)[0].key, legs: legs.map(g => ({ line: g.line, from: g.from, next: g.next, alight: g.alight, off: g.off })) };
       const bindHead = () => {
         const re = $('#mlRe', box); if (re) re.onclick = () => liveGuide(r, pref);
         const fb = $('#mlFav', box); if (!fb) return;
-        const paintFav = () => { fb.textContent = ML.isFav(favItem) ? '⭐ 즐겨찾기됨' : '☆ 즐겨찾기'; fb.classList.toggle('on', ML.isFav(favItem)); };
+        const paintFav = () => { fb.textContent = ML.isFav(favItem) ? '★ 즐겨찾기됨' : '☆ 즐겨찾기'; fb.classList.toggle('on', ML.isFav(favItem)); };
         paintFav(); fb.onclick = () => { const on = ML.toggleFav(favItem); paintFav(); ML.toast(on ? '⭐ 홈 화면 즐겨찾기 알림판에 담았어요.' : '☆ 즐겨찾기에서 뺐어요.'); };
       };
       bindHead();
@@ -381,23 +384,24 @@
       const T = sec => ML.clock(t0 + sec * 1000), M = sec => Math.max(0, Math.round(sec / 60));
       const end = rows[rows.length - 1].arr, dead = rows.find(x => x.lastBad);
       const exErr = rows.every(x => x.exErr), pErr = P && P.err;
+      const src = x => x.how === 'tt' ? '시간표' : x.how === 'guess' ? '어림' : x.pick.src === 'pos' ? '위치로 어림' : '실시간';
       box.innerHTML = `<div class="ml-live">${head}
-        <div class="ml-sum2">예상 도착 <b>${T(end)}</b> · 약 ${M(end)}분${approx ? ' <small>(일부 어림)</small>' : ''}</div>
-        ${dead ? `<div class="msg err">🌙 ${esc(dead.g.from)} ${esc(dead.g.line)} ${esc(dead.g.next)} 방면 막차(${ML.clock(dead.lt.ms)})가 이미 끊겼거나 갈아타기 전에 떠나요.</div>` : ''}
+        <div class="ml-sum2"><span>도착 예정</span><b>${T(end)}</b><small>약 ${M(end)}분${approx ? ' · 일부 어림' : ''}</small></div>
+        ${dead ? `<div class="msg err">${esc(dead.g.from)} ${esc(dead.g.line)} ${esc(dead.g.next)} 방면 막차(${ML.clock(dead.lt.ms)})가 이미 끊겼거나 갈아타기 전에 떠나요.</div>` : ''}
         <ol class="ml-steps">${rows.map((x, i) => `<li style="--lc:${esc(x.g.color)}">
-          <div class="ml-st"><span class="mt-badge" style="--lc:${esc(x.g.color)}">${esc(x.g.line)}</span> <b>${esc(x.g.from)}</b> <small>${esc(x.g.next)} 방면${x.g.toward ? ' (' + esc(x.g.toward) + ')' : ''}</small></div>
-          <div class="ml-next">${i === 0 ? '🚉 가장 빨리 오는 열차' : `🚉 ${M(x.dep - x.wait)}분 뒤(도착+환승) 이후 가장 빠른 열차`}: <b class="ml-min">${x.how === 'guess' ? '약 ' + M(x.dep) + '분 후' : M(x.dep) + '분 후'}</b> <small>${T(x.dep)}${x.pick.terminal ? ' · ' + esc(x.pick.terminal) + '행' : ''}${x.pick.trainNo ? ' · ' + esc(x.pick.trainNo) : ''}${x.pick.express ? ' · <span class="mt-exp">급행</span>' : ''}${x.pick.last ? ' · <span class="mt-last">막차</span>' : ''}${i ? ` · 대기 ${M(x.wait)}분` : ''}</small>
-            ${x.how === 'tt' ? '<small class="ml-src">시간표 기준</small>' : x.how === 'guess' ? '<small class="ml-src">실시간 범위 밖이라 어림(배차 3분)</small>' : x.pick.src === 'pos' ? '<small class="ml-src">열차 위치로 어림</small>' : ''}</div>
-          ${x.later.length ? `<div class="ml-later">그다음: ${x.later.map(y => `${M(y.sec)}분 후${y.terminal ? ' <small>' + esc(y.terminal) + '행</small>' : ''}`).join(' · ')}</div>` : ''}
-          <div class="ml-ride">🚃 ${x.g.stops}개 역 · 약 ${M(x.ride)}분 → <b>${esc(x.g.alight)}</b> ${T(x.arr)} 도착</div>
-          ${x.lt ? `<div class="ml-last">🌙 ${ML.lastTxt(x.lt)}</div>` : ''}
-          ${x.nx ? `<div class="ml-xf">🔁 <b>${esc(x.g.alight)}</b>에서 ${esc(x.nx.line)}(으)로 환승 · 이동 ${x.walkKnown ? '' : '약 '}${M(x.walk)}분${x.rt ? ` <small>(환승 거리 ${x.rt.dist}m)</small>` : x.walkKnown ? '' : ' <small>(어림)</small>'}
+          <div class="ml-st"><b>${esc(x.g.from)}</b> <span class="mt-badge" style="--lc:${esc(x.g.color)}">${esc(x.g.line)}</span> <small>${esc(x.g.next)} 방면${x.g.toward ? ' · ' + esc(x.g.toward) : ''}</small></div>
+          <div class="ml-next"><b class="ml-min">${x.how === 'guess' ? '약 ' : ''}${M(x.dep)}분 후</b> <span>${T(x.dep)} 출발${x.pick.terminal ? ' · ' + esc(x.pick.terminal) + '행' : ''}${x.pick.trainNo ? ' · ' + esc(x.pick.trainNo) : ''}</span>${x.pick.express ? ' <span class="mt-exp">급행</span>' : ''}${x.pick.last ? ' <span class="mt-last">막차</span>' : ''} <small class="ml-src">${src(x)}</small>
+            ${i && x.wait ? `<div class="ml-sub">갈아탄 뒤 ${M(x.wait)}분 기다림</div>` : ''}
+            ${x.later.length ? `<div class="ml-sub">그다음 ${x.later.map(y => `${M(y.sec)}분${y.terminal ? ' (' + esc(y.terminal) + ')' : ''}`).join(' · ')}</div>` : ''}</div>
+          <div class="ml-ride">${x.g.stops}개 역 · ${M(x.ride)}분 → <b>${esc(x.g.alight)}</b> ${T(x.arr)}</div>
+          ${x.lt ? `<div class="ml-sub">${ML.lastTxt(x.lt)}</div>` : ''}
+          ${x.nx ? `<div class="ml-xf">${esc(x.g.alight)}에서 <b>${esc(x.nx.line)}</b> 환승 · 걸어서 ${x.walkKnown ? '' : '약 '}${M(x.walk)}분${x.rt ? ` <small>(${x.rt.dist}m)</small>` : ''}
             ${x.doors.length ? `<div class="ml-doors"><small>${x.doorSrc ? '계단·엘리베이터 가까운 문' : '빠른환승'}</small> ${ML.doorHtml(x.doors)}</div>` : ''}</div>`
             : x.doors.length ? `<div class="ml-doors"><small>빠른하차${x.doorSrc ? ' (계단·엘리베이터 가까운 문)' : ''}</small> ${ML.doorHtml(x.doors)}</div>` : ''}
-          <button type="button" class="ml-bell" data-sinfo="${esc(x.g.line)}|${esc(x.g.alight)}">🚻 ${esc(x.g.alight)}역 정보</button>
-        </li>`).join('')}</ol>
+          <button type="button" class="ml-bell" data-sinfo="${esc(x.g.line)}|${esc(x.g.alight)}">${esc(x.g.alight)}역 정보 ›</button>
+        </li>`).join('')}<li class="end" style="--lc:${esc(rows[rows.length - 1].g.color)}"><div class="ml-st"><b>${esc(rows[rows.length - 1].g.alight)}</b> <small>${T(end)} 도착</small></div></li></ol>
         <div class="ml-foot">${ML.bellHtml({ label: favItem.from + ' → ' + favItem.to, legs: favItem.legs })}
-          <small class="hint">다음 열차는 서울시 실시간 도착정보(안 되면 열차 위치)로, 환승 이동 시간·빠른환승/하차 문은 서울교통공사 정보로 보여 줘요.${pErr && exErr ? ' 환승 정보를 아직 못 받아서 환승 이동은 4분으로 어림했어요.' : ''}</small></div></div>`;
+          <small class="hint">다음 열차는 서울시 실시간 도착정보, 환승 시간·빠른하차 문은 서울교통공사 정보예요.${pErr && exErr ? ' 환승 정보를 못 받아 환승 이동은 4분으로 어림했어요.' : ''}</small></div></div>`;
       bindHead(); ML.bindBells(box);
       box.querySelectorAll('[data-sinfo]').forEach(b => b.onclick = () => { const [l, s] = b.dataset.sinfo.split('|'); ML.openStationInfo([l], s); });
     }
@@ -421,10 +425,14 @@
       svg.classList.add('rt');
       if (move) { const b = bbox(all); fit(b.x0 - 20, b.y0 - 20, b.x1 + 20, b.y1 + 20); if (T.k > 1.4) { const [w, h] = size(); zoomAt(1.4 / T.k, w / 2, h / 2); } }
       $('#mmClear').hidden = false;
-      $('#mmResult').innerHTML = `<div class="mm-sum"><b>약 ${Math.round(r.time)}분</b> · 환승 ${r.legs.length - 1}번 · ${r.stops}개 역 이동</div>
-        <ol class="mm-legs">${r.legs.map((l, i) => `<li style="--lc:${esc(l.color)}"><span class="mt-badge" style="--lc:${esc(l.color)}">${esc(l.line)}</span> <b>${esc(l.nodes[0].name)}</b> → <b>${esc(l.nodes[l.nodes.length - 1].name)}</b>
-          <small>${l.toward ? esc(l.toward) + ' 방면 · ' : ''}${l.nodes.length - 1}개 역 · 약 ${Math.round(l.time)}분</small>
-          <details><summary>지나는 역</summary>${l.nodes.map(n => esc(n.name)).join(' → ')}</details>${i < r.legs.length - 1 ? `<div class="mm-xf">🔁 ${esc(r.legs[i + 1].nodes[0].name)}에서 ${esc(r.legs[i + 1].line)}(으)로 갈아타기</div>` : ''}</li>`).join('')}</ol>`;
+      const last = r.legs[r.legs.length - 1].nodes, endName = last[last.length - 1].name;
+      $('#mmResult').innerHTML = `<div class="mr">
+        <div class="mr-head"><span class="mr-time">${Math.round(r.time)}<small>분</small></span><span class="mr-meta">환승 ${r.legs.length - 1}번 · ${r.stops}개 역<br><small>역 사이 거리로 어림</small></span></div>
+        <ol class="mr-tl">${r.legs.map((l, i) => `<li class="mr-leg" style="--lc:${esc(l.color)}">
+          <div class="mr-stop${i ? ' xf' : ' a'}"><b>${esc(l.nodes[0].name)}</b>${i ? '<em>환승</em>' : ''}</div>
+          <div class="mr-ride"><span class="mt-badge" style="--lc:${esc(l.color)}">${esc(l.line)}</span>${l.toward ? ` <span>${esc(l.toward)} 방면</span>` : ''}
+            <details><summary>${l.nodes.length - 1}개 역 · ${Math.round(l.time)}분</summary><p>${l.nodes.map(n => esc(n.name)).join(' · ')}</p></details></div>
+        </li>`).join('')}<li class="mr-leg end" style="--lc:${esc(r.legs[r.legs.length - 1].color)}"><div class="mr-stop b"><b>${esc(endName)}</b></div></li></ol></div>`;
     }
     let autoGo = false;
     try { const last = JSON.parse(localStorage.getItem('deokjil_metro_route') || 'null'); if (last && M.byKey.get(last.from) && M.byKey.get(last.to)) { rf.from.value = M.byKey.get(last.from).name; rf.to.value = M.byKey.get(last.to).name; picked.from = M.byKey.get(last.from); picked.to = M.byKey.get(last.to); autoGo = !!last.go; } } catch (e) {}

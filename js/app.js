@@ -63,7 +63,7 @@
         return `<button class="ti-cat ti-fold" type="button" data-fold="${esc(g.cat.id)}" aria-expanded="${!shut}">${esc(g.cat.name)}<i aria-hidden="true">${shut ? '▸' : '▾'}</i></button>`
           + `<div class="ti-grp"${shut ? ' hidden' : ''}>${g.boards.map(bl).join('')}</div>`;
       }).join('')
-      + '<div class="ti-cat ti-qh">🧭 바로가기</div>'
+      + '<div class="ti-cat ti-qh">바로가기</div>'
       + `<div class="ti-grid">${QUICK.filter(([h]) => h !== 'discord' || C.discord).map(([h, i, t, k]) => h === 'discord'
         ? `<a class="ti ti-tile ti-discord" href="${esc(C.discord)}" target="_blank" rel="noopener noreferrer" title="덕질역 공식 디스코드 (지철덕과 서울교덕의 공식 팬서버)"><b>${i}</b><span>${esc(t)}</span></a>`
         : `<a class="ti ti-tile${k === active ? ' on' : ''}" href="${h}" title="${esc(t)}"><b>${i}</b><span>${esc(t)}</span></a>`).join('')}</div>`;
@@ -356,6 +356,7 @@
   async function route() {
     const parts = location.hash.replace(/^#\/?/, '').split('/').map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } });
     const [p, a, b, c] = parts;
+    document.documentElement.classList.toggle('r-home', !p || p === 'home');
     if (window.AdminGames) window.AdminGames.stop();
     content.innerHTML = '<div class="loading">⏳ 열차 들어오는 중…</div>';
     try {

@@ -164,7 +164,7 @@
     const seen = new Set();
     return (pick || []).filter(r => { const k = r.door + '|' + r.pos; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3);
   }
-  const doorHtml = l => l.map(r => `<span class="ml-door">🚪 <b>${esc(r.door)}</b> <small>${esc([r.pos || r.fac, r.elv ? '엘리베이터 ' + r.elv : ''].filter(Boolean).join(' · '))}</small></span>`).join('');
+  const doorHtml = l => l.map(r => `<span class="ml-door"><b>${esc(r.door)}</b> <small>${esc([r.pos || r.fac, r.elv ? '엘리베이터 ' + r.elv : ''].filter(Boolean).join(' · '))}</small></span>`).join('');
 
   /* 레일포털 역 정보 → 빠른하차 문(계단·승강기 가까운 문) */
   function railDoors(d) {
