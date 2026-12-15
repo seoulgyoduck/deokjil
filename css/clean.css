@@ -353,3 +353,16 @@ html[data-theme=dark] .mm-svg .mm-lb.ix { fill: #f2f4f6; }
 .mm-svg .mm-ring { stroke: var(--blue); stroke-width: 2.5; }
 .mm-legend .mt-chip { border-width: 0; background: var(--soft); padding: 3px 10px 3px 8px; display: inline-flex; align-items: center; gap: 6px; }
 .mm-legend .mt-chip::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--lc); }
+
+/* 전철 노선도 — 신세이키 오픈소스 노선도 바탕 (metromap.js mode 'sin') */
+.mm-svg.sin .mm-base { image-rendering: auto; }
+html[data-theme=dark] .mm-svg.sin .mm-base { filter: invert(.92) hue-rotate(180deg) saturate(1.3); }
+.mm-svg.sin .mm-dim { fill: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; }
+html[data-theme=dark] .mm-svg.sin .mm-dim { fill: #1b1e23; }
+.mm-svg.sin.rt .mm-dim, .mm-svg.sin.hl .mm-dim { opacity: .72; }
+.mm-svg.sin .mm-ln.sin { opacity: 0; stroke-width: 7; }
+.mm-svg.sin.hl .mm-ln.sin.on { opacity: 1; }
+.mm-svg.sin.hl .mm-ln.sin:not(.on) { opacity: 0; }
+.mm-svg.sin .mm-st.sin { fill: transparent; stroke: none; cursor: pointer; }
+.mm-svg.sin.hl .mm-st.sin.on { fill: #fff; stroke: #5b6470; stroke-width: 2; }
+.mm-svg.sin .mm-rt { stroke-width: 9; opacity: .95; }

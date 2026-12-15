@@ -78,20 +78,71 @@ new Function('window', 'document', fs.readFileSync(path.join(ROOT, 'js/metromap.
     }
     keys.forEach(k => { const p = P.get(k), f = F.get(k), m = Math.hypot(f[0], f[1]), cap = 1; const s = m > cap ? cap / m : 1; p[0] += f[0] * rate * s; p[1] += f[1] * rate * s; });
   }
-  // 가로·세로에 가까운 사슬은 양 끝 좌표를 똑같이 (몇 번 반복해 고르게)
-  for (let r = 0; r < 30; r++) chains.forEach(c => {
-    if (c.a === c.b) return; const pa = P.get(c.a), pb = P.get(c.b), dx = Math.abs(pb[0] - pa[0]), dy = Math.abs(pb[1] - pa[1]);
-    if (dy < .45 && dx > dy * 3) { const m = (pa[1] + pb[1]) / 2; pa[1] += (m - pa[1]) * .5; pb[1] += (m - pb[1]) * .5; }
-    else if (dx < .45 && dy > dx * 3) { const m = (pa[0] + pb[0]) / 2; pa[0] += (m - pa[0]) * .5; pb[0] += (m - pb[0]) * .5; }
-    else if (Math.abs(dx - dy) < .45 && dx > .5) { // 45°에 가깝게
-      const d = (dx + dy) / 2, sx = Math.sign(pb[0] - pa[0]), sy = Math.sign(pb[1] - pa[1]), cx = (pa[0] + pb[0]) / 2, cy = (pa[1] + pb[1]) / 2;
-      const tx = [cx - sx * d / 2, cy - sy * d / 2], ty = [cx + sx * d / 2, cy + sy * d / 2];
-      pa[0] += (tx[0] - pa[0]) * .3; pa[1] += (tx[1] - pa[1]) * .3; pb[0] += (ty[0] - pb[0]) * .3; pb[1] += (ty[1] - pb[1]) * .3;
+  // ── 곧게: 노선을 따라 이어지는 사슬 묶음(run)마다 방향 하나(8방향)를 정하고, 모든 핵심 역 좌표를 최소제곱으로 한 번에 풀어요.
+  //    사슬 벡터 = 길이 × 정한 방향(강하게), 길이 ≈ 목표 길이(약하게), 지금 자리(아주 약하게).
+  const OCT = [...Array(8)].map((_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
+  const octOf = (x, y) => ((Math.round(Math.atan2(y, x) / (Math.PI / 4)) % 8) + 8) % 8;
+  const angOf = (x, y) => Math.atan2(y, x), adiff = (a, b) => { let d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
+  const edgeChain = new Map(); chains.forEach(c => { for (let i = 0; i < c.steps; i++) { const u = c.seq[i], v = c.seq[i + 1]; const e = u.edges.find(e => (e.a === u && e.b === v) || (e.b === u && e.a === v)); if (e) edgeChain.set(e, c); } });
+  const dirOf = new Map();   // 사슬 → a→b 방향 번호
+  const TURN = +(process.env.TURN || 40) * Math.PI / 180;
+  [...M.segs].sort((x, y) => y.ids.length - x.ids.length).forEach(sg => {
+    const ids = sg.ids; let prevOct = null, last = null;
+    for (let i = 0; i + 1 < ids.length; i++) {
+      const u = ids[i], v = ids[i + 1]; if (!u || !v) { prevOct = null; last = null; continue; }
+      const e = u.edges.find(e => (e.a === u && e.b === v) || (e.b === u && e.a === v)); const c = e && edgeChain.get(e);
+      if (!c || c === last || c.a === c.b) continue; last = c;
+      const fwd = c.seq.indexOf(u) < c.seq.indexOf(v);   // 이 노선이 사슬을 a→b 로 지나가나
+      const pa = P.get(c.a), pb = P.get(c.b), vx = (pb[0] - pa[0]) * (fwd ? 1 : -1), vy = (pb[1] - pa[1]) * (fwd ? 1 : -1);
+      let o;
+      if (dirOf.has(c)) o = fwd ? dirOf.get(c) : (dirOf.get(c) + 4) % 8;
+      else {
+        o = octOf(vx, vy);
+        if (prevOct !== null && adiff(angOf(vx, vy), prevOct * Math.PI / 4) <= TURN) o = prevOct;
+        dirOf.set(c, fwd ? o : (o + 4) % 8);
+      }
+      prevOct = o;
     }
   });
-  // 격자(반 칸)에 맞추기
-  const GRID = .5;
-  keys.forEach(k => { const p = P.get(k); p[0] = Math.round(p[0] / GRID) * GRID; p[1] = Math.round(p[1] / GRID) * GRID; });
+  chains.forEach(c => { if (!dirOf.has(c) && c.a !== c.b) { const pa = P.get(c.a), pb = P.get(c.b); dirOf.set(c, octOf(pb[0] - pa[0], pb[1] - pa[1])); } });
+  {
+    const K = keys.length, idx = new Map(keys.map((k, i) => [k, i])), CC = chains.filter(c => c.a !== c.b), NV = 2 * K + CC.length;
+    const tgt = c => c.steps <= 3 ? c.steps * SH : SH * 3 + (c.steps - 3) * .8;
+    const AW = +(process.env.AW || .3), minL = new Map(), LW = +(process.env.LW || 4), DW = +(process.env.DW || 2000);
+    for (let outer = 0; outer < 8; outer++) {
+    for (let round = 0; round < 6; round++) {
+      const A = [...Array(NV)].map(() => new Float64Array(NV)), B = new Float64Array(NV);
+      const eq = (terms, rhs, w) => { for (const [i, a] of terms) { for (const [j, b] of terms) A[i][j] += w * a * b; B[i] += w * a * rhs; } };
+      CC.forEach((c, ci) => {
+        const d = OCT[dirOf.get(c)], ia = idx.get(c.a), ib = idx.get(c.b), li = 2 * K + ci;
+        eq([[2 * ib, 1], [2 * ia, -1], [li, -d[0]]], 0, DW);
+        eq([[2 * ib + 1, 1], [2 * ia + 1, -1], [li, -d[1]]], 0, DW);
+        eq([[li, 1]], minL.get(c) || tgt(c), minL.has(c) ? 60 : LW);
+      });
+      keys.forEach((k, i) => { const p = P.get(k); eq([[2 * i, 1]], p[0], AW); eq([[2 * i + 1, 1]], p[1], AW); });
+      // 가우스 소거
+      for (let i = 0; i < NV; i++) {
+        let m = i; for (let r = i + 1; r < NV; r++) if (Math.abs(A[r][i]) > Math.abs(A[m][i])) m = r;
+        [A[i], A[m]] = [A[m], A[i]]; [B[i], B[m]] = [B[m], B[i]];
+        const piv = A[i][i] || 1e-12;
+        for (let r = i + 1; r < NV; r++) { const f = A[r][i] / piv; if (!f) continue; const Ar = A[r], Ai = A[i]; for (let cI = i; cI < NV; cI++) Ar[cI] -= f * Ai[cI]; B[r] -= f * B[i]; }
+      }
+      const X = new Float64Array(NV);
+      for (let i = NV - 1; i >= 0; i--) { let sum = B[i]; for (let cI = i + 1; cI < NV; cI++) sum -= A[i][cI] * X[cI]; X[i] = sum / (A[i][i] || 1e-12); }
+      let bad = 0;
+      CC.forEach((c, ci) => { const L = X[2 * K + ci], need = Math.max(1, c.steps * (+process.env.MINS || 1)); if (L < need) { minL.set(c, Math.max(need, tgt(c) * .8)); bad++; } });
+      keys.forEach((k, i) => { const p = P.get(k); p[0] = X[2 * i]; p[1] = X[2 * i + 1]; });
+      if (!bad) break;
+    }
+    // 실제로 놓인 방향과 정한 방향이 다르면(고리에서 서로 안 맞음) 놓인 방향으로 바꾸고 다시 풀기
+    let changed = 0;
+    CC.forEach(c => { const pa = P.get(c.a), pb = P.get(c.b), o = octOf(pb[0] - pa[0], pb[1] - pa[1]), d = OCT[dirOf.get(c)];
+      const l = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) || 1, cosv = ((pb[0] - pa[0]) * d[0] + (pb[1] - pa[1]) * d[1]) / l;
+      if (cosv < Math.cos(3 * Math.PI / 180) && o !== dirOf.get(c)) { dirOf.set(c, o); changed++; } });
+    if (process.env.DBG) console.log('outer', outer, 'changed', changed);
+    if (!changed) break;
+    }
+  }
   // 사슬 그리기: 45° 배수면 직선, 아니면 꺾는 점 하나. 사이 역은 고르게.
   const S = 40, pos = new Map(keys.map(k => [k, P.get(k).map(v => v * S)])), bends = {};
   const ekey = (a, b) => a.key < b.key ? a.key + '|' + b.key : b.key + '|' + a.key;
@@ -115,7 +166,7 @@ new Function('window', 'document', fs.readFileSync(path.join(ROOT, 'js/metromap.
     const pa = pos.get(c.a), pb = pos.get(c.b), vx = pb[0] - pa[0], vy = pb[1] - pa[1];
     let poly = [pa, pb];
     const ax = Math.abs(vx), ay = Math.abs(vy);
-    if (ax > 1 && ay > 1 && Math.abs(ax - ay) > 1) {
+    if (ax > 5 && ay > 5 && Math.abs(ax - ay) > 5) {
       const m = Math.min(ax, ay), sx = Math.sign(vx), sy = Math.sign(vy);
       const b1 = [pa[0] + sx * m, pa[1] + sy * m], b2 = [pb[0] - sx * m, pb[1] - sy * m];   // 대각선 먼저 / 직선 먼저
       // 실제 사이 역 무게중심에 가까운 쪽 (실제 좌표 기준)

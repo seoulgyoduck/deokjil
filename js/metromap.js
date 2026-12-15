@@ -85,7 +85,9 @@
     MODEL = { lines, segs, nodes, edges, byKey: new Map(nodes.map(n => [n.key, n])), mode: 'geo', schem: null };
     // 간결한 그림 배치 (tools/metro_schematic.js 가 만든 data/metro-schematic.json). 없는 역은 실제 위치 그림만.
     try { const r = await fetch('data/metro-schematic.json', { cache: 'no-cache' }); if (r.ok) { const d = await r.json(); if (nodes.every(n => d.stations[n.key])) MODEL.schem = d; } } catch (e) {}
-    setMode(MODEL, MODEL.schem ? 'schem' : 'geo');
+    // 기본 그림: 신세이키 오픈소스 수도권 지하철 노선도(MIT) — 역 자리는 tools/sinseiki_map.js 가 만든 data/metro-sinseiki.json
+    try { const r = await fetch('data/metro-sinseiki.json', { cache: 'no-cache' }); if (r.ok) { const d = await r.json(); if (nodes.every(n => d.stations[n.key])) { d.stations = Object.fromEntries(Object.entries(d.stations).map(([k, p]) => [k, [p[0] * SIN, p[1] * SIN]])); MODEL.sin = d; } } } catch (e) {}
+    setMode(MODEL, MODEL.sin ? 'sin' : MODEL.schem ? 'schem' : 'geo');
     return MODEL;
   }
 
@@ -109,8 +111,17 @@
     }
     const z = pts[pts.length - 1]; return d + 'L' + f(z[0]) + ' ' + f(z[1]);
   }
+  const SIN = 3;   // 신세이키 그림 좌표 × 3 (역 사이가 덕질역 그림과 비슷해지게)
   function draw(M) {
     const f = v => Math.round(v * 10) / 10;
+    if (M.mode === 'sin') {
+      // 바탕은 그림 그대로, 위에 노선 강조용(평소엔 안 보임) 선과 누르기용 투명 동그라미만
+      const [, , vw, vh] = M.sin.viewBox;
+      let ln = '';
+      M.segs.forEach(sg => sg.pairs.forEach(([a, b]) => { ln += `<path class="mm-ln sin" data-line="${esc(sg.line.name)}" stroke="${esc(sg.line.color)}" d="M${f(a.xy[0])} ${f(a.xy[1])}L${f(b.xy[0])} ${f(b.xy[1])}"/>`; }));
+      const hit = M.nodes.map(nd => `<circle class="mm-st sin" data-st="${esc(nd.key)}" cx="${f(nd.xy[0])}" cy="${f(nd.xy[1])}" r="9"/>`).join('');
+      return `<image class="mm-base" href="${esc(M.sin.src)}" x="0" y="0" width="${f(vw * SIN)}" height="${f(vh * SIN)}"/><rect class="mm-dim" x="-2000" y="-2000" width="${f(vw * SIN + 4000)}" height="${f(vh * SIN + 4000)}"/><g class="mm-lines">${ln}</g><g class="mm-dots">${hit}</g><g class="mm-labels"></g><g class="mm-sel"></g>`;
+    }
     let paths = '';
     M.segs.forEach(sg => {
       if (!sg.pairs.length) return;
@@ -212,7 +223,7 @@
     });
     return { legs, time, stops: steps.length };
   }
-  function setMode(M, mode) { M.mode = mode === 'schem' && M.schem ? 'schem' : 'geo'; M.nodes.forEach(n => { n.xy = M.mode === 'schem' ? M.schem.stations[n.key] : n.geo; }); }
+  function setMode(M, mode) { M.mode = mode === 'sin' && M.sin ? 'sin' : mode === 'schem' && M.schem ? 'schem' : 'geo'; M.nodes.forEach(n => { n.xy = M.mode === 'geo' ? n.geo : M[M.mode].stations[n.key]; }); }
   async function view(focus) {
     X.setAddr('', '지하철 노선도');
     X.content.innerHTML = '<div class="loading">⏳ 노선도 그리는 중…</div>';
@@ -235,10 +246,10 @@
       <div class="mm-legend">${M.lines.map(l => `<button type="button" class="mt-chip" style="--lc:${esc(l.color)}" data-hl="${esc(l.name)}">${esc(l.name)}</button>`).join('')}</div>
       <div class="mm-wrap" id="mmWrap">
         <svg class="mm-svg" id="mmSvg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="수도권 전철 노선도"><g id="mmG"></g></svg>
-        <div class="mm-zoom"><button type="button" class="btn sm" data-z="1.5" aria-label="확대">＋</button><button type="button" class="btn sm" data-z="0.667" aria-label="축소">－</button><button type="button" class="btn sm" data-z="core" title="서울 도심">◎</button><button type="button" class="btn sm" data-z="all" title="전체 보기">⤢</button>${M.schem ? '<button type="button" class="btn sm" data-z="mode" title="간결한 그림 / 실제 위치">🌐</button>' : ''}</div>
+        <div class="mm-zoom"><button type="button" class="btn sm" data-z="1.5" aria-label="확대">＋</button><button type="button" class="btn sm" data-z="0.667" aria-label="축소">－</button><button type="button" class="btn sm" data-z="core" title="서울 도심">◎</button><button type="button" class="btn sm" data-z="all" title="전체 보기">⤢</button>${M.sin || M.schem ? '<button type="button" class="btn sm" data-z="mode" title="노선도 / 실제 위치">🌐</button>' : ''}</div>
         <div class="mm-info panel raised" id="mmInfo" hidden></div>
       </div>
-      <div class="hint">끌어서 옮기고, 휠이나 두 손가락으로 확대해요. 역을 누르면 지나는 노선과 실시간 보기가 나와요. 🌐 버튼으로 간결한 그림과 실제 위치 그림을 바꿔 볼 수 있어요. 길찾기 시간은 역 사이 거리로 어림한 값이에요(환승 5분 포함, 급행·배차 대기는 빼고).</div>`;
+      <div class="hint">끌어서 옮기고, 휠이나 두 손가락으로 확대해요. 역을 누르면 지나는 노선과 실시간 보기가 나와요. 🌐 버튼으로 노선도와 실제 위치 그림을 바꿔 볼 수 있어요. 노선도 그림: <a href="https://github.com/sinseiki/opensource-seoul-subway-map" target="_blank" rel="noopener">신세이키 오픈소스 수도권 지하철 노선도</a> (MIT, © 2020 Sinseiki, 덕질역이 고쳐 씀). 길찾기 시간은 역 사이 거리로 어림한 값이에요(환승 5분 포함, 급행·배차 대기는 빼고).</div>`;
     const svg = $('#mmSvg'), g = $('#mmG'), wrap = $('#mmWrap');
     const T = { k: 1, x: 0, y: 0 }; let route = null;
     const apply = () => {
@@ -285,6 +296,7 @@
     const fit = (x0, y0, x1, y1) => { const [w, h] = size(); T.k = Math.min(w / (x1 - x0), h / (y1 - y0)); T.x = w / 2 - (x0 + x1) / 2 * T.k; T.y = h / 2 - (y0 + y1) / 2 * T.k; apply(); };
     const core = () => { const b = bbox(M.nodes.filter(n => Math.hypot(n.geo[0], n.geo[1]) < 9 * PX)); fit(b.x0 + 30, b.y0 + 10, b.x1 - 60, b.y1 - 10); };
     const paint = () => { g.innerHTML = draw(M); LB = null; if (route) showRoute(route, false); apply(); };
+    svg.classList.toggle('sin', M.mode === 'sin');
     paint();
     const zoomAt = (f, cx, cy) => { const k = Math.min(6, Math.max(.12, T.k * f)); f = k / T.k; T.x = cx - (cx - T.x) * f; T.y = cy - (cy - T.y) * f; T.k = k; apply(); };
     const center = (nd, k) => { const [w, h] = size(); T.k = k || Math.max(T.k, 1.6); T.x = w / 2 - nd.xy[0] * T.k; T.y = h * .42 - nd.xy[1] * T.k; apply(); };
@@ -312,7 +324,7 @@
     wrap.querySelectorAll('[data-z]').forEach(b => b.onclick = () => {
       const z = b.dataset.z, [w, h] = size();
       if (z === 'all') { const b = bbox(M.nodes); fit(b.x0, b.y0, b.x1, b.y1); } else if (z === 'core') core();
-      else if (z === 'mode') { setMode(M, M.mode === 'schem' ? 'geo' : 'schem'); paint(); hideInfo(); if (route) showRoute(route, true); else core(); }
+      else if (z === 'mode') { setMode(M, M.mode !== 'geo' ? 'geo' : M.sin ? 'sin' : 'schem'); svg.classList.toggle('sin', M.mode === 'sin'); paint(); hideInfo(); if (route) showRoute(route, true); else core(); }
       else zoomAt(+z, w / 2, h / 2);
     });
 
