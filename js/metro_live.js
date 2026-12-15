@@ -178,32 +178,56 @@
     const t = l.find(x => sameLine(x.line, toLine) || String(toLine).includes(x.line)) || (l.length === 1 ? l[0] : null);
     return t ? { sec: t.sec || Math.round(t.dist / 1.1) + 30, dist: t.dist, from: t.from, to: t.to } : null;
   }
-  /* 역 정보 창 내용 */
-  function stationInfoHtml(d) {
+  /* 역 정보 창 내용 — 칸 그림(빠른하차) · 환승 카드 · 출구 번호 배지(엘리베이터) · 화장실 목록 */
+  const CARS = { '1호선': 10, '2호선': 10, '3호선': 10, '4호선': 10, '5호선': 8, '6호선': 8, '7호선': 8, '8호선': 6, '9호선': 6, '신분당선': 6, '수인분당선': 6, '공항철도': 6, '우이신설선': 2, '서해선': 4, '경강선': 4, '경춘선': 8, '경의중앙선': 8 };
+  function stationInfoHtml(d, o = {}) {
     const seoul = d && d.src === 'seoul';
-    if (!d || d.configured === false) return '<div class="empty">역 정보 인증키를 준비하고 있어요.</div>';
-    if (d.notFound) return `<div class="empty">${seoul ? '이 역은 편의 정보가 없어요. (지금은 서울교통공사 1~8호선 역만 있어요)' : '레일포털에서 이 역을 찾지 못했어요.'}</div>`;
-    const sec = (t, body) => body ? `<div class="sub-title"><span>${t}</span></div>${body}` : '';
-    const doors = railDoors(d);
-    const tf = (d.transfer || []).map(t => `<li><b>${esc(t.line)}</b> 환승${t.dist ? ` · <b>${t.dist}m</b> (걸어서 약 ${Math.max(1, Math.round((t.sec || t.dist / 1.1 + 30) / 60))}분)` : ''}${t.from || t.to ? `<br><small>${esc(t.from)}${t.to ? ' → ' + esc(t.to) : ''}</small>` : ''}</li>`).join('');
-    const toi = (d.toilet || []).map(t => `<li>${esc(t.gate || '')} ${esc([t.ground, t.floor].filter(Boolean).join(' '))}${t.sex ? ' · ' + esc(t.sex) : ''}${t.exit ? ` · ${esc(t.exit)}번 출구 쪽` : ''}${t.wc ? ' <small>· ♿ 휠체어 가능</small>' : ''}${t.loc ? `<br><small>${esc(t.loc)}</small>` : ''}${t.diaper ? ' <small>· 기저귀 교환대</small>' : ''}</li>`).join('');
+    if (!d || d.configured === false) return '<div class="si-empty">역 정보 인증키를 준비하고 있어요.</div>';
+    if (d.notFound) return `<div class="si-empty">${seoul ? '이 역은 편의 정보가 없어요.<br><small>지금은 서울교통공사 1~8호선 역만 있어요.</small>' : '레일포털에서 이 역을 찾지 못했어요.'}</div>`;
+    const lc = o.color || '#3182f6';
+    const sec = (ic, t, body, cnt) => body ? `<section class="si-sec"><h4><span class="si-ic">${ic}</span>${t}${cnt ? `<small>${cnt}</small>` : ''}</h4>${body}</section>` : '';
+    // 빠른하차: 방면별로 열차 칸을 그리고, 계단·엘리베이터 가까운 문을 칸 위에 표시
+    const doorRows = [...(d.stairCar || []).map(r => ({ ...r, t: /에스컬/.test(r.kind || '') ? 'esc' : 'stair' })), ...(d.elevCar || []).map(r => ({ ...r, t: 'elv' }))]
+      .map(r => ({ car: parseInt(r.car) || 0, door: r.door, t: r.t, dir: String(r.kind || '').split('·').map(x => x.trim()).find(x => /방면/.test(x)) || '' })).filter(r => r.car);
+    const byDir = new Map(); doorRows.forEach(r => (byDir.get(r.dir) || byDir.set(r.dir, []).get(r.dir)).push(r));
+    const nCar = Math.max(CARS[o.line] || 0, ...doorRows.map(r => r.car), 4);
+    const TN = { stair: '계단', esc: '에스컬레이터', elv: '엘리베이터' };
+    const train = [...byDir].map(([dir, l]) => {
+      const cars = Array.from({ length: nCar }, (_, k) => {
+        const here = l.filter(r => r.car === k + 1), seen = new Set();
+        const tags = here.filter(r => { const key = r.door + r.t; if (seen.has(key)) return false; seen.add(key); return true; });
+        return `<div class="si-car${tags.length ? ' on' : ''}"><span class="si-cn">${k + 1}</span>${tags.map(r => `<span class="si-tag ${r.t}" title="${TN[r.t]}">${k + 1}-${esc(r.door)}</span>`).join('')}</div>`;
+      }).join('');
+      return `<div class="si-train">${dir ? `<div class="si-dir">${esc(dir)} <i>→</i></div>` : ''}<div class="si-cars">${cars}</div></div>`;
+    }).join('');
+    const kinds = [...new Set(doorRows.map(r => r.t))];
+    const doorBody = train && `${train}<div class="si-legend">${kinds.map(t => `<span><i class="si-dot ${t}"></i>${TN[t]}</span>`).join('')}<span class="si-hint">숫자 = 호차-문</span></div>`;
+    const tf = (d.transfer || []).map(t => { const m = Math.max(1, Math.round((t.sec || (t.dist || 0) / 1.1 + 30) / 60)); return `<div class="si-xf"><span class="mt-badge"${o.colorOf && o.colorOf(t.line) ? ` style="--lc:${esc(o.colorOf(t.line))}"` : ''}>${esc(t.line)}</span><div class="si-xfm"><b>${t.dist ? t.dist + 'm' : '환승'}</b>${t.dist ? `<span>걸어서 약 ${m}분</span>` : ''}${t.from || t.to ? `<small>${esc(t.from)}${t.to ? ' → ' + esc(t.to) : ''}</small>` : ''}</div></div>`; }).join('');
     const EVST = { S: '보수 중', T: '운행 중지', I: '점검 중', B: '공사 중' };
-    const ev = (d.elevator || []).map(t => `<li>${t.exit ? `<b>${esc(t.exit)}번 출구</b> · ` : ''}${esc(t.from)}${t.to ? ' ↔ ' + esc(t.to) : ''}${EVST[t.st] ? ` <span class="mt-last">${EVST[t.st]}</span>` : ''}${t.loc ? `<br><small>${esc(t.loc)}</small>` : ''}</li>`).join('');
+    const exitNo = e => { const m = String(e || '').match(/\d+/); return m ? m[0] : ''; };
+    const ev = (d.elevator || []).slice().sort((a, b) => (parseInt(exitNo(a.exit)) || 99) - (parseInt(exitNo(b.exit)) || 99)).map(t => `<li class="si-row"><span class="si-exit${exitNo(t.exit) ? '' : ' in'}">${exitNo(t.exit) || '안'}</span><div><b>${esc(t.from)}${t.to ? ' <i>↔</i> ' + esc(t.to) : ''}</b>${t.loc ? `<small>${esc(t.loc)}</small>` : ''}</div>${EVST[t.st] ? `<span class="si-st bad">${EVST[t.st]}</span>` : t.st ? '<span class="si-st ok">운행</span>' : ''}</li>`).join('');
+    const toi = (d.toilet || []).map(t => `<li class="si-row"><span class="si-gate${/안/.test(t.gate || '') ? ' in' : ''}">${esc(t.gate || '위치')}</span><div><b>${esc([t.ground, t.floor].filter(Boolean).join(' ') || '역 안')}${t.exit ? ` · ${esc(t.exit)}번 출구 쪽` : ''}</b><small>${esc([t.sex, t.loc].filter(Boolean).join(' · '))}</small></div>${t.wc ? '<span class="si-st ok" title="휠체어 사용 가능">♿</span>' : ''}${t.diaper ? '<span class="si-st">기저귀대</span>' : ''}</li>`).join('');
     const gates = new Map(); (d.gate || []).forEach(g => { if (g.exit && g.fac) (gates.get(g.exit) || gates.set(g.exit, []).get(g.exit)).push(g.fac); });
-    const gt = [...gates].sort((a, b) => (parseInt(a[0]) || 99) - (parseInt(b[0]) || 99)).map(([e, f]) => `<li><b>${esc(e)}번</b> ${esc([...new Set(f)].slice(0, 8).join(', '))}</li>`).join('');
+    const gt = [...gates].sort((a, b) => (parseInt(a[0]) || 99) - (parseInt(b[0]) || 99)).map(([e, f]) => `<li class="si-row"><span class="si-exit">${esc(e)}</span><div><small>${esc([...new Set(f)].slice(0, 8).join(', '))}</small></div></li>`).join('');
     const NM = { transfer: '환승정보', stairCar: '인접 계단 차량번호', elevCar: '인접 승강기 차량번호', toilet: '화장실', elevator: '엘리베이터', gate: '출구정보' };
-    const html = sec('🚪 빠른하차 (계단·엘리베이터 가까운 문)', doors.length ? `<div class="ml-doors">${doorHtml(doors.slice(0, 12))}</div>` : '')
-      + sec('🔁 환승', tf && `<ul class="ml-ul">${tf}</ul>`) + sec('🛗 엘리베이터', ev && `<ul class="ml-ul">${ev}</ul>`)
-      + sec('🚻 화장실', toi && `<ul class="ml-ul">${toi}</ul>`) + sec('🚶 출구별 주요 시설', gt && `<ul class="ml-ul">${gt}</ul>`);
-    return (html || '<div class="empty">이 역은 등록된 편의 정보가 없어요.</div>')
+    const html = sec('🚪', '빠른하차', doorBody)
+      + sec('🔁', '환승', tf && `<div class="si-xfs">${tf}</div>`)
+      + sec('🛗', '엘리베이터', ev && `<ul class="si-list">${ev}</ul>`, (d.elevator || []).length + '대')
+      + sec('🚻', '화장실', toi && `<ul class="si-list">${toi}</ul>`)
+      + sec('🚶', '출구별 주요 시설', gt && `<ul class="si-list">${gt}</ul>`);
+    return `<div class="si" style="--lc:${esc(lc)}">${html || '<div class="si-empty">이 역은 등록된 편의 정보가 없어요.</div>'}`
       + (d.missing && d.missing.length ? `<div class="hint">레일포털에서 아직 활용신청하지 않은 정보: ${d.missing.map(m => NM[m] || m).join(', ')}</div>` : '')
-      + (seoul ? '<div class="gb-credit">자료 — 서울 열린데이터광장(서울교통공사)</div>' : '<div class="gb-credit">자료 — 레일포털(국가철도공단 철도산업정보센터)</div>');
+      + `<div class="si-credit">자료 · ${seoul ? '서울 열린데이터광장(서울교통공사)' : '레일포털(국가철도공단 철도산업정보센터)'}</div></div>`;
   }
-  function openStationInfo(lines, st) {
+  async function openStationInfo(lines_, st) {
     const W = window.Common && window.Common.openWin; if (!W) return;
-    const w = W({ title: `🚻 ${st}역 정보`, width: 560, html: lines.map((l, i) => `<div class="ml-sinfo" data-i="${i}">${lines.length > 1 ? `<h3 class="ml-sl"><span class="mt-badge">${esc(l)}</span></h3>` : ''}<div class="loading">⏳ 역 정보 불러오는 중…</div></div>`).join('') });
-    lines.forEach((l, i) => railStation(l, st).then(d => { const el = w.el.querySelector(`.ml-sinfo[data-i="${i}"] .loading`); if (el) el.outerHTML = stationInfoHtml(d); })
-      .catch(e => { const el = w.el.querySelector(`.ml-sinfo[data-i="${i}"] .loading`); if (el) el.outerHTML = `<div class="msg err">⚠ ${esc(e.message)}</div>`; }));
+    let Ls = []; try { Ls = await lines(); } catch (e) {}
+    const col = l => (Ls.find(x => x.name === l) || {}).color || '#3182f6';
+    const colorOf = n => { const k = String(n || '').replace(/\s/g, ''); const L = Ls.find(x => x.name === k || x.name === k + '호선' || x.name === k + '선' || (k.length > 1 && x.name.startsWith(k))); return L && L.color; };
+    const w = W({ title: `${st}역 정보`, width: 560, html: `<div class="si-head"><b>${esc(st)}</b>${lines_.map(l => `<span class="mt-badge" style="--lc:${esc(col(l))}">${esc(l)}</span>`).join('')}</div>`
+      + lines_.map((l, i) => `<div class="ml-sinfo" data-i="${i}">${lines_.length > 1 ? `<h3 class="ml-sl"><span class="mt-badge" style="--lc:${esc(col(l))}">${esc(l)}</span></h3>` : ''}<div class="loading">역 정보 불러오는 중…</div></div>`).join('') });
+    lines_.forEach((l, i) => railStation(l, st).then(d => { const el = w.el.querySelector(`.ml-sinfo[data-i="${i}"] .loading`); if (el) el.outerHTML = stationInfoHtml(d, { line: l, color: col(l), colorOf }); })
+      .catch(e => { const el = w.el.querySelector(`.ml-sinfo[data-i="${i}"] .loading`); if (el) el.outerHTML = `<div class="msg err">${esc(e.message)}</div>`; }));
   }
 
   /* ---------- 막차 ---------- */
@@ -364,7 +388,7 @@
     homeTimer = setInterval(() => { if (!document.hidden) draw(); }, 30e3);
   }
 
-  window.MetroLive = { norm, lines, graphOf, dist, dirOf, arrivals, positions, plusPath, exits, sch, railStation, railDoors, railTransfer, stationInfoHtml, openStationInfo, etaOf, nextTrains, etaTxt, doorsFor, doorHtml, lastTrain, routeLast, lastTxt, bellHtml, bindBells, clock, atStr, todayAt, minsLeft,
+  window.MetroLive = { CARS, norm, lines, graphOf, dist, dirOf, arrivals, positions, plusPath, exits, sch, railStation, railDoors, railTransfer, stationInfoHtml, openStationInfo, etaOf, nextTrains, etaTxt, doorsFor, doorHtml, lastTrain, routeLast, lastTxt, bellHtml, bindBells, clock, atStr, todayAt, minsLeft,
     favs, isFav, toggleFav, alarms, hasAlarm, toggleAlarm, toast, check, startAlarms, homeBoard };
   startAlarms();
 })();

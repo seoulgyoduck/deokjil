@@ -259,3 +259,74 @@ html[data-theme=dark] .chip.on { background: var(--ink); color: var(--face); }
   html body #tree .ti-write { margin: 12px 14px 8px; }
   html body #tree .ti.on { box-shadow: inset 3px 0 0 var(--blue); }
 }
+
+/* ==========================================================
+   창(다이얼로그): 흰/검은 카드 + 얇은 제목줄 (어두운 모드에서 제목줄이 흰 띠가 되던 문제)
+   ========================================================== */
+.overlay { background: rgba(10, 14, 20, .5); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
+.dlg, html[data-theme=dark] .dlg { background: var(--face); color: var(--ink); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, .28); overflow: hidden auto; scrollbar-width: thin; }
+.titlebar, html[data-theme=dark] .titlebar { position: sticky; top: 0; z-index: 2; background: var(--face); color: var(--ink); border: 0; border-bottom: 1px solid var(--line2); border-radius: 0; padding: 12px 14px 12px 20px; min-height: 52px; font-size: 15px; font-weight: 700; text-shadow: none; }
+.titlebar .btn.sm, html[data-theme=dark] .titlebar .btn.sm { background: var(--soft); border: 0; color: var(--ink2); min-height: 30px; font-weight: 600; }
+.titlebar .btn.sm:hover { background: var(--line2); color: var(--ink); }
+
+/* 역 정보 창 */
+.si-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 18px 20px 4px; }
+.si-head b { font-size: 24px; font-weight: 800; letter-spacing: -.03em; margin-right: 4px; }
+.ml-sinfo { padding: 4px 20px 0; }
+.ml-sinfo .loading { padding: 20px 0; color: var(--ink3); }
+.ml-sinfo + .ml-sinfo { margin-top: 8px; border-top: 1px solid var(--line2); padding-top: 12px; }
+.ml-sl { margin: 8px 0 0; }
+.si { padding-bottom: 18px; }
+.si-sec { margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: var(--soft); }
+.si-sec h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 15px; font-weight: 800; letter-spacing: -.02em; }
+.si-sec h4 small { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--ink3); }
+.si-ic { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--face); font-size: 14px; }
+.si-empty { padding: 28px 8px; text-align: center; color: var(--ink2); }
+.si-empty small { color: var(--ink3); }
+.si-credit { margin-top: 12px; font-size: 11.5px; color: var(--ink3); text-align: right; }
+/* 빠른하차 칸 그림 */
+.si-train + .si-train { margin-top: 12px; }
+.si-dir { font-size: 13px; font-weight: 700; color: var(--ink2); margin-bottom: 6px; }
+.si-dir i { font-style: normal; color: var(--lc); }
+.si-cars { display: flex; gap: 3px; }
+.si-car { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 1px 6px; border-radius: 6px; background: var(--face); border: 1px solid var(--line); }
+.si-car:first-child { border-top-left-radius: 14px; }
+.si-car.on { border-color: var(--lc); box-shadow: inset 0 3px 0 var(--lc); }
+.si-cn { font-size: 11px; font-weight: 700; color: var(--ink3); line-height: 1.2; }
+.si-car.on .si-cn { color: var(--ink); }
+.si-tag { max-width: 100%; padding: 1px 3px; border-radius: 4px; font-size: 11px; font-weight: 800; line-height: 1.35; color: #fff; background: #3182f6; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.si-tag.esc { background: #7c5cff; }
+.si-tag.elv { background: #12a46b; }
+.si-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; font-size: 12px; color: var(--ink2); }
+.si-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.si-dot { width: 10px; height: 10px; border-radius: 3px; background: #3182f6; }
+.si-dot.esc { background: #7c5cff; } .si-dot.elv { background: #12a46b; }
+.si-hint { margin-left: auto; color: var(--ink3); }
+/* 환승 */
+.si-xfs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.si-xf { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--face); border: 1px solid var(--line); }
+.si-xf .mt-badge:not([style]) { --lc: var(--ink2); }
+.si-xfm { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
+.si-xfm b { font-size: 18px; font-weight: 800; }
+.si-xfm span { font-size: 12.5px; color: var(--ink2); }
+.si-xfm small { font-size: 11.5px; color: var(--ink3); }
+/* 엘리베이터·화장실 목록 */
+.si-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.si-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; background: var(--face); }
+.si-row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.4; }
+.si-row b { font-size: 14px; font-weight: 700; }
+.si-row b i { font-style: normal; color: var(--ink3); font-weight: 500; }
+.si-row small { font-size: 12px; color: var(--ink3); }
+.si-exit { flex: none; display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 8px; background: #ffc928; color: #1d1d1d; font-size: 15px; font-weight: 800; }
+.si-exit.in { background: var(--line); color: var(--ink2); font-size: 12px; }
+.si-gate { flex: none; padding: 3px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; background: var(--line2); color: var(--ink2); white-space: nowrap; }
+.si-gate.in { background: color-mix(in srgb, var(--blue) 15%, transparent); color: var(--blue); }
+.si-st { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--line2); color: var(--ink2); }
+.si-st.ok { background: color-mix(in srgb, #12a46b 15%, transparent); color: #12a46b; }
+.si-st.bad { background: color-mix(in srgb, #e5484d 15%, transparent); color: #e5484d; }
+@media (max-width: 560px) {
+  .si-head, .ml-sinfo { padding-left: 14px; padding-right: 14px; }
+  .si-sec { padding: 12px; }
+  .si-cars { gap: 2px; }
+  .si-tag { font-size: 9.5px; padding: 1px 1px; letter-spacing: -.03em; }
+}
