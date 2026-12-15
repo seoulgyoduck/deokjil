@@ -530,5 +530,5 @@
     });
   }
 
-  window.MetroMap = { init: ctx => { X = ctx; }, view, build };
+  window.MetroMap = { init: ctx => { X = ctx; }, view, build, findRoute: (A, B, pref) => findRoute(MODEL, A, B, pref), km };
 })();
