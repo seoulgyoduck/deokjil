@@ -10,10 +10,10 @@
   const C = window.SITE_CONFIG;
   const esc = s => window.Common.esc(s);
   const norm = s => String(s || '').replace(/\(.*?\)/g, '').replace(/역$/, '').replace(/\s+/g, '');
-  const BASE = () => (C.supabaseUrl || '').replace(/\/$/, '') + '/functions/v1/rail';
-  async function api(path) {
+  const BASE = (fn = 'rail') => (C.supabaseUrl || '').replace(/\/$/, '') + '/functions/v1/' + fn;
+  async function api(path, fn) {
     if (!C.supabaseUrl) throw new Error('시각표는 Supabase 서버를 연결해야 볼 수 있어요.');
-    let r; try { r = await fetch(BASE() + path, { headers: { apikey: C.supabaseAnonKey, Authorization: 'Bearer ' + C.supabaseAnonKey } }); }
+    let r; try { r = await fetch(BASE(fn) + path, { headers: { apikey: C.supabaseAnonKey, Authorization: 'Bearer ' + C.supabaseAnonKey } }); }
     catch (e) { throw new Error('시각표 서버에 연결하지 못했어요.'); }
     let d = null; try { d = await r.json(); } catch (e) {}
     if (!d) throw new Error(r.status === 404 ? '시각표 서버가 아직 준비되지 않았어요.' : '시각표를 불러오지 못했어요.');
@@ -251,8 +251,28 @@
     return `<div class="rt-cols">${col(dirs[0], '상행')}${col(dirs[1], '하행')}</div><div class="hint">빨간 숫자는 급행 · 굵은 칸은 다음 열차예요. 숫자를 누르면 그 열차 시각표가 나와요.</div>`;
   }
   /* 혼잡도 (서울교통공사 역만): 받은 줄을 승강장별로 */
+  /* 열린데이터광장(subwConfusion) 모양: [{dow 평일/토요일/일요일, dir 상선/하선/내선/외선, t:[[hhmm, %]…]}] — 30분 단위 막대 */
+  function congestionSeoulHtml(rows) {
+    const now = serviceNow(), want = now.day === 7 ? '토요일' : now.day === 9 ? '일요일' : '평일';
+    const k = new Date(Date.now() + 9 * 36e5), cur = String(k.getUTCHours()).padStart(2, '0') + (k.getUTCMinutes() < 30 ? '00' : '30');
+    const DIR = { 상선: '상행', 하선: '하행', 내선: '내선순환', 외선: '외선순환' };
+    const col = v => v >= 150 ? '#e5484d' : v >= 100 ? '#f5a524' : v >= 60 ? '#3e9b4f' : '#4c8bf5';
+    const chart = r => {
+      const t = r.t.filter(x => x[1] > 0 || x[0] < '2330'), nowV = (t.find(x => x[0] === cur) || [])[1];
+      return `<div class="rt-cong"><b>${esc(DIR[r.dir] || r.dir)}</b>${nowV != null ? ` <small>지금(${cur.slice(0, 2)}:${cur.slice(2)}) <b style="color:${col(nowV)}">${nowV}%</b></small>` : ''}
+        <div style="display:flex;align-items:flex-end;gap:1px;height:64px;margin:4px 0 2px">${t.map(([h, v]) => `<i title="${h.slice(0, 2)}:${h.slice(2)} ${v}%" style="flex:1;min-width:2px;height:${Math.max(2, Math.min(100, v / 1.6))}%;background:${col(v)};${h === cur ? 'outline:2px solid var(--text,#222);' : ''}opacity:${h === cur ? 1 : .8}"></i>`).join('')}</div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;opacity:.7">${['05:30', '09:00', '12:00', '15:00', '18:00', '21:00', '00:30'].map(x => `<span>${x}</span>`).join('')}</div></div>`;
+    };
+    const byDow = d => rows.filter(r => r.dow === d);
+    const today = byDow(want).length ? want : rows[0].dow;
+    const others = [...new Set(rows.map(r => r.dow))].filter(d => d !== today);
+    return `<div class="hint">${esc(today)} 기준 · 이 역에서 떠나는 열차의 혼잡도(30분 단위)</div>${byDow(today).map(chart).join('')}`
+      + others.map(d => `<details><summary>${esc(d)}</summary>${byDow(d).map(chart).join('')}</details>`).join('')
+      + '<div class="hint">혼잡도 = 탄 사람 ÷ 정원(한 칸 160명) × 100. 100% 넘으면 서서 가기 빠듯해요.</div><div class="gb-credit">자료 — 서울 열린데이터광장(서울교통공사 지하철 혼잡도)</div>';
+  }
   function congestionHtml(rows) {
-    if (!rows || !rows.length) return '<div class="empty">이 역은 혼잡도 자료가 없어요. (서울교통공사 역만 있어요)</div>';
+    if (!rows || !rows.length) return '<div class="empty">이 역은 혼잡도 자료가 없어요. (서울교통공사 1~8호선 역만 있어요)</div>';
+    if (rows[0].t) return congestionSeoulHtml(rows);
     const g = new Map(); rows.forEach(r => { const k = String(r.plfNo || ''); (g.get(k) || g.set(k, []).get(k)).push(r); });
     const lbl = k => k === '1' ? '상행(내선)' : k === '2' ? '하행(외선)' : (k ? k + '번 승강장' : '승강장');
     const when = r => String(r.msmtDttm || '');
@@ -294,5 +314,6 @@
   }
 
   window.RailTime = { api, load, index, find, opOf, opOfTr, matchLive, positions, board, serviceNow, hm, DAY_NAME, trainHtml, delayOf, delays, delayText, delayHtml, nextHtml, stationHtml, congestionHtml, diagramHtml,
-    congestion: (line, st) => api(`/congestion?line=${encodeURIComponent(line)}&station=${encodeURIComponent(st)}`) };
+    // 혼잡도: 서울 열린데이터광장(station-info). 레일포털 키가 되면 api('/congestion…')로 바꿀 수 있어요
+    congestion: (line, st) => api(`/congestion?line=${encodeURIComponent(line)}&station=${encodeURIComponent(st)}`, 'station-info') };
 })();

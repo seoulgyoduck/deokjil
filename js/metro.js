@@ -129,12 +129,12 @@
       const dirs = [UP, DOWN];
       const w = window.Common.openWin({ title: `🕘 ${st}역 시간표 · ${L.name}`, width: 640, html: `<div class="rt-stwin">
         ${TT && TT.T ? `<div class="hint">${esc(RT().DAY_NAME[RT().serviceNow().day])} 시각표</div>${RT().stationHtml(TT.T, L, st, dirs)}` : `<div class="empty">${esc(ttMsg())}</div>`}
-        ${''/* 레일포털 키 해결 전까지 잠시 꺼 둠: <div class="sub-title"><span>👥 혼잡도</span></div><div id="rtCong"><div class="loading">⏳</div></div> */}</div>` });
+        <div class="sub-title"><span>👥 혼잡도</span></div><div id="rtCong"><div class="loading">⏳</div></div></div>` });
       w.el.querySelectorAll('[data-train]').forEach(b => b.onclick = () => openTrain(b.dataset.train));
       const nx = w.el.querySelector('.rt-min.next'); if (nx) nx.scrollIntoView({ block: 'center' });
-      /* 레일포털 키 해결 전까지 잠시 꺼 둠 (혼잡도)
+      // 혼잡도: 서울 열린데이터광장(station-info, 서울교통공사 1~8호선 역)
       if (RT()) RT().congestion(L.name, st).then(d => { const c = w.el.querySelector('#rtCong'); if (c) c.innerHTML = RT().congestionHtml(d.rows); })
-        .catch(e => { const c = w.el.querySelector('#rtCong'); if (c) c.innerHTML = `<div class="msg err">⚠ ${esc(e.message)}</div>`; }); */
+        .catch(e => { const c = w.el.querySelector('#rtCong'); if (c) c.innerHTML = `<div class="msg err">⚠ ${esc(e.message)}</div>`; });
     }
     /* 열차번호 → 오늘 가장 많이 제보된 편성 */
     function fmBest(no) {
@@ -269,7 +269,7 @@
       const box = $('#mtArr'); if (!box) return;
       const s = cur;
       const useMin = !!mins && mins.station === s && Date.now() - new Date(mins.fetchedAt) < 5 * 60e3;
-      const ttBox = `<div class="rt-box"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><b>🕘 시각표상 다음 열차</b><span><button type="button" class="btn sm" id="mtStTt">역 시간표 · 첫차 · 막차</button>${''/* 레일포털 키 해결 전까지 잠시 꺼 둠: ML() ? ' <button type="button" class="btn sm" id="mtStInfo">🚻 역 정보</button>' : '' */}</span></div>${TT && TT.T ? RT().nextHtml(TT.T, L, s, [UP, DOWN], 3, dl && dl.dmap) : `<small>${esc(ttMsg())}</small>`}</div>`;
+      const ttBox = `<div class="rt-box"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><b>🕘 시각표상 다음 열차</b><span><button type="button" class="btn sm" id="mtStTt">역 시간표 · 첫차 · 막차</button>${ML() ? ' <button type="button" class="btn sm" id="mtStInfo">🚻 역 정보</button>' : ''}</span></div>${TT && TT.T ? RT().nextHtml(TT.T, L, s, [UP, DOWN], 3, dl && dl.dmap) : `<small>${esc(ttMsg())}</small>`}</div>`;
       const bindTt = () => { const b = box.querySelector('#mtStTt'); if (b) b.onclick = () => openStation(s); const bi = box.querySelector('#mtStInfo'); if (bi) bi.onclick = () => ML().openStationInfo([L.name], s); box.querySelectorAll('.rt-dep').forEach(r => r.onclick = () => openTrain(r.dataset.train)); };
       if (!last && !useMin) { box.innerHTML = `<h3 style="margin:0">🚉 ${esc(s)}역</h3><div class="loading">⏳ ${esc(s)}역 도착정보 확인 중…</div>${RT() ? ttBox : ''}`; bindTt(); return; }
       let dirs, body;
