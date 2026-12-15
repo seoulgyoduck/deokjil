@@ -2,7 +2,7 @@
 // · 서울시 경로정보조회 서비스(ws.bus.go.kr pathinfo, 공공데이터포털 '서울특별시_경로정보조회 서비스' 활용신청 필요)
 //   getLocationInfo(장소 찾기) · getPathInfoByBus / BySubway / ByBusNSub(좌표 → 대중교통 경로)
 // · 인증키는 capital-bus 와 같은 운영진 공공데이터포털 키 BUS_DATA_KEY. 하루 1,000회라 bus_cache 에 저장하고 bus_quota 로 셈(종류 p:poi · p:bus · p:sub · p:mix)
-// · 주소: /functions/v1/trip/poi?q=   /path?sx&sy&ex&ey (경도·위도)   /status   /probe(인증키 값은 돌려주지 않고 응답 코드만)
+// · 주소: /functions/v1/trip/poi?q=   /path?sx&sy&ex&ey[&mode=bus] (경도·위도)   /status   /probe(인증키 값은 돌려주지 않고 응답 코드만)
 const SEOUL = "http://ws.bus.go.kr/api/rest/pathinfo/";
 const TIMEOUT_MS = 12_000;
 const DAILY_LIMIT = Number(Deno.env.get("BUS_DAILY_LIMIT") ?? "0") || 950;
@@ -136,7 +136,8 @@ Deno.serve(async (req) => {
       if (q.some((v) => !Number.isFinite(v)) || !inKorea(q[0], q[1]) || !inKorea(q[2], q[3])) throw new ApiError(400, "INVALID", "출발·도착 좌표를 확인해 주세요.");
       const r3 = q.map((v) => v.toFixed(3)), key = r3.join(",");
       const p = { startX: r3[0], startY: r3[1], endX: r3[2], endY: r3[3] };
-      const kinds: [string, string][] = [["mix", "getPathInfoByBusNSub"], ["bus", "getPathInfoByBus"], ["sub", "getPathInfoBySubway"]];
+      // mode=bus: 버스만(버스+지하철 이어 찾기에서 역까지·역에서 가는 짧은 구간용, API 한 번만)
+      const kinds: [string, string][] = url.searchParams.get("mode") === "bus" ? [["bus", "getPathInfoByBus"]] : [["mix", "getPathInfoByBusNSub"], ["bus", "getPathInfoByBus"], ["sub", "getPathInfoBySubway"]];
       const res = await Promise.allSettled(kinds.map(([k, op]) => cached(`p:${k}:${key}`, 15 * 60, "p:" + k, async () => pathsOf(await call(op, p)))));
       const paths: unknown[] = [], seen = new Set<string>(); let err: ApiError | null = null, stale = false;
       res.forEach((r, i) => {

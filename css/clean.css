@@ -421,3 +421,11 @@ html[data-theme=dark] .mm-svg.sin .mm-dim { fill: #1b1e23; }
 .tp-stops { font-size: 13px; color: var(--ink2); margin: 4px 0; } .tp-stops summary { cursor: pointer; color: var(--ink2); }
 .tp-ride { font-size: 13px; }
 .tp-link { font-size: 12px; color: var(--blue); text-decoration: none; }
+/* 길찾기 버스 실시간 도착 */
+.tp-live:empty { display: none; }
+.tp-live { margin-top: 6px; font-size: 13px; color: var(--ink2); }
+.tp-barr { margin-top: 6px; font-size: 13px; color: var(--ink2); display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.tp-arr { white-space: nowrap; }
+.tp-arr small { color: var(--ink3); font-size: 11px; }
+.tp-arr.none { color: var(--ink3); }
+.tp-last { font-style: normal; color: #e5322d; font-size: 11px; font-weight: 700; }

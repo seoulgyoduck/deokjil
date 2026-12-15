@@ -54,6 +54,58 @@
   function nearStations(M, p, n = 4, maxM = 2500) {
     return M.nodes.map(nd => ({ nd, d: dist(p, ll(nd)) })).filter(x => x.d <= maxM).sort((a, b) => a.d - b.d).slice(0, n);
   }
+  function subLegs(r) {
+    const legs = [];
+    r.legs.forEach((l, i) => {
+      if (i) legs.push({ k: 'walk', min: 4, xfer: true, at: l.nodes[0].name });
+      legs.push({ k: 'sub', nm: l.line, color: l.color, toward: l.toward, min: Math.round(l.time), stops: l.nodes.length - 1, nodes: l.nodes, f: { n: l.nodes[0].name, ...ll(l.nodes[0]) }, t: { n: l.nodes[l.nodes.length - 1].name, ...ll(l.nodes[l.nodes.length - 1]) } });
+    });
+    return legs;
+  }
+
+  /* ---------- 버스 + 지하철: 역까지(또는 역에서) 버스를 타는 경로 ----------
+     출발·도착 근처 7km 안 역 8개씩 짝지어 지하철 시간을 재고, 1km 넘는 쪽은 버스(분속 250m + 기다림 7분)로 어림해 좋은 짝 3개만
+     실제 버스 경로를 서버에 물어봐요(mode=bus, 짧은 구간이라 API 한 번씩). */
+  const busEst = d => Math.round(d * 1.25 / 250) + 7;
+  async function bestBus(P, Q) {
+    if (dist(P, Q) < 700) return null;
+    const d = await api(`/path?mode=bus&sx=${P.lng}&sy=${P.lat}&ex=${Q.lng}&ey=${Q.lat}`);
+    const ps = busPaths(d, P, Q).filter(p => p.kind === 'bus').sort((a, b) => a.total - b.total);
+    return ps[0] || null;
+  }
+  async function comboPaths(A, B, best) {
+    const M = await metro(); if (!M) return [];
+    const as = nearStations(M, A, 8, 7000), bs = nearStations(M, B, 8, 7000), cand = [];
+    as.forEach(a => bs.forEach(b => {
+      if (a.nd === b.nd) return;
+      const busA = a.d > 1000, busB = b.d > 1000; if (!busA && !busB) return;
+      const r = window.MetroMap.findRoute(a.nd, b.nd, 'time'); if (!r) return;
+      const est = (busA ? busEst(a.d) : walkMin(A, ll(a.nd))) + 3 + r.time + (busB ? busEst(b.d) : walkMin(ll(b.nd), B));
+      cand.push({ a, b, r, busA, busB, est });
+    }));
+    cand.sort((x, y) => x.est - y.est);
+    const pick = [];
+    for (const c of cand) { if (pick.length >= 3) break; if (best && c.est > best + 20) break; if (pick.some(p => p.a.nd === c.a.nd && p.b.nd === c.b.nd)) continue; pick.push(c); }
+    const out = [];
+    await Promise.all(pick.map(async c => {
+      const S = { n: c.a.nd.name + '역', ...ll(c.a.nd) }, E = { n: c.b.nd.name + '역', ...ll(c.b.nd) };
+      const [pre, post] = await Promise.all([c.busA ? bestBus(A, S).catch(() => null) : null, c.busB ? bestBus(E, B).catch(() => null) : null]);
+      if ((c.busA && !pre) || (c.busB && !post)) return;
+      if (pre && walkM(pre.legs[pre.legs.length - 1].t, S) > 800) return;   // 버스가 역 가까이 안 감
+      if (post && walkM(E, post.legs[0].f) > 800) return;
+      const core = p => p.total - p.walk1 - p.walk2 - 3;   // 버스 타는 시간(+버스끼리 환승 걷기)
+      const legs = [];
+      let total = 0, walk1, walk2;
+      if (pre) { legs.push(...pre.legs); walk1 = pre.walk1; const last = pre.legs[pre.legs.length - 1]; const w = walkMin(last.t, S) + 2; legs.push({ k: 'walk', min: w, m: walkM(last.t, S), xfer: true, at: S.n }); total += pre.walk1 + 3 + core(pre) + w; }
+      else { walk1 = walkMin(A, S); total += walk1; }
+      legs.push(...subLegs(c.r)); total += 3 + Math.round(c.r.time);
+      if (post) { const first = post.legs[0]; const w = walkMin(E, first.f) + 2; legs.push({ k: 'walk', min: w, m: walkM(E, first.f), xfer: true, at: first.f.n }); legs.push(...post.legs); walk2 = post.walk2; total += w + 3 + core(post) + post.walk2; }
+      else { walk2 = walkMin(E, B); total += walk2; }
+      out.push(finish({ kind: 'mix', legs, walk1, walk2, total, src: 'combo', key: 'combo:' + legs.filter(l => l.k !== 'walk').map(l => (l.nm || '') + l.f.n + '>' + l.t.n).join('|') }, A, B));
+    }));
+    return out.filter(p => !best || p.total <= best + 20);
+  }
+
   async function subwayPaths(A, B) {
     const M = await metro(); if (!M) return [];
     const as = nearStations(M, A), bs = nearStations(M, B), out = [];
@@ -62,11 +114,7 @@
       ['time', 'xfer'].forEach(pref => {
         const r = window.MetroMap.findRoute(a.nd, b.nd, pref); if (!r) return;
         const w1 = walkMin(A, ll(a.nd)), w2 = walkMin(ll(b.nd), B);
-        const legs = [];
-        r.legs.forEach((l, i) => {
-          if (i) legs.push({ k: 'walk', min: 4, xfer: true, at: l.nodes[0].name });
-          legs.push({ k: 'sub', nm: l.line, color: l.color, toward: l.toward, min: Math.round(l.time), stops: l.nodes.length - 1, nodes: l.nodes, f: { n: l.nodes[0].name, ...ll(l.nodes[0]) }, t: { n: l.nodes[l.nodes.length - 1].name, ...ll(l.nodes[l.nodes.length - 1]) } });
-        });
+        const legs = subLegs(r);
         const total = w1 + 3 + Math.round(r.time) + w2;   // 3분 = 승강장까지·기다림
         out.push(finish({ kind: 'sub', legs, walk1: w1, walk2: w2, total, src: 'metro', key: r.legs.map(l => l.line + l.nodes[0].name + '>' + l.nodes[l.nodes.length - 1].name).join('|') }, A, B));
       });
@@ -205,6 +253,52 @@
     if (pts.length) map.fitBounds(pts, { padding: [28, 28] });
   }
 
+  /* ---------- 버스 실시간 도착 (수도권 버스 서버: 서울·인천 capital-bus, 경기 gg-bus) ----------
+     노선 정류장 목록에서 타는 정류장(같은 ID, 없으면 250m 안 가장 가까운 곳)을 찾아 그 노선 도착 예정을 받아요. 20초 기억. */
+  const BFN = rid => /^1\d{8}$/.test(rid) ? 'capital-bus/s' : /^16\d{7}$/.test(rid) ? 'capital-bus/i' : /^2\d{8}$/.test(rid) ? 'gg-bus' : null;
+  async function busApi(fn, path) {
+    const r = await fetch(C.supabaseUrl.replace(/\/$/, '') + '/functions/v1/' + fn + path, { headers: { apikey: C.supabaseAnonKey, Authorization: 'Bearer ' + C.supabaseAnonKey } });
+    const d = await r.json(); if (!d || !d.ok) throw new Error((d && d.message) || '버스 정보 오류'); return d;
+  }
+  const stopsOf = new Map(), arrOf = new Map();
+  async function busArr(rid, from, to) {
+    const fn = rid && C.supabaseUrl && BFN(String(rid)); if (!fn) return null;
+    const key = rid + '@' + from.id + '@' + from.lat, c = arrOf.get(key);
+    if (c && Date.now() - c.t < 20000) return c.v;
+    const v = (async () => {
+      if (!stopsOf.has(rid)) stopsOf.set(rid, busApi(fn, `/routes/${rid}/stations`).then(d => d.stations || []).catch(e => { stopsOf.delete(rid); throw e; }));
+      const list = await stopsOf.get(rid);
+      const near = (x, P) => x.lat != null && P.lat != null ? dist(x, P) : 1e9;
+      const pick = P => { const ids = list.filter(x => P.id && String(x.id) === String(P.id)); if (ids.length) return ids; const b = list.slice().sort((x, y) => near(x, P) - near(y, P))[0]; return b && near(b, P) < 250 ? [b] : []; };
+      const fs = pick(from); if (!fs.length) return null;
+      const ts = to ? pick(to) : [];
+      const s = fs.find(x => ts.some(y => y.order > x.order)) || fs[0];
+      const d = await busApi(fn, `/routes/${rid}/stations/${s.id}/arrivals?order=${s.order}`);
+      return d.arrival || null;
+    })().catch(() => null);
+    arrOf.set(key, { t: Date.now(), v });
+    return v;
+  }
+  const vehTxt = v => !v ? '' : v.predictMinutes != null ? (v.predictMinutes === 0 ? '곧 도착' : v.predictMinutes + '분') + (v.locationBefore ? ` <small>${v.locationBefore}정류장 전</small>` : '') : esc(v.message || '');
+  // 한 구간의 묶인 노선들(최대 4개) 도착 → [{nm, a}] 빠른 순
+  async function legArr(l) {
+    const alts = (l.alts || [{ nm: l.nm, rid: l.rid }]).slice(0, 4);
+    const rs = await Promise.all(alts.map(async x => ({ nm: x.nm, a: await busArr(x.rid, l.f, l.t) })));
+    const m = r => r.a && r.a.first && r.a.first.predictMinutes != null ? r.a.first.predictMinutes : 999;
+    return rs.filter(r => r.a && (r.a.first || r.a.second)).sort((x, y) => m(x) - m(y));
+  }
+  async function fillArr(box, p, all) {
+    const legs = p.legs.filter(l => l.k === 'bus');
+    for (const [i, l] of legs.entries()) {
+      if (!all && i) break;
+      const rs = await legArr(l);
+      if (!box.isConnected) return;
+      const html = rs.length ? rs.map(r => `<span class="tp-arr"><b style="color:${esc(busColor(r.nm))}">${esc(r.nm)}</b> ${vehTxt(r.a.first) || esc(r.a.status || '')}${r.a.second ? ` · 다음 ${vehTxt(r.a.second)}` : ''}${r.a.first && r.a.first.lastBus ? ' <i class="tp-last">막차</i>' : ''}</span>`).join('') : '<span class="tp-arr none">도착 정보 없음</span>';
+      if (all) { const el = box.querySelector(`[data-arr="${p.legs.indexOf(l)}"]`); if (el) el.innerHTML = '🕒 ' + html; }
+      else { const el = box.querySelector('.tp-live'); if (el && rs[0]) el.innerHTML = `🕒 ${esc(l.f.n)} <span class="tp-arr"><b style="color:${esc(busColor(rs[0].nm))}">${esc(rs[0].nm)}</b> ${vehTxt(rs[0].a.first) || esc(rs[0].a.status || '')}</span>`; }
+    }
+  }
+
   /* ---------- 그리기 ---------- */
   const KIND = { all: '전체', sub: '지하철', bus: '버스', mix: '버스+지하철', walk: '도보' };
   const icon = l => l.k === 'sub' ? '🚇' : l.k === 'bus' ? '🚌' : '🚶';
@@ -222,6 +316,7 @@
       <div class="tp-h"><span class="tp-time">${mins(p.total)}</span><span class="tp-meta">${hm(arr)} 도착 · ${p.kind === 'walk' ? '도보' : `환승 ${p.xfers}번 · 도보 ${p.walk}분`}</span>${i === 0 ? '<span class="tp-best">추천</span>' : ''}</div>
       ${p.kind === 'walk' ? '' : bar(p)}
       <div class="tp-sum">${sumLine}</div>
+      ${rides.some(l => l.k === 'bus') ? '<div class="tp-live"></div>' : ''}
       <div class="tp-det" ${i === 0 ? '' : 'hidden'}>${detail(p)}</div>
     </article>`;
   }
@@ -235,7 +330,7 @@
       const names = l.k === 'sub' ? `<span class="tp-chip" style="--lc:${esc(l.color)}">${esc(l.nm)}</span>${l.toward ? ` <small>${esc(l.toward)} 방면</small>` : ''}`
         : alts.map(a => { const u = busLink(a.rid); const c = `<span class="tp-chip" style="--lc:${esc(busColor(a.nm))}">${esc(a.nm)}</span>`; return u ? `<a href="${u}">${c}</a>` : c; }).join(' ');
       const stops = l.nodes ? `<details class="tp-stops"><summary>${l.stops}개 역 이동 · 약 ${l.min}분</summary>${l.nodes.slice(1, -1).map(n => esc(n.name)).join(' · ') || '바로 다음 역'}</details>` : `<p class="tp-ride">약 ${l.min}분 타고 가기</p>`;
-      const live = l.k === 'sub' ? `<a class="tp-link" href="#/metro/${encodeURIComponent(l.nm)}">🛰 ${esc(l.nm)} 실시간</a>` : '';
+      const live = l.k === 'sub' ? `<a class="tp-link" href="#/metro/${encodeURIComponent(l.nm)}">🛰 ${esc(l.nm)} 실시간</a>` : `<div class="tp-barr" data-arr="${p.legs.indexOf(l)}">🕒 도착 정보 확인 중…</div>`;
       h += `<li class="ride" style="--lc:${esc(l.color)}"><span class="tp-node" style="--lc:${esc(l.color)}"></span><div><b>${esc(l.f.n)}</b> <small>${l.k === 'sub' ? '승차' : '정류장 승차'}</small><div class="tp-names">${icon(l)} ${names}</div>${stops}${live}</div></li>
         <li class="off" style="--lc:${esc(l.color)}"><span class="tp-node" style="--lc:${esc(l.color)}"></span><div><b>${esc(l.t.n)}</b> <small>하차</small></div></li>`;
     });
@@ -286,13 +381,20 @@
       tabs.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; show(); });
       list.innerHTML = arr.length ? arr.slice(0, 15).map((p, i) => card(p, i, now)).join('') : '<div class="empty">이 조건의 경로가 없어요.</div>';
       list.querySelectorAll('.tp-card').forEach(c => {
-        const p = arr[+c.dataset.i];
-        c.onclick = e => { if (e.target.closest('a, details, summary')) return; list.querySelectorAll('.tp-card').forEach(x => { x.classList.toggle('on', x === c); x.querySelector('.tp-det').hidden = x !== c; }); drawMap(p); };
+        const p = arr[+c.dataset.i]; c.__p = p;
+        c.onclick = e => { if (e.target.closest('a, details, summary')) return; list.querySelectorAll('.tp-card').forEach(x => { x.classList.toggle('on', x === c); x.querySelector('.tp-det').hidden = x !== c; }); drawMap(p); fillArr(c, p, true); };
+        if (+c.dataset.i < 8) fillArr(c, p, false);
+        if (c.classList.contains('on')) fillArr(c, p, true);
         const mm = c.querySelector('[data-mm]'); if (mm) mm.onclick = () => { const r = p.legs.filter(l => l.k === 'sub'); const a = r[0].nodes[0], b = r[r.length - 1].nodes.slice(-1)[0]; store.set('deokjil_metro_route', { from: a.key, to: b.key, go: true }); };
       });
       if (arr[0]) drawMap(arr[0]);
     };
     f.querySelectorAll('[name=sort]').forEach(r => r.onchange = () => results.length && show());
+    const tick = setInterval(() => {
+      if (!list.isConnected) { clearInterval(tick); return; }
+      if (document.hidden) return;
+      list.querySelectorAll('.tp-card').forEach(c => { const sorted = c.__p; if (sorted) fillArr(c, sorted, c.classList.contains('on')); });
+    }, 30000);
     f.onsubmit = async e => {
       e.preventDefault();
       list.innerHTML = '<div class="loading">⏳ 길 찾는 중…</div>';
@@ -308,7 +410,11 @@
         subwayPaths(A, B).catch(() => []),
       ]);
       const w = walkOnly(A, B);
-      results = [...sub, ...bus, ...(w ? [w] : [])];
+      const base = [...sub, ...bus, ...(w ? [w] : [])];
+      list.innerHTML = '<div class="loading">⏳ 버스+지하철 경로도 찾는 중…</div>';
+      const combo = await comboPaths(A, B, base.length ? Math.min(...base.map(p => p.total)) : 0).catch(() => []);
+      const seen = new Set();
+      results = [...base, ...combo].filter(p => !seen.has(p.key) && seen.add(p.key));
       tab = 'all';
       if (!results.length) { list.innerHTML = `<div class="msg err">⚠ 경로를 찾지 못했어요.${results.err ? ' ' + esc(results.err.message) : ''}</div>`; return; }
       show();
