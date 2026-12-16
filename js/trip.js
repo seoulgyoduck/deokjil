@@ -459,6 +459,49 @@
     </article>`;
   }
 
+  /* 서버(버스+지하철) 경로의 지하철 구간엔 지나는 역 목록이 없어서 노선도 그래프로 채워요(승강장 방면·실시간 열차·빠른하차에 씀) */
+  const nrmSt = s => String(s || '').replace(/\(.*?\)/g, '').replace(/\s/g, '').replace(/역$/, '');
+  async function fillSub(p) {
+    const need = (p.legs || []).filter(l => l.k === 'sub' && !l.nodes); if (!need.length) return;
+    const M = await metro().catch(() => null); if (!M || !window.MetroMap.findRoute) return;
+    const near = pt => M.nodes.filter(nd => nrmSt(nd.name) === nrmSt(pt.n) && dist(pt, ll(nd)) < 1500);
+    need.forEach(l => {
+      let best = null;
+      near(l.f).forEach(a => near(l.t).forEach(b => {
+        if (a === b) return;
+        const r = window.MetroMap.findRoute(a, b, 'xfer'); if (!r || r.legs.length !== 1) return;
+        if (!best || r.time < best.time) best = r;
+      }));
+      if (!best) return;
+      const g = best.legs[0];
+      Object.assign(l, { nm: g.line, color: g.color, toward: g.toward, nodes: g.nodes, stops: g.nodes.length - 1 });
+      if (l.alts) l.alts = [{ nm: g.line }];
+    });
+  }
+  /* 내릴 때·갈아탈 때 몇 호차 몇 번 문 (노선도 길찾기와 같은 자료: 서울교통공사 빠른하차 → 코레일 빠른 환승 → 계단·엘리베이터 가까운 문) */
+  async function legDoors(l, nx) {
+    const ML = window.MetroLive; if (!ML || !ML.exits || !l.nodes || l.nodes.length < 2) return null;
+    const last = l.nodes[l.nodes.length - 1].name, prev = l.nodes[l.nodes.length - 2].name, xf = !!(nx && nx.k === 'sub');
+    let after = '';
+    try { const L = (await ML.lines()).find(x => x.name === l.nm); if (L) { const nb = [...(ML.graphOf(L).get(last) || [])].filter(x => x !== prev); if (nb.length === 1) after = nb[0]; } } catch (e) { /* */ }
+    const [ex, rs] = await Promise.all([ML.exits(last).catch(() => []), ML.railStation(l.nm, last).catch(() => null)]);
+    const exArr = Array.isArray(ex) ? ex : [];
+    let doors = xf ? ML.doorsFor(exArr, l.nm, after, 'xf', nx.nm) : ML.doorsFor(exArr, l.nm, after, 'out'), src = '';
+    if (!doors.length && rs && xf && ML.xferDoors) doors = ML.xferDoors(rs, nx.nm, l.toward);
+    if (!doors.length && rs) { doors = ML.railDoors(rs, after).slice(0, 4); src = doors.length ? 'rail' : ''; }
+    return doors.length ? { doors, src, xf } : null;
+  }
+  function doorHtml(l, d) {
+    const d0 = d.doors[0], m = String(d0.door).match(/(\d+)\D+(\d+)/) || String(d0.door).match(/(\d+)/);
+    const car = m ? +m[1] : 0, n = Math.max((window.MetroLive.CARS || {})[l.nm] || 10, car);
+    const what = (d0.pos || d0.fac || '').replace(/^[^\p{L}\d]+/u, '');
+    return `<div class="jr-door"><div class="jr-cap">${d.xf ? '갈아탈 때' : '내릴 때'}</div>
+      <div class="jr-big">${car ? `${car}호차 · 문 ${esc(d0.door)}` : `문 ${esc(d0.door)}`}</div>
+      ${car ? `<div class="jr-cars" aria-hidden="true">${Array.from({ length: n }, (_, k) => `<i${k + 1 === car ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}
+      ${what ? `<div class="jr-note">${esc(what)}${d.src ? ' 가까운 칸' : ''}</div>` : ''}
+      ${d.doors.length > 1 ? `<div class="jr-more">${d.doors.slice(1).map(o => `<span>문 <b>${esc(o.door)}</b>${o.pos || o.fac ? ' ' + esc((o.pos || o.fac).replace(/^[^\p{L}\d]+/u, '')) : ''}</span>`).join('')}</div>` : ''}</div>`;
+  }
+
   /* 고른 경로의 "지금 출발하면" 단계 카드 */
   let guideTok = 0;
   async function guide(p, box) {
@@ -483,6 +526,7 @@
           <li class="jr-step end" style="--lc:#8b95a1"><div class="jr-rail"><span class="jr-node">도</span></div><div class="jr-card"><div class="jr-top"><span class="jr-clock">${clk(t0, p.total)}</span><b class="jr-st">${esc(p.B.n)}</b> 도착</div></div></li></ol></div>`;
       return;
     }
+    await fillSub(p); if (!alive()) return;
     const rides = p.legs.filter(l => l.k !== 'walk');
     let t = p.walk1, first = true, h = '';
     h += `<li class="jr-step" style="--lc:#8b95a1"><div class="jr-rail"><span class="jr-node">출</span></div><div class="jr-card"><div class="jr-top"><span class="jr-clock">${clk(t0, 0)}</span><b class="jr-st">${esc(p.A.n)}</b> 출발</div></div></li>
@@ -500,7 +544,7 @@
       const live = isBus || (l.nodes && l.nodes[1] && window.MetroLive) ? `<div class="jr-sec"><div class="jr-cap">지금 오는 ${isBus ? '버스' : '열차'}</div><div data-lv="${i}"><div class="jr-train"><span>확인 중…</span></div></div></div>` : '';
       h += `<li class="jr-step" style="--lc:${esc(l.color)}"><div class="jr-rail"><span class="jr-node">${isBus ? '🚌' : esc(lineShort(l.nm).slice(0, 2))}</span></div>
         <div class="jr-card${dep <= p.walk1 + 3 ? ' now' : ''}"><div class="jr-top"><span class="jr-clock">${clk(t0, dep)}</span><b class="jr-st">${esc(l.f.n)}</b> ${badge}</div>
-          ${plat}${live}${ride}</div></li>`;
+          ${plat}${live}${ride}${!isBus && l.nodes ? `<div data-dr="${i}"></div>` : ''}</div></li>`;
     });
     const last = rides[rides.length - 1];
     h += `<li class="jr-walk"><div class="jr-rail"></div><div class="jr-wk">🚶 <b>${esc(p.B.n)}</b>까지 걸어서 ${p.walk2}분 <small>${walkM(last.t, p.B).toLocaleString()}m</small></div></li>
@@ -511,6 +555,13 @@
       <small class="hint">버스는 실시간 도착정보, 시각은 경로 정보로 어림한 값이에요.</small></div>`;
     box.querySelector('#tpRe').onclick = () => guide(p, box);
     box.querySelectorAll('[data-sinfo]').forEach(b => b.onclick = () => { const [ln, st] = b.dataset.sinfo.split('|'); window.MetroLive.openStationInfo([ln], st); });
+    // 빠른하차·빠른환승 문
+    p.legs.forEach(async (l, i) => {
+      const el = box.querySelector(`[data-dr="${i}"]`); if (!el) return;
+      const nx = p.legs.slice(i + 1).find(x => x.k !== 'walk');
+      const d = await legDoors(l, nx).catch(() => null); if (!alive() || !d) return;
+      el.innerHTML = doorHtml(l, d);
+    });
     // 실시간: 버스 도착 · 지하철 다음 열차
     p.legs.forEach(async (l, i) => {
       const el = box.querySelector(`[data-lv="${i}"]`); if (!el) return;
