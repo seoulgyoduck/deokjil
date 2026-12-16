@@ -1,5 +1,5 @@
 /* ==========================================================
-   bus.js — 수도권 버스 (#/bus) · 서울·경기·인천 통합 · 경기 협력: 경기버스 한눈에 (https://ggbusweb.rest/)
+   bus.js — 수도권 버스 (#/bus) · 서울·경기·인천 통합 · 경기 협력: 수도권버스 한눈에 (https://ggbusweb.rest/)
    버스 번호·정류장 검색(세 지역 한꺼번에), 노선 상세(운행시간·지도·정류장과 차량 위치), 정류장 도착정보, 즐겨찾기
    데이터: Supabase Edge Function — 경기 gg-bus(GBIS) · 서울·인천 capital-bus(서울시 버스정보시스템, 인천광역시 버스정보). 인증키는 서버에만 있어요.
    노선·정류장 ID: 경기는 그대로(예전 즐겨찾기 유지), 서울은 "s:", 인천은 "i:" 를 앞에 붙여요.
@@ -63,7 +63,7 @@
   const routeChip = r => `<span class="gb-num" style="--rc:${routeColor(r.type)}">${esc(r.number)}</span>`;
   const regBadge = id => { const g = regOf(id); return `<i class="gb-reg ${g}">${REG[g]}</i>`; };
   const SRC = {
-    g: `경기: 경기도 버스정보(GBIS) · 🤝 <a href="${PARTNER}" target="_blank" rel="noopener">경기버스 한눈에</a>와 함께 만들었어요`,
+    g: `경기: 경기도 버스정보(GBIS) · 🤝 <a href="${PARTNER}" target="_blank" rel="noopener">수도권버스 한눈에</a>와 함께 만들었어요`,
     s: '서울: 서울특별시 버스정보시스템(TOPIS)',
     i: '인천: 인천광역시 버스정보',
   };

@@ -1,9 +1,13 @@
 // 덕질역 — 수도권 버스 통합: 서울(서울시 버스정보시스템 ws.bus.go.kr) · 인천(인천광역시 버스정보, 공공데이터포털)
 // 경기는 원래 함수 gg-bus(GBIS)가 맡고, 이 함수는 서울·인천을 gg-bus 와 같은 응답 모양으로 돌려줘요.
-// · 인증키: 운영진 공공데이터포털 키 BUS_DATA_KEY 하나(서울 4개·인천 4개 API 활용신청). 경기 GBIS_SERVICE_KEY 는 협력 사이트 개발자 키라 여기선 쓰지 않아요.
+// · 인증키: 서울은 운영진 공공데이터포털 키 BUS_DATA_KEY. 인천은 경기와 같은 협력 사이트 '수도권버스 한눈에'(옛 경기버스 한눈에) 키 GBIS_SERVICE_KEY
+//   (그 키가 인증 오류면 BUS_DATA_KEY 로 한 번 더).
 // · 개발계정은 API마다 하루 1,000회 → 응답을 bus_cache 에 잠깐 저장해 같이 쓰고, bus_quota 로 하루 호출 수를 세요(v32).
 // · 주소: /functions/v1/capital-bus/{s|i}/routes?keyword=   /{r}/routes/:id/stations|info|line|vehicles
 //         /{r}/routes/:id/stations/:stationId/arrivals?order=   /{r}/stations?keyword=   /{r}/stations/:id/routes|arrivals   /status
+// · 서울 노선 검색·노선별 정류장·정류장 찾기·정류장 경유 노선은 서울 열린데이터광장 busRteInfo(노선별 경유 정류장, 약 8만 4천 줄)를
+//   7일마다 통째로 받아 DB 표 seoul_bus_stops·seoul_bus_routes(v52)에 넣고 거기서 읽어요(키 SEOUL_OPEN_KEY 또는 금고 seoul_open_key, 하루 제한 없음).
+//   표가 비었거나 못 찾으면 예전처럼 ws.bus.go.kr. 공공데이터포털 하루 1,000회는 실시간 도착·위치·노선 모양·첫막차에만 써요. /plaza = 상태(+?sync=1 강제 새로 받기)
 const SEOUL = "http://ws.bus.go.kr/api/rest/";
 const INCHEON = "https://apis.data.go.kr/6280000/";
 const TIMEOUT_MS = 10_000;
@@ -125,10 +129,20 @@ function xmlItems(s: string): Row[] {
   }
   return out;
 }
+const gbisKey = () => { const k = (Deno.env.get("GBIS_SERVICE_KEY") || "").trim(); try { return k.includes("%") ? decodeURIComponent(k) : k; } catch { return k; } };
+let iBad = 0;   // 수도권버스 한눈에 키가 인천 API에서 오류가 나면 10분 동안 BUS_DATA_KEY 만
 async function incheon(path: string, params: Record<string, string>): Promise<Row[]> {
-  if (!svcKey()) throw new ApiError(503, "KEY", "버스정보 인증키를 준비하고 있어요.");
+  const g = gbisKey(), useG = !!g && Date.now() - iBad > 10 * 60_000;
+  try { return await incheonWith(useG ? g : svcKey(), path, params); }
+  catch (e) {
+    if (useG && svcKey() && !(e instanceof ApiError && e.status === 429)) { iBad = Date.now(); console.error("incheon: GBIS key failed, fallback", e instanceof ApiError ? e.message : e); return await incheonWith(svcKey(), path, params); }
+    throw e;
+  }
+}
+async function incheonWith(key: string, path: string, params: Record<string, string>): Promise<Row[]> {
+  if (!key) throw new ApiError(503, "KEY", "버스정보 인증키를 준비하고 있어요.");
   const u = new URL(INCHEON + path);
-  u.searchParams.set("serviceKey", svcKey()); u.searchParams.set("pageNo", "1"); u.searchParams.set("numOfRows", params.numOfRows ?? "300");
+  u.searchParams.set("serviceKey", key); u.searchParams.set("pageNo", "1"); u.searchParams.set("numOfRows", params.numOfRows ?? "300");
   for (const [k, v] of Object.entries(params)) if (k !== "numOfRows") u.searchParams.set(k, v);
   const s = await get(u);
   const g = gatewayErr(s); if (g) throw g;
@@ -177,6 +191,127 @@ function iVeh(r: Row) {
     crowded: iCrowd(r.CONGESTION), tagless: null, model: null, lastBus: t(r.LASTBUSYN) === "1",
   };
 }
+
+/* ---------- 서울 열린데이터광장 (노선·정류장 고정 자료) ---------- */
+let seoulKey = "";
+async function plazaKey(): Promise<string> {
+  const e = (Deno.env.get("SEOUL_OPEN_KEY") ?? Deno.env.get("seoul_open_key") ?? "").trim();
+  if (e) return e;
+  if (seoulKey) return seoulKey;
+  try { const r = await db("rpc/seoul_open_key", { method: "POST", body: "{}" }); if (r.ok) seoulKey = String(await r.json() ?? "").trim(); } catch { /* */ }
+  return seoulKey;
+}
+async function plazaPage(key: string, a: number, b: number): Promise<{ rows: Row[]; total: number }> {
+  let last: unknown = null;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(`http://openapi.seoul.go.kr:8088/${encodeURIComponent(key)}/json/busRteInfo/${a}/${b}/`, { signal: AbortSignal.timeout(30_000) });
+      const d = await r.json() as Row, o = (d.busRteInfo ?? {}) as Row, res = (o.RESULT ?? d.RESULT ?? {}) as Row;
+      if (t(res.CODE) && t(res.CODE) !== "INFO-000") throw new Error("열린데이터광장 " + t(res.CODE) + " " + (t(res.MESSAGE) ?? ""));
+      return { rows: (o.row ?? []) as Row[], total: n(o.list_total_count) ?? 0 };
+    } catch (e) { last = e; await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); }
+  }
+  throw last;
+}
+const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => { const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r; return Math.sqrt(x * x + y * y) * 6371; };
+async function plazaSync() {
+  const key = await plazaKey(); if (!key) throw new ApiError(503, "KEY", "열린데이터광장 인증키가 없어요.");
+  const started = new Date().toISOString();
+  const first = await plazaPage(key, 1, 1000), total = first.total, rows = [...first.rows];
+  const pages: number[] = []; for (let a = 1001; a <= total; a += 1000) pages.push(a);
+  let i = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => { while (i < pages.length) { const a = pages[i++]; rows.push(...(await plazaPage(key, a, a + 999)).rows); } }));
+  if (rows.length < total * 0.95) throw new Error(`열린데이터광장 일부만 받음 ${rows.length}/${total}`);
+  const seenKey = new Set<string>();   // 원본에 같은 줄이 두 번씩 들어 있어요
+  const stops = rows.filter((r) => { const k = t(r.ROUTE_ID) + ":" + t(r.SN); if (seenKey.has(k)) return false; seenKey.add(k); return true; }).map((r) => ({ route_id: t(r.ROUTE_ID) ?? "", sn: n(r.SN) ?? 0, node_id: t(r.NODE_ID), ars_id: t(r.ARS_ID), name: t(r.STATION_NM), lng: n(r.XCRD), lat: n(r.YCRD), synced_at: started, _nm: t(r.RTE_NM) ?? "" })).filter((r) => r.route_id && r.sn);
+  const by = new Map<string, typeof stops>();
+  for (const s of stops) (by.get(s.route_id) ?? by.set(s.route_id, []).get(s.route_id)!).push(s);
+  const routes = [...by].map(([id, l]) => {
+    l.sort((a, b) => a.sn - b.sn);
+    const f = l[0], e = l[l.length - 1], has = (x: { lat: number | null; lng: number | null }) => x.lat != null && x.lng != null;
+    let turn = e;
+    if (has(f) && has(e) && km(f as { lat: number; lng: number }, e as { lat: number; lng: number }) < 0.6) {
+      let best = -1; for (const x of l) if (has(x)) { const d = km(f as { lat: number; lng: number }, x as { lat: number; lng: number }); if (d > best) { best = d; turn = x; } }
+    }
+    return { route_id: id, rte_nm: f._nm, n: l.length, start_nm: f.name, end_nm: turn.name, turn_sn: turn.sn, synced_at: started };
+  });
+  const put = async (table: string, conflict: string, list: Row[]) => {
+    for (let k = 0; k < list.length; k += 4000) {
+      const r = await db(`${table}?on_conflict=${conflict}`, { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(list.slice(k, k + 4000)) });
+      if (!r.ok) throw new Error(table + " 저장 실패 " + r.status + " " + (await r.text()).slice(0, 200));
+    }
+  };
+  await put("seoul_bus_stops", "route_id,sn", stops.map(({ _nm, ...x }) => x));
+  await put("seoul_bus_routes", "route_id", routes);
+  await db(`seoul_bus_stops?synced_at=lt.${encodeURIComponent(started)}`, { method: "DELETE" });
+  await db(`seoul_bus_routes?synced_at=lt.${encodeURIComponent(started)}`, { method: "DELETE" });
+  await cacheSet("plaza:sync", { at: Date.now(), rows: stops.length, routes: routes.length });
+  plazaOk = { at: Date.now(), ok: true };
+  return { rows: stops.length, routes: routes.length };
+}
+let plazaOk = { at: 0, ok: false }, plazaRun: Promise<unknown> | null = null;
+/* 표가 있으면 true. 7일 지났으면 뒤에서 새로 받기(10분 잠금) */
+async function plazaReady(): Promise<boolean> {
+  if (Date.now() - plazaOk.at < 10 * 60_000) return plazaOk.ok;
+  const c = await cacheGet("plaza:sync"), lock = await cacheGet("plaza:lock");
+  const ok = !!c && Number((c.data as Row)?.rows ?? 0) > 1000;
+  plazaOk = { at: Date.now(), ok };
+  const old = !c || Date.now() - c.at > 7 * 86400_000, locked = !!lock && Date.now() - lock.at < 10 * 60_000;
+  if (old && !locked && !plazaRun) {
+    await cacheSet("plaza:lock", { by: "auto" });
+    plazaRun = plazaSync().catch((e) => { console.error("plaza sync", e); cacheSet("plaza:error", { message: String(e).slice(0, 300) }); }).finally(() => { plazaRun = null; });
+    // deno-lint-ignore no-explicit-any
+    try { (globalThis as any).EdgeRuntime?.waitUntil(plazaRun); } catch { /* */ }
+  }
+  return ok;
+}
+const pq = async (path: string): Promise<Row[]> => { const r = await db(path); if (!r.ok) throw new Error("db " + r.status); return await r.json() as Row[]; };
+const like = (q: string) => encodeURIComponent("*" + q.replace(/[*,()%]/g, "") + "*");
+/* 서울 노선 종류는 번호로 어림해요(정확한 종류·회사는 노선 정보 /info 에서) */
+function guessType(nm: string) {
+  if (/^새벽/.test(nm)) return "서울 새벽버스";
+  if (/^N/.test(nm)) return "서울 심야버스";
+  if (/^60\d\d$/.test(nm)) return "서울 공항버스";
+  if (/^9\d{3}$|^M/.test(nm)) return "서울 광역버스";
+  if (/^[가-힣]/.test(nm)) return "서울 마을버스";
+  if (/^0\d[A-Z]?$|^\d{2}$/.test(nm)) return "서울 순환버스";
+  if (/^\d{4}(-\d)?$/.test(nm)) return "서울 지선버스";
+  if (/^\d{3}(-\d)?$/.test(nm)) return "서울 간선버스";
+  return "서울 버스";
+}
+const plazaRoute = (r: Row) => ({ id: "s:" + t(r.route_id), number: t(r.rte_nm) ?? "?", type: guessType(t(r.rte_nm) ?? ""), start: t(r.start_nm) ?? unknown, end: t(r.end_nm) ?? unknown, region: "서울", company: unknown });
+const P = {
+  async routes(q: string) {
+    const rows = await pq(`seoul_bus_routes?rte_nm=ilike.${like(q)}&select=route_id,rte_nm,start_nm,end_nm&limit=80`);
+    const k = (r: Row) => { const nm = t(r.rte_nm) ?? ""; return nm === q ? 0 : nm.startsWith(q) ? 1 : 2; };
+    return rows.sort((a, b) => k(a) - k(b) || (t(a.rte_nm) ?? "").length - (t(b.rte_nm) ?? "").length || String(a.rte_nm).localeCompare(String(b.rte_nm))).map(plazaRoute);
+  },
+  async stations(id: string) {
+    const [rows, rt] = await Promise.all([pq(`seoul_bus_stops?route_id=eq.${id}&select=sn,node_id,ars_id,name,lat,lng&order=sn`), pq(`seoul_bus_routes?route_id=eq.${id}&select=start_nm,end_nm,turn_sn`)]);
+    if (!rows.length) return null;
+    const r0 = rt[0] ?? {}, turn = n(r0.turn_sn) ?? 0;
+    return rows.map((r) => {
+      const sn = n(r.sn) ?? 0, ars = t(r.ars_id);
+      return { id: t(r.node_id) ?? "", name: t(r.name) ?? "?", order: sn, direction: (turn && sn > turn ? t(r0.start_nm) : t(r0.end_nm)) ?? unknown,
+        lat: n(r.lat), lng: n(r.lng), turn: sn === turn, shortId: ars && ars !== "0" ? ars : unknown, nonStop: false };
+    });
+  },
+  async stationSearch(q: string) {
+    const rows = await pq(`seoul_bus_stops?name=ilike.${like(q)}&select=ars_id,name,lat,lng&limit=2000`);
+    const seen = new Map<string, Row>();
+    for (const r of rows) { const a = t(r.ars_id); if (a && /^\d{5}$/.test(a) && !seen.has(a)) seen.set(a, r); }
+    const k = (r: Row) => { const nm = t(r.name) ?? ""; return nm === q ? 0 : nm.startsWith(q) ? 1 : 2; };
+    return [...seen.values()].sort((a, b) => k(a) - k(b) || String(a.name).localeCompare(String(b.name))).slice(0, 100)
+      .map((r) => ({ id: "s:" + t(r.ars_id), name: t(r.name) ?? "?", shortId: t(r.ars_id)!, region: "서울", lat: n(r.lat), lng: n(r.lng) }));
+  },
+  async stationRoutes(ars: string) {
+    const via = await pq(`seoul_bus_stops?ars_id=eq.${ars}&select=route_id`);
+    const ids = [...new Set(via.map((r) => t(r.route_id)).filter(Boolean))];
+    if (!ids.length) return null;
+    const rows = await pq(`seoul_bus_routes?route_id=in.(${ids.join(",")})&select=route_id,rte_nm,start_nm,end_nm`);
+    return rows.sort((a, b) => String(a.rte_nm).localeCompare(String(b.rte_nm), "ko", { numeric: true })).map(plazaRoute);
+  },
+};
 
 /* ---------- 서울 ---------- */
 const S = {
@@ -310,27 +445,45 @@ Deno.serve(async (req) => {
   const path = url.pathname.replace(/^.*?\/capital-bus/, "").replace(/\/+$/, "") || "/";
   const seg = path.split("/").filter(Boolean);
   try {
-    if (path === "/status") return json(200, { ok: true, configured: !!svcKey(), limit: DAILY_LIMIT });
+    if (path === "/status") return json(200, { ok: true, configured: !!svcKey(), incheonKey: gbisKey() ? (Date.now() - iBad > 10 * 60_000 ? "gbis" : "gbis→bus_data(오류)") : "bus_data", limit: DAILY_LIMIT });
+    if (path === "/plaza") {
+      if (url.searchParams.get("sync") === "1") {
+        const lock = await cacheGet("plaza:lock");
+        if (lock && Date.now() - lock.at < 10 * 60_000) return json(200, { ok: true, running: true });
+        await cacheSet("plaza:lock", { by: "manual" });
+        const r = await plazaSync().catch((e) => { cacheSet("plaza:error", { message: String(e).slice(0, 300) }); throw e; });
+        return json(200, { ok: true, ...r });
+      }
+      const [c, e] = await Promise.all([cacheGet("plaza:sync"), cacheGet("plaza:error")]);
+      return json(200, { ok: true, sync: c ? { ...(c.data as Row), at: new Date(c.at).toISOString() } : null, error: e ? { ...(e.data as Row), at: new Date(e.at).toISOString() } : null });
+    }
     if (limited(req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "anon")) throw new ApiError(429, "TOO_MANY", "요청이 너무 잦아요. 잠시 뒤에 다시 해 주세요.");
     const reg = seg[0];
     if (reg !== "s" && reg !== "i") throw new ApiError(404, "NOT_FOUND", "없는 주소예요.");
     const R = reg === "s" ? S : I, rest = seg.slice(1);
     const kw = (url.searchParams.get("keyword") ?? "").trim();
+    // 서울 고정 자료: 열린데이터광장 표가 있으면 거기서(호출 수 안 셈), 못 찾으면 예전 API
+    const plaza = reg === "s" && await plazaReady().catch(() => false);
+    const fromPlaza = async (field: string, load: () => Promise<unknown>) => {
+      if (!plaza) return null;
+      try { const d = await load(); if (d === null || (Array.isArray(d) && !d.length)) return null; return json(200, { ok: true, [field]: d, updatedAt: new Date().toISOString(), src: "plaza" }); }
+      catch (e) { console.error("plaza", e); return null; }
+    };
     const out = async (key: string, ttl: number, kind: string, field: string, load: () => Promise<unknown>) => {
       const c = await cached(`${reg}:${key}`, ttl, `${reg}:${kind}`, load);
       return json(200, { ok: true, [field]: c.data, updatedAt: new Date(c.at).toISOString(), stale: c.stale || undefined });
     };
     if (rest[0] === "routes" && rest.length === 1) {
       if (!kw || kw.length > 30) throw new ApiError(400, "INVALID_KEYWORD", "검색할 버스 번호를 입력해 주세요.");
-      return await out("rq:" + kw, TTL.search, "route", "routes", () => R.routes(kw));
+      return (await fromPlaza("routes", () => P.routes(kw))) ?? await out("rq:" + kw, TTL.search, "route", "routes", () => R.routes(kw));
     }
     if (rest[0] === "stations" && rest.length === 1) {
       if (!kw || kw.length > 30) throw new ApiError(400, "INVALID_KEYWORD", "검색할 정류장 이름을 입력해 주세요.");
-      return await out("sq:" + kw, TTL.search, "station", "stations", () => R.stationSearch(kw));
+      return (await fromPlaza("stations", () => P.stationSearch(kw))) ?? await out("sq:" + kw, TTL.search, "station", "stations", () => R.stationSearch(kw));
     }
     if (rest[0] === "routes" && rest.length >= 3) {
       const id = rest[1]; if (!ID.test(id)) throw new ApiError(400, "INVALID_ROUTE_ID", "올바른 노선 ID가 아니에요.");
-      if (rest.length === 3 && rest[2] === "stations") return await out("st:" + id, TTL.stations, "route", "stations", () => R.stations(id));
+      if (rest.length === 3 && rest[2] === "stations") return (await fromPlaza("stations", () => P.stations(id))) ?? await out("st:" + id, TTL.stations, "route", "stations", () => R.stations(id));
       if (rest.length === 3 && rest[2] === "info") return await out("in:" + id, TTL.info, "route", "schedule", () => R.info(id));
       if (rest.length === 3 && rest[2] === "line") return await out("ln:" + id, TTL.line, "route", "points", async () => reg === "s" ? S.line(id) : (await I.stations(id)).filter((s) => s.lat).map((s) => ({ sequence: s.order, lat: s.lat, lng: s.lng })));
       if (rest.length === 3 && rest[2] === "vehicles") return await out("vh:" + id, TTL.vehicles, "pos", "vehicles", () => R.vehicles(id));
@@ -341,7 +494,7 @@ Deno.serve(async (req) => {
       }
     }
     if (rest[0] === "stations" && rest.length === 3 && ID.test(rest[1])) {
-      if (rest[2] === "routes") return await out("sr:" + rest[1], TTL.stRoutes, "station", "routes", () => R.stationRoutes(rest[1]));
+      if (rest[2] === "routes") return (await fromPlaza("routes", () => P.stationRoutes(rest[1]))) ?? await out("sr:" + rest[1], TTL.stRoutes, "station", "routes", () => R.stationRoutes(rest[1]));
       if (rest[2] === "arrivals") return await out("sa:" + rest[1], TTL.stArr, "arr", "arrivals", () => R.stationArrivals(rest[1]));
     }
     throw new ApiError(404, "NOT_FOUND", "없는 주소예요.");

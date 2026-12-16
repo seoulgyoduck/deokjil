@@ -1,4 +1,4 @@
-// 덕질역 × 경기버스 한눈에 (https://ggbusweb.rest/) — 경기도 버스정보(GBIS) 서버
+// 덕질역 × 수도권버스 한눈에 (https://ggbusweb.rest/) — 경기도 버스정보(GBIS) 서버
 // 협력 사이트가 준 Express 서버(server/bus.ts)를 Supabase Edge Function(Deno)으로 옮겼어요.
 // · GBIS 인증키는 함수 비밀값(GBIS_SERVICE_KEY 또는 서비스별 GBIS_ROUTE/LOCATION/ARRIVAL/VEHICLE_SERVICE_KEY)에만 있고 브라우저로 보내지 않아요.
 // · 도착정보를 조회할 때마다 그 시점의 도착 예정 정보를 bus_arrival_history 표에 저장해요(v26_bus_history.sql). 실제 도착 기록이 아니에요.
