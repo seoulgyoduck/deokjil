@@ -95,9 +95,10 @@
   /* 운영사(K 코레일 차 / S 서울교통공사 차): 열린데이터광장 시각표 열차번호에 붙은 글자로 알아요.
      1호선 "K1902"·"S902", 3호선 "3002K"(글자 없으면 S), 4호선 "K4302"(글자 없으면 S). 1·3·4호선만, 숫자가 같은 열차가 K·S 둘 다면 모름 */
   const OP_LINES = { '1호선': '', '3호선': 'S', '4호선': 'S' };
-  const opOfTr = (line, tr) => !tr || !(line in OP_LINES) ? '' : /K/i.test(tr.no) ? 'K' : /S/i.test(tr.no) ? 'S' : OP_LINES[line];
+  // 1·3·4호선 말고도 레일포털 시각표 번호에 글자가 붙어 있으면(수인분당 "K6544" 등) 그 글자를 써요
+  const opOfTr = (line, tr) => !tr ? '' : /K/i.test(tr.no) ? 'K' : /S/i.test(tr.no) ? 'S' : (OP_LINES[line] || '');
   function opOf(T, line, no) {
-    if (!T || !no || !(line in OP_LINES)) return '';
+    if (!T || !no) return '';
     const one = tr => opOfTr(line, tr);
     no = String(no);
     if (/[KS]/i.test(no)) { const u = no.toUpperCase().replace(/^([A-Z]*)0+(?=\d)/, '$1'); if (T.byNo.has(u)) return one(T.byNo.get(u)); }
