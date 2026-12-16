@@ -1207,3 +1207,6 @@ body.xf-dragging .xf-drop{background:color-mix(in srgb,var(--brand) 14%,transpar
 [data-theme=dark] .sp-map{background:#1b1d22}
 .sp-map svg{width:100%;height:auto;display:block}.sp-md text{font-size:11px;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:3px;fill:#222}
 .sp-ranks{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}.sp-rk{padding:10px;border-radius:10px}.sp-rk h3{margin:0 0 6px}.sp-rank td{padding:4px 6px}
+
+/* 같은 선로를 쓰는 다른 노선 열차 표시(수인분당선 화면의 4호선 열차 등) */
+.mt-gl { display: inline-flex; align-items: center; justify-content: center; min-width: 15px; height: 15px; padding: 0 3px; margin-right: 3px; border-radius: 8px; background: var(--lc); color: #fff; font: 700 10px/1 Pretendard, sans-serif; font-style: normal; vertical-align: 1px; flex: none; }
