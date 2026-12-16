@@ -3,6 +3,10 @@
 //   getLocationInfo(장소 찾기) · getPathInfoByBus / BySubway / ByBusNSub(좌표 → 대중교통 경로)
 // · 인증키는 capital-bus 와 같은 운영진 공공데이터포털 키 BUS_DATA_KEY. 하루 1,000회라 bus_cache 에 저장하고 bus_quota 로 셈(종류 p:poi · p:bus · p:sub · p:mix)
 // · 주소: /functions/v1/trip/poi?q=   /path?sx&sy&ex&ey[&mode=bus] (경도·위도)   /status   /probe(인증키 값은 돌려주지 않고 응답 코드만)
+// · 실제 장소·도로명/지번 주소: /geo?q=[&lat&lng] — 카카오 로컬(비밀값 KAKAO_REST_KEY 가 있을 때만, 없으면 빈 목록). bus_cache 'g:' 7일
+//   OpenStreetMap Photon·Nominatim 은 클라우드 서버 주소를 403으로 막아서 화면(js/trip.js)이 브라우저에서 바로 불러요.
+// · 실제 길 모양: /walk?a=경도,위도&b=경도,위도 (걷는 길, FOSSGIS OSRM foot)  /drive?pts=경도,위도;… (버스 정류장 사이 찻길, 25점까지)
+//   bus_cache 'w:'·'d:' 30일. 공공데이터포털 호출 수와 상관없어요.
 const SEOUL = "http://ws.bus.go.kr/api/rest/pathinfo/";
 const TIMEOUT_MS = 12_000;
 const DAILY_LIMIT = Number(Deno.env.get("BUS_DAILY_LIMIT") ?? "0") || 950;
@@ -51,6 +55,61 @@ function cached(k: string, ttl: number, kind: string, load: () => Promise<unknow
   inflight.set(k, p);
   return p;
 }
+
+// 공공데이터포털 호출 수를 세지 않는 저장(OSM 쪽)
+function cachedFree(k: string, ttl: number, load: () => Promise<unknown>) {
+  if (inflight.has(k)) return inflight.get(k)!;
+  const p = (async () => {
+    const c = await cacheGet(k);
+    if (c && Date.now() - c.at < ttl * 1000) return c;
+    try { const data = await load(); if (!(Array.isArray(data) && !data.length)) await cacheSet(k, data); return { data, at: Date.now() }; }
+    catch (e) { if (c) return { ...c, stale: true }; throw e; }
+  })().finally(() => inflight.delete(k));
+  inflight.set(k, p);
+  return p;
+}
+
+/* ---------- 실제 장소·주소 찾기 ---------- */
+const UA = { "User-Agent": "deokjil.xyz-trip/1.0 (+https://deokjil.xyz)", "Accept-Language": "ko" };
+const getJson = async (u: string, headers: Record<string, string> = UA) => {
+  const r = await fetch(u, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!r.ok) throw new ApiError(502, "UPSTREAM", "장소 서버 응답 " + r.status);
+  return await r.json();
+};
+type Place = { n: string; addr: string; lat: number; lng: number; kind: string };
+const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+async function kakao(q: string, lat: number, lng: number): Promise<Place[]> {
+  const key = (Deno.env.get("KAKAO_REST_KEY") || "").trim(); if (!key) return [];
+  const h = { Authorization: "KakaoAK " + key };
+  const bias = Number.isFinite(lat) ? `&y=${lat}&x=${lng}&sort=accuracy` : "";
+  const [a, k] = await Promise.all([
+    getJson(`https://dapi.kakao.com/v2/local/search/address.json?size=10&query=${encodeURIComponent(q)}`, h).catch(() => null),
+    getJson(`https://dapi.kakao.com/v2/local/search/keyword.json?size=15${bias}&query=${encodeURIComponent(q)}`, h).catch(() => null),
+  ]);
+  const out: Place[] = [];
+  for (const d of arr((a as Row | null)?.documents)) {
+    const road = (d.road_address ?? null) as Row | null, jb = (d.address ?? null) as Row | null;
+    out.push({ n: t(road?.address_name) ?? t(d.address_name) ?? q, addr: t(jb?.address_name) ?? "", lat: n(d.y)!, lng: n(d.x)!, kind: "addr" });
+  }
+  for (const d of arr((k as Row | null)?.documents)) out.push({ n: t(d.place_name) ?? "", addr: t(d.road_address_name) ?? t(d.address_name) ?? "", lat: n(d.y)!, lng: n(d.x)!, kind: "place" });
+  return out.filter((p) => p.n && Number.isFinite(p.lat) && Number.isFinite(p.lng));
+}
+async function geo(q: string, lat: number, lng: number): Promise<Place[]> {
+  const seen = new Set<string>();
+  return (await kakao(q, lat, lng)).filter((p) => { const k = p.n + "@" + p.lat.toFixed(3) + "," + p.lng.toFixed(3); if (seen.has(k)) return false; seen.add(k); return true; })
+    .map((p) => ({ ...p, lat: r6(p.lat), lng: r6(p.lng) })).slice(0, 15);
+}
+
+/* ---------- 실제 길 모양 (OSRM) ---------- */
+const OSRM = { foot: "https://routing.openstreetmap.de/routed-foot/route/v1/driving/", car: "https://routing.openstreetmap.de/routed-car/route/v1/driving/" };
+const ll5 = (v: number) => Math.round(v * 1e5) / 1e5;
+async function osrm(kind: "foot" | "car", pts: number[][]) {
+  const d = await getJson(OSRM[kind] + pts.map((p) => `${p[0]},${p[1]}`).join(";") + "?overview=full&geometries=geojson") as Row;
+  const r = arr(d.routes)[0]; if (!r || t(d.code) !== "Ok") throw new ApiError(404, "NO_ROUTE", "길을 찾지 못했어요.");
+  const c = (((r.geometry ?? {}) as Row).coordinates ?? []) as number[][];
+  return { pts: c.map((p) => [ll5(p[1]), ll5(p[0])]), m: Math.round(n(r.distance) ?? 0), s: Math.round(n(r.duration) ?? 0) };
+}
+const parsePts = (s: string) => s.split(";").map((x) => x.split(",").map(Number)).filter((p) => p.length === 2 && inKorea(p[0], p[1]));
 
 /* ---------- 부르기 ---------- */
 async function raw(op: string, params: Record<string, string>): Promise<{ code: string; msg: string; items: Row[]; body?: string }> {
@@ -102,7 +161,7 @@ const hits = new Map<string, number[]>();
 function limited(ip: string) {
   const now = Date.now(), l = (hits.get(ip) ?? []).filter((x) => now - x < 60_000);
   l.push(now); hits.set(ip, l); if (hits.size > 5000) hits.clear();
-  return l.length > 40;
+  return l.length > 120;
 }
 const inKorea = (x: number, y: number) => x > 124 && x < 132 && y > 33 && y < 39;
 
@@ -130,6 +189,28 @@ Deno.serve(async (req) => {
       const c = await cached("p:poi:" + q, 7 * 86400, "p:poi", async () =>
         (await call("getLocationInfo", { stSrch: q })).map((r) => ({ n: t(r.poiNm), lng: n(r.gpsX), lat: n(r.gpsY) })).filter((r) => r.n && r.lat && r.lng).slice(0, 30));
       return json(200, { ok: true, places: c.data, stale: c.stale || undefined });
+    }
+    if (path === "/geo") {
+      const q = (url.searchParams.get("q") ?? "").trim().replace(/\s+/g, " ");
+      if (!q || q.length > 60) throw new ApiError(400, "INVALID", "찾을 장소나 주소를 입력해 주세요.");
+      const lat = Number(url.searchParams.get("lat")), lng = Number(url.searchParams.get("lng"));
+      const ok = Number.isFinite(lat) && Number.isFinite(lng) && inKorea(lng, lat);
+      if (!(Deno.env.get("KAKAO_REST_KEY") || "").trim()) return json(200, { ok: true, places: [], src: "none" });
+      const c = await cachedFree(`g:${q}@${ok ? lat.toFixed(1) + "," + lng.toFixed(1) : ""}`, 7 * 86400, () => geo(q, ok ? lat : NaN, ok ? lng : NaN));
+      return json(200, { ok: true, places: c.data, src: (Deno.env.get("KAKAO_REST_KEY") ? "kakao" : "osm") });
+    }
+    if (path === "/walk") {
+      const a = parsePts(url.searchParams.get("a") ?? ""), b = parsePts(url.searchParams.get("b") ?? "");
+      if (a.length !== 1 || b.length !== 1) throw new ApiError(400, "INVALID", "좌표를 확인해 주세요.");
+      const P = [a[0], b[0]].map((p) => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]);
+      const c = await cachedFree("w:" + P.flat().join(","), 30 * 86400, () => osrm("foot", P));
+      return json(200, { ok: true, ...(c.data as Row) });
+    }
+    if (path === "/drive") {
+      const P = parsePts(url.searchParams.get("pts") ?? "").map((p) => [Math.round(p[0] * 1e4) / 1e4, Math.round(p[1] * 1e4) / 1e4]);
+      if (P.length < 2 || P.length > 25) throw new ApiError(400, "INVALID", "좌표를 확인해 주세요.");
+      const c = await cachedFree("d:" + P.flat().join(","), 30 * 86400, () => osrm("car", P));
+      return json(200, { ok: true, ...(c.data as Row) });
     }
     if (path === "/path") {
       const q = ["sx", "sy", "ex", "ey"].map((k) => Number(url.searchParams.get(k)));
