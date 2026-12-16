@@ -11,7 +11,10 @@
 // · 주소: /functions/v1/rail/timetable?line=4호선&day=8   /functions/v1/rail/congestion?line=4호선&station=사당   /functions/v1/rail/status
 const API = "https://openapi.kric.go.kr/openapi/";
 const TIMEOUT_MS = 10000;
-const DAILY_LIMIT = Number(Deno.env.get("KRIC_DAILY_LIMIT") ?? "0") || 9000;
+// 레일포털은 서비스별 호출 제한이 없어요(철도산업정보센터 안내, 2026-12). 세기만 하고 막지 않아요(KRIC_DAILY_LIMIT 를 넣으면 그만큼만).
+const DAILY_LIMIT = Number(Deno.env.get("KRIC_DAILY_LIMIT") ?? "0") || 1000000000;
+// 시각표 말고는 분기·반기마다 바뀌는 자료라 DB에 90일 저장해 한 번 받은 건 다시 안 불러요
+const KEEP_MS = 90 * 864e5;
 const STALE_DAYS = 14;
 // 이 시각 전에 열린데이터광장으로 만든 시각표는 레일포털로 한 번 다시 받아요
 const KRIC_SINCE = Date.parse("2026-12-16T05:00:00Z");
@@ -119,7 +122,7 @@ type Stin = { op: string; ln: string; cd: string; nm: string; ord: number; rout:
 const LN_GUESS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "A1", "AR", "B1", "D1", "E1", "G1", "GJ", "I1", "I2", "K1", "K2", "K3", "K4", "K5", "KK", "KS", "S1", "S2", "SB", "SH", "SL", "SU", "U1", "UI", "UL", "W1", "WS", "GP", "GG", "YI", "U", "E", "G", "K", "B", "A", "S", "I", "SS"];
 async function routes(): Promise<Stin[]> {
   const c = await cacheGet("routes");
-  if (c && Date.now() - c.at < 30 * 864e5 && Array.isArray(c.data) && c.data.length) return c.data as Stin[];
+  if (c && Date.now() - c.at < KEEP_MS && Array.isArray(c.data) && c.data.length) return c.data as Stin[];
   const conv = (r: Row): Stin => ({ op: s(r.railOprIsttCd), ln: s(r.lnCd), cd: s(r.stinCd), nm: s(r.stinNm), ord: Number(s(r.stinConsOrdr)) || 0, rout: s(r.routNm) });
   let all: Stin[] = [];
   try { all = (await kric("trainUseInfo/subwayRouteInfo", { mreaWideCd: "01" })).map(conv); } catch (e) { if (e instanceof ApiError && e.code !== "UPSTREAM") throw e; }
@@ -181,10 +184,10 @@ async function seoul(svc: string, a: number, b: number, args: string[], k = skey
   return { rows: (body?.row ?? []) as Row[], total: Number(body?.list_total_count) || 0 };
 }
 type SSt = { cd: string; nm: string; ln: string };
-/* 모든 역(약 800개)을 받아 LINE_NUM 묶음마다 사이트 노선과 역 이름 겹침으로 짝지어요 (30일 저장) */
+/* 모든 역(약 800개)을 받아 LINE_NUM 묶음마다 사이트 노선과 역 이름 겹침으로 짝지어요 (90일 저장) */
 async function seoulStations(): Promise<SSt[]> {
   const c = await cacheGet("seoul:stations");
-  if (c && Date.now() - c.at < 30 * 864e5 && Array.isArray(c.data) && c.data.length > 100) return c.data as SSt[];
+  if (c && Date.now() - c.at < KEEP_MS && Array.isArray(c.data) && c.data.length > 100) return c.data as SSt[];
   const out: SSt[] = [];
   for (let a = 1; a < 5000; a += 1000) {
     if ((await takeCalls(1)) < 1) throw new ApiError(429, "LIMIT", "오늘 호출 한도를 다 썼어요.");
@@ -269,7 +272,7 @@ async function buildKric(line: string, day: number, L: Line, ls: Line[]) {
   // trains[번호] = { x: 급행, s: [역번호, 도착초, 출발초, ...] }
   const trains: Record<string, { x?: 1; s: number[] }> = {};
   let ok = 0, fail = 0, exp = true;
-  await pool(mine, 6, async (st) => {
+  await pool(mine, 4, async (st) => {     // 매크로처럼 몰아 부르지 않게 4개씩
     let rows: Row[] = [];
     const p = { railOprIsttCd: st.op, dayCd: String(day), lnCd: st.ln, stinCd: st.cd };
     try { rows = await kric(exp ? "trainUseInfo/subwayTimetableExp" : "trainUseInfo/subwayTimetable", p); }
@@ -340,12 +343,12 @@ async function timetable(line: string, day: number) {
   return { ok: true, line, day, building, error: error || undefined, configured: !!(skey() || key()), builtAt: row?.built_at ?? null, data: row?.data ?? null };
 }
 
-/* ---------- 혼잡도 (서울교통공사 역만, 평일, 분기마다 측정) — 역마다 30일 저장 ---------- */
+/* ---------- 혼잡도 (서울교통공사 역만, 평일, 분기마다 측정) — 역마다 90일 저장 ---------- */
 async function congestion(line: string, station: string) {
   const ls = await lines(), L = ls.find((l) => l.name === line);
   if (!L || !stationsOf(L).includes(station)) throw new ApiError(400, "STATION", "이 노선에 없는 역이에요.");
   const k = `cong:${line}:${station}`, c = await cacheGet(k);
-  if (c && Date.now() - c.at < 30 * 864e5) return { ok: true, line, station, rows: c.data, fetchedAt: new Date(c.at).toISOString() };
+  if (c && Date.now() - c.at < KEEP_MS) return { ok: true, line, station, rows: c.data, fetchedAt: new Date(c.at).toISOString() };
   if (!key()) return { ok: true, line, station, rows: [], configured: false };
   const mine = mapLine(await routes(), ls, line).filter((x) => norm(x.nm) === norm(station) && x.op === "S1");
   const rows: Row[] = [];
@@ -358,7 +361,7 @@ async function congestion(line: string, station: string) {
   return { ok: true, line, station, rows, fetchedAt: new Date().toISOString() };
 }
 
-/* ---------- 역 정보 (편의·교통약자) — 역마다 30일 저장 ----------
+/* ---------- 역 정보 (편의·교통약자) — 역마다 90일 저장 ----------
    빠른하차(인접 계단·승강기 차량번호), 환승 거리, 화장실, 엘리베이터, 출구별 주요 시설. 운영사 상관없이 레일포털에 있는 역 모두 */
 const ST_OPS: [string, string][] = [
   ["transfer", "convenientInfo/stationTransferInfo"], ["stairCar", "vulnerableUserInfo/stationStairCarNumber"], ["elevCar", "vulnerableUserInfo/stationElevatorCarNumber"],
@@ -376,7 +379,7 @@ async function stationInfo(line: string, station: string) {
   const ls = await lines(), L = ls.find((l) => l.name === line);
   if (!L || !stationsOf(L).includes(station)) throw new ApiError(400, "STATION", "이 노선에 없는 역이에요.");
   const k = `stinfo:${line}:${station}`, c = await cacheGet(k);
-  if (c && Date.now() - c.at < 30 * 864e5) return { ok: true, line, station, ...(c.data as Row), fetchedAt: new Date(c.at).toISOString() };
+  if (c && Date.now() - c.at < KEEP_MS) return { ok: true, line, station, ...(c.data as Row), fetchedAt: new Date(c.at).toISOString() };
   if (!key()) return { ok: true, line, station, configured: false };
   const mine = mapLine(await routes(), ls, line).filter((x) => norm(x.nm) === norm(station)).slice(0, 2);
   if (!mine.length) return { ok: true, line, station, notFound: true };
