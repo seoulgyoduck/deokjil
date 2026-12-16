@@ -44,6 +44,7 @@
   // 서울 자료가 없는 역(코레일 등)은 레일포털(rail 함수 /station: 환승 칸·계단/엘리베이터 칸·화장실)을 먼저 받고 파일 자료로 채워요
   const kricStation = (line, st) => fn('rail', '/station' + q({ line, station: st }), 36e5).catch(() => null);
   async function railStation(line, st) {
+    st = kkey(st);   // '구룡역'처럼 끝에 역이 붙어 오면 레일포털에서 못 찾아요
     const [d, K] = await Promise.all([fn('station-info', '/station' + q({ line, station: st }), 36e5).catch(e => ({ err: e })), korail()]);
     const k = (K.st || {})[kkey(st)];
     const xferCar = k ? (k.xferCar || []).filter(r => sameLine(r.ln, line)) : [];
@@ -58,7 +59,7 @@
       transfer: kg ? kr.transfer || [] : [],
       // 방면이 적힌 파일 자료가 있으면 그걸(방면별로 고를 수 있어요), 없으면 레일포털 승강장별 자료
       stairCar: pick(k && k.stairCar, kg && kr.stairCar), elevCar: pick(k && k.elevCar, kg && kr.elevCar),
-      toilet: pick(kg && kr.toilet, k && mine(k.toilet)), elevator: k ? mine(k.elevator) : [], gate: k ? mine(k.gate) : [], xferCar, missing: [] };
+      toilet: pick(kg && kr.toilet, k && mine(k.toilet)), elevator: pick(k && mine(k.elevator), kg && kr.elevator), gate: k ? mine(k.gate) : [], xferCar, missing: [] };
     if (!r.toilet.length && !r.elevator.length && !r.gate.length && !xferCar.length && !r.stairCar.length && !r.elevCar.length && !r.transfer.length) return { ok: true, src: r.src, notFound: true };
     return r;
   }
@@ -259,6 +260,7 @@
       + `<div class="si-credit">자료 · ${seoul ? '서울 열린데이터광장(서울교통공사)' + (d.xferCar && d.xferCar.length ? ' · 국가철도공단' : '') : kor ? '국가철도공단(공공데이터포털)' : '레일포털(국가철도공단 철도산업정보센터)' + (d.elevator && d.elevator.length || d.xferCar && d.xferCar.length ? ' · 국가철도공단' : '')}</div></div>`;
   }
   async function openStationInfo(lines_, st) {
+    st = kkey(st);
     const W = window.Common && window.Common.openWin; if (!W) return;
     let Ls = []; try { Ls = await lines(); } catch (e) {}
     const col = l => (Ls.find(x => x.name === l) || {}).color || '#3182f6';

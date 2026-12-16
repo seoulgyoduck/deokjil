@@ -538,13 +538,13 @@
       const isBus = l.k === 'bus', alts = l.alts || [{ nm: l.nm, rid: l.rid }];
       const badge = isBus ? alts.map(a => { const u = busLink(a.rid), c = `<span class="mt-badge" style="--lc:${esc(busColor(a.nm))}">${esc(a.nm)}</span>`; return u ? `<a href="${u}">${c}</a>` : c; }).join(' ')
         : `<span class="mt-badge" style="--lc:${esc(l.color)}">${esc(l.nm)}</span>`;
-      const plat = !isBus && l.nodes && l.nodes[1] ? `<div class="jr-plat"><div class="jr-cap">승강장에는 이렇게 보여요</div><div class="jr-dir">${esc(l.toward || l.nodes[1].name)} 방면</div><div class="jr-nx">다음 역 <span class="jr-sta">${esc(l.nodes[1].name)}</span></div>${window.MetroLive ? `<button type="button" class="jr-info" data-sinfo="${esc(l.nm)}|${esc(l.f.n)}" title="${esc(l.f.n)}역 정보">ⓘ</button>` : ''}</div>` : '';
+      const plat = !isBus && l.nodes && l.nodes[1] ? `<div class="jr-plat"><div class="jr-cap">승강장에는 이렇게 보여요</div><div class="jr-dir">${esc(l.toward || l.nodes[1].name)} 방면</div><div class="jr-nx">다음 역 <span class="jr-sta">${esc(l.nodes[1].name)}</span></div>${window.MetroLive ? `<button type="button" class="jr-info" data-sinfo="${esc(l.nm)}|${esc(l.nodes[0].name)}" title="${esc(l.nodes[0].name)}역 정보">ⓘ</button>` : ''}</div>` : '';
       const ride = l.nodes ? `<details class="jr-ride"><summary><b>${l.stops}개 역 · ${l.min}분 승차</b><span>${esc(l.t.n)} ${clk(t0, arr)} 도착</span></summary><ol class="jr-stops">${l.nodes.map((n, k) => `<li${k === 0 || k === l.nodes.length - 1 ? ' class="ed"' : ''}>${esc(n.name)}</li>`).join('')}</ol></details>`
         : `<div class="jr-ride tp-ride"><b>약 ${l.min}분 ${isBus ? '버스' : '전철'} 승차</b><span>${esc(l.t.n)} ${clk(t0, arr)} ${isBus ? '하차' : '도착'}</span></div>`;
       const live = isBus || (l.nodes && l.nodes[1] && window.MetroLive) ? `<div class="jr-sec"><div class="jr-cap">지금 오는 ${isBus ? '버스' : '열차'}</div><div data-lv="${i}"><div class="jr-train"><span>확인 중…</span></div></div></div>` : '';
       h += `<li class="jr-step" style="--lc:${esc(l.color)}"><div class="jr-rail"><span class="jr-node">${isBus ? '🚌' : esc(lineShort(l.nm).slice(0, 2))}</span></div>
         <div class="jr-card${dep <= p.walk1 + 3 ? ' now' : ''}"><div class="jr-top"><span class="jr-clock">${clk(t0, dep)}</span><b class="jr-st">${esc(l.f.n)}</b> ${badge}</div>
-          ${plat}${live}${ride}${!isBus && l.nodes ? `<div data-dr="${i}"></div>` : ''}</div></li>`;
+          ${plat}${live}${ride}${!isBus && l.nodes ? `<div data-dr="${i}"></div>` : ''}${!isBus && l.nodes && window.MetroLive ? (() => { const al = l.nodes[l.nodes.length - 1].name; return `<button type="button" class="jr-link" data-sinfo="${esc(l.nm)}|${esc(al)}">${esc(al)}역 화장실·엘리베이터 ›</button>`; })() : ''}</div></li>`;
     });
     const last = rides[rides.length - 1];
     h += `<li class="jr-walk"><div class="jr-rail"></div><div class="jr-wk">🚶 <b>${esc(p.B.n)}</b>까지 걸어서 ${p.walk2}분 <small>${walkM(last.t, p.B).toLocaleString()}m</small></div></li>
