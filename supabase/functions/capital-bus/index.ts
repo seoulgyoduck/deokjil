@@ -108,6 +108,7 @@ async function seoul(path: string, params: Record<string, string>): Promise<Row[
   const s = await get(u);
   let d: Row;
   try { d = JSON.parse(s); } catch { throw gatewayErr(s) ?? new ApiError(502, "UPSTREAM", "서울 버스정보 응답을 읽지 못했어요."); }
+  if (!d.msgHeader && (d.status === 401 || d.error)) throw new ApiError(503, "KEY", "서울 버스정보: 이 API는 인증키에 활용신청이 안 돼 있어요. (" + (t(d.message) ?? t(d.error) ?? "401") + ")");
   const h = (d.msgHeader ?? {}) as Row, code = t(h.headerCd) ?? "0";
   if (code === "4") return [];
   if (code === "7" || code === "8" || code === "30") throw new ApiError(503, "KEY", "서울 버스정보 인증키를 확인해 주세요. (" + (t(h.headerMsg) ?? code) + ")");
@@ -313,6 +314,28 @@ const P = {
   },
 };
 
+/* 서울 정류장 도착: 지나는 노선마다 노선별 도착(arrive/getArrInfoByRoute, 노선 페이지·길찾기와 같은 20초 저장값을 같이 씀) */
+async function plazaStationArr(ars: string) {
+  const via = await pq(`seoul_bus_stops?ars_id=eq.${ars}&select=route_id,sn,node_id`);
+  if (!via.length) return null;
+  const ids = [...new Set(via.map((r) => t(r.route_id)).filter(Boolean))];
+  const rts = await pq(`seoul_bus_routes?route_id=in.(${ids.join(",")})&select=route_id,rte_nm,start_nm,end_nm,turn_sn`);
+  const RT = new Map(rts.map((r) => [t(r.route_id), r]));
+  const res = await Promise.all(via.slice(0, 30).map(async (v) => {
+    const id = t(v.route_id)!, st = t(v.node_id), sn = n(v.sn) ?? 0, r = RT.get(id) ?? {};
+    if (!st || !ID.test(st) || !ID.test(id)) return null;
+    const turn = n(r.turn_sn) ?? 0, base = { routeId: "s:" + id, number: t(r.rte_nm) ?? "?", type: guessType(t(r.rte_nm) ?? ""), destination: (turn && sn > turn ? t(r.start_nm) : t(r.end_nm)) ?? unknown, next: null, stationId: st, stationOrder: sn };
+    try {
+      const c = await cached(`s:ar:${id}:${st}:${sn}`, TTL.arrival, "s:arr", () => S.arrival(id, st, String(sn)));
+      const a = (c.data ?? null) as Row | null;
+      return { ...base, first: a?.first ?? null, second: a?.second ?? null, message: a && !a.first ? t(a.status) : null };
+    } catch { return { ...base, first: null, second: null, message: null }; }
+  }));
+  const l = res.filter(Boolean) as Row[];
+  const sec = (x: Row) => ((x.first as Row | null)?.predictSeconds as number | undefined) ?? 1e9;
+  return l.sort((a, b) => sec(a) - sec(b) || String(a.number).localeCompare(String(b.number), "ko", { numeric: true }));
+}
+
 /* ---------- 서울 ---------- */
 const S = {
   async routes(q: string) {
@@ -495,7 +518,11 @@ Deno.serve(async (req) => {
     }
     if (rest[0] === "stations" && rest.length === 3 && ID.test(rest[1])) {
       if (rest[2] === "routes") return (await fromPlaza("routes", () => P.stationRoutes(rest[1]))) ?? await out("sr:" + rest[1], TTL.stRoutes, "station", "routes", () => R.stationRoutes(rest[1]));
-      if (rest[2] === "arrivals") return await out("sa:" + rest[1], TTL.stArr, "arr", "arrivals", () => R.stationArrivals(rest[1]));
+      if (rest[2] === "arrivals") {
+        // 서울 정류소정보조회(getStationByUid)는 운영진 키에 활용신청이 안 돼 있어서, 이 정류장을 지나는 노선(열린데이터광장 표)마다 노선별 도착을 모아요
+        if (reg === "s" && plaza) { const l = await plazaStationArr(rest[1]).catch((e) => { console.error("plaza arr", e); return null; }); if (l) return json(200, { ok: true, arrivals: l, updatedAt: new Date().toISOString(), src: "plaza" }); }
+        return await out("sa:" + rest[1], TTL.stArr, "arr", "arrivals", () => R.stationArrivals(rest[1]));
+      }
     }
     throw new ApiError(404, "NOT_FOUND", "없는 주소예요.");
   } catch (e) {
