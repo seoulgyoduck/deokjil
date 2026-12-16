@@ -41,16 +41,25 @@
   let KR = null;
   const korail = () => KR || (KR = fetch('data/korail-stinfo.json').then(r => r.ok ? r.json() : { st: {} }).catch(() => ({ st: {} })));
   const kkey = s => String(s || '').replace(/\(.*?\)|\s/g, '').replace(/역$/, '');
+  // 서울 자료가 없는 역(코레일 등)은 레일포털(rail 함수 /station: 환승 칸·계단/엘리베이터 칸·화장실)을 먼저 받고 파일 자료로 채워요
+  const kricStation = (line, st) => fn('rail', '/station' + q({ line, station: st }), 36e5).catch(() => null);
   async function railStation(line, st) {
     const [d, K] = await Promise.all([fn('station-info', '/station' + q({ line, station: st }), 36e5).catch(e => ({ err: e })), korail()]);
     const k = (K.st || {})[kkey(st)];
     const xferCar = k ? (k.xferCar || []).filter(r => sameLine(r.ln, line)) : [];
     const good = d && !d.err && !d.notFound && d.configured !== false;
     if (good) return xferCar.length ? { ...d, xferCar } : d;
-    if (!k) { if (d && d.err) throw d.err; return d; }
+    const kr = await kricStation(line, st);
+    const kg = kr && !kr.notFound && (kr.transfer || []).length + (kr.stairCar || []).length + (kr.elevCar || []).length + (kr.toilet || []).length > 0;
+    if (!k && !kg) { if (d && d.err) throw d.err; return d; }
     const mine = a => { const l = (a || []).filter(r => sameLine(r.ln, line)); return l.length ? l : (a || []); };
-    const r = { ok: true, line, station: st, src: 'korail', transfer: [], stairCar: k.stairCar || [], elevCar: k.elevCar || [], toilet: mine(k.toilet), elevator: mine(k.elevator), gate: mine(k.gate), xferCar, missing: [] };
-    if (!r.toilet.length && !r.elevator.length && !r.gate.length && !xferCar.length && !r.stairCar.length && !r.elevCar.length) return { ok: true, src: 'korail', notFound: true };
+    const pick = (a, b) => (a && a.length ? a : (b || []));
+    const r = { ok: true, line, station: st, src: kg ? 'kric' : 'korail',
+      transfer: kg ? kr.transfer || [] : [],
+      // 방면이 적힌 파일 자료가 있으면 그걸(방면별로 고를 수 있어요), 없으면 레일포털 승강장별 자료
+      stairCar: pick(k && k.stairCar, kg && kr.stairCar), elevCar: pick(k && k.elevCar, kg && kr.elevCar),
+      toilet: pick(kg && kr.toilet, k && mine(k.toilet)), elevator: k ? mine(k.elevator) : [], gate: k ? mine(k.gate) : [], xferCar, missing: [] };
+    if (!r.toilet.length && !r.elevator.length && !r.gate.length && !xferCar.length && !r.stairCar.length && !r.elevCar.length && !r.transfer.length) return { ok: true, src: r.src, notFound: true };
     return r;
   }
   /* 코레일 빠른 환승 문 → doorsFor 와 같은 모양 */
@@ -213,7 +222,7 @@
     const sec = (ic, t, body, cnt) => body ? `<section class="si-sec"><h4><span class="si-ic">${ic}</span>${t}${cnt ? `<small>${cnt}</small>` : ''}</h4>${body}</section>` : '';
     // 빠른하차: 방면별로 열차 칸을 그리고, 계단·엘리베이터 가까운 문을 칸 위에 표시
     const doorRows = [...(d.stairCar || []).map(r => ({ ...r, t: /에스컬/.test(r.kind || '') ? 'esc' : 'stair' })), ...(d.elevCar || []).map(r => ({ ...r, t: 'elv' }))]
-      .map(r => ({ car: parseInt(r.car) || 0, door: r.door, t: r.t, dir: String(r.kind || '').split('·').map(x => x.trim()).find(x => /방면/.test(x)) || '' })).filter(r => r.car);
+      .map(r => ({ car: parseInt(r.car) || 0, door: r.door, t: r.t, dir: String(r.kind || '').split('·').map(x => x.trim()).find(x => /방면/.test(x)) || (r.plf ? r.plf + '번 승강장' : '') })).filter(r => r.car);
     const byDir = new Map(); doorRows.forEach(r => (byDir.get(r.dir) || byDir.set(r.dir, []).get(r.dir)).push(r));
     const nCar = Math.max(CARS[o.line] || 0, ...doorRows.map(r => r.car), 4);
     const TN = { stair: '계단', esc: '에스컬레이터', elv: '엘리베이터' };
@@ -247,7 +256,7 @@
       + sec('🚶', '출구별 주요 시설', gt && `<ul class="si-list">${gt}</ul>`);
     return `<div class="si" style="--lc:${esc(lc)}">${html || '<div class="si-empty">이 역은 등록된 편의 정보가 없어요.</div>'}`
       + (d.missing && d.missing.length ? `<div class="hint">레일포털에서 아직 활용신청하지 않은 정보: ${d.missing.map(m => NM[m] || m).join(', ')}</div>` : '')
-      + `<div class="si-credit">자료 · ${seoul ? '서울 열린데이터광장(서울교통공사)' + (d.xferCar && d.xferCar.length ? ' · 국가철도공단' : '') : kor ? '국가철도공단(공공데이터포털)' : '레일포털(국가철도공단 철도산업정보센터)'}</div></div>`;
+      + `<div class="si-credit">자료 · ${seoul ? '서울 열린데이터광장(서울교통공사)' + (d.xferCar && d.xferCar.length ? ' · 국가철도공단' : '') : kor ? '국가철도공단(공공데이터포털)' : '레일포털(국가철도공단 철도산업정보센터)' + (d.elevator && d.elevator.length || d.xferCar && d.xferCar.length ? ' · 국가철도공단' : '')}</div></div>`;
   }
   async function openStationInfo(lines_, st) {
     const W = window.Common && window.Common.openWin; if (!W) return;
