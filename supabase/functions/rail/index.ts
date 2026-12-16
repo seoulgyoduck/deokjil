@@ -1,6 +1,7 @@
 // 덕질역 — 수도권 전철 열차 시각표 · 혼잡도
-// · 시각표: 서울 열린데이터광장(SearchSTNBySubwayLineInfo 역 코드 + SearchSTNTimeTableByIDService 역별 시각표)
-//   키는 함수 비밀값 SEOUL_OPEN_KEY → 없으면 DB 금고 'seoul_open_key'(v51 seoul_open_key()). 이 키가 없을 때만 레일포털로 받아요.
+// · 시각표: 레일포털(subwayTimetableExp, 2026-12-16부터 키 정상)이 먼저. 레일포털 키가 없거나 실패하면
+//   서울 열린데이터광장(SearchSTNBySubwayLineInfo 역 코드 + SearchSTNTimeTableByIDService 역별 시각표,
+//   키는 함수 비밀값 SEOUL_OPEN_KEY → 없으면 DB 금고 'seoul_open_key'(v51 seoul_open_key())).
 // · 혼잡도·역 정보는 레일포털(국가철도공단 철도산업정보센터 Open API)
 // · 인증키는 함수 비밀값 KRIC_SERVICE_KEY 에만 있어요(브라우저로 보내지 않아요).
 // · 시각표는 노선 × 요일(7 토 · 8 평일 · 9 휴일)마다 한 번 받아 DB(rail_timetable)에 저장하고 모두가 같이 봐요.
@@ -12,6 +13,8 @@ const API = "https://openapi.kric.go.kr/openapi/";
 const TIMEOUT_MS = 10000;
 const DAILY_LIMIT = Number(Deno.env.get("KRIC_DAILY_LIMIT") ?? "0") || 9000;
 const STALE_DAYS = 14;
+// 이 시각 전에 열린데이터광장으로 만든 시각표는 레일포털로 한 번 다시 받아요
+const KRIC_SINCE = Date.parse("2026-12-16T05:00:00Z");
 const LINES_URL = Deno.env.get("METRO_LINES_URL") ?? "https://deokjil.xyz/data/metro-lines.json";
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -247,7 +250,16 @@ async function build(line: string, day: number) {
   const ls = await lines();
   const L = ls.find((l) => l.name === line);
   if (!L) throw new ApiError(400, "LINE", "모르는 노선이에요.");
-  if (skey()) { const r = await buildSeoul(line, day, L, ls); return save(line, day, stationsOf(L), r.trains, r.ok, r.fail, "seoul"); }
+  // 레일포털이 먼저(2026-12-16부터 키 정상), 안 되면 열린데이터광장
+  const viaSeoul = async () => { const r = await buildSeoul(line, day, L, ls); return save(line, day, stationsOf(L), r.trains, r.ok, r.fail, "seoul"); };
+  if (!key()) { if (skey()) return viaSeoul(); throw new ApiError(503, "KEY", "시각표 인증키가 없어요."); }
+  try { return await buildKric(line, day, L, ls); }
+  catch (e) {
+    if (skey() && !(e instanceof ApiError && e.code === "LIMIT")) { console.error("kric build failed, seoul fallback", e); return viaSeoul(); }
+    throw e;
+  }
+}
+async function buildKric(line: string, day: number, L: Line, ls: Line[]) {
   const all = await routes();
   const mine = mapLine(all, ls, line);
   if (!mine.length) throw new ApiError(502, "MAP", "레일포털 노선 구성에서 이 노선을 찾지 못했어요.");
@@ -307,7 +319,10 @@ async function timetable(line: string, day: number) {
   if (!(await lines()).some((l) => l.name === line)) throw new ApiError(400, "LINE", "모르는 노선이에요.");
   const r = await db(`rail_timetable?line=eq.${encodeURIComponent(line)}&day=eq.${day}&select=data,built_at,stations,trains`);
   const row = r.ok ? (await r.json() as Row[])[0] : undefined;
-  const stale = !row || Date.now() - Date.parse(String(row.built_at)) > STALE_DAYS * 864e5;
+  const built = row ? Date.parse(String(row.built_at)) : 0;
+  // 레일포털로 바꾸기 전에 열린데이터광장으로 만든 시각표는 한 번 새로 받아요
+  const oldSrc = !!row && key() !== "" && ((row.data ?? {}) as Row).src !== "kric" && built < KRIC_SINCE;
+  const stale = !row || oldSrc || Date.now() - built > STALE_DAYS * 864e5;
   let building = false, error = "";
   if (stale && (skey() || key())) {
     const k = `build:${line}:${day}`, c = await cacheGet(k);
