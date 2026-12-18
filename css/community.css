@@ -1235,6 +1235,7 @@ body.xf-dragging .xf-drop{background:color-mix(in srgb,var(--brand) 14%,transpar
 .fo-chain { margin: 4px 0 0; padding-left: 22px; display: grid; gap: 2px; font-size: 13px; }
 .fo-chain li { color: var(--ink2, #4e5968); }
 .fo-chain li b { color: var(--ink, #191f28); }
+.fo-chain li.fo-depot { list-style: none; counter-increment: list-item 0; margin: 4px 0 4px -22px; padding: 4px 10px; border: 1px dashed var(--line, #e5e8eb); border-radius: 8px; font-size: 12px; color: var(--ink3, #8b95a1); }
 .fo-chain li.rep b { color: var(--blue, #3182f6); }
 .fo-chain li.on { background: var(--blue-lt, #e8f3ff); border-radius: 6px; }
 .fo-chain em { font-style: normal; font-size: 11px; padding: 0 5px; border-radius: 5px; background: var(--blue, #3182f6); color: #fff; }

@@ -4,6 +4,7 @@
    · 운용 사슬: 시각표(RailTime)에서 종점에 도착한 열차를 같은 역에서 곧 출발하는 열차와 이어 "한 편성이 하루 동안 타는 열차들"을 만듦
        - 되돌아 가는 열차(다음 역 = 방금 지나온 역)는 2분 30초~1시간 뒤, 그대로 이어 가는 열차(2호선 성수 한 바퀴 등)는 10분 안
        - 운영사(K·S)가 같은 열차끼리만, 도착 순서대로 가장 먼저 출발하는 열차와 짝지음
+       - 그래도 남은 도착(러시 뒤 입고)은 같은 역에서 나중에 처음 나가는 열차(다음 러시 출고)와 들어간 순서대로 이음(15분~12시간, 약한 연결 🅿️ — 제보는 같은 러시 안 것을 먼저 따름)
    · 하루 배정: 제보(formation_reports) 하나가 그 운용 사슬 전체를 채움(가장 가까운 제보를 따름, 화면엔 "추정")
    화면: 🔎 검색(편성번호·열차번호·날짜) · ✍️ 제보(오늘~7일 전, v53) · 🕘 최근 등록 · 📋 편성표(노선별 명부·오늘 운행)
    실시간 지하철(js/metro.js)도 Formation.infer 로 제보 없는 열차의 편성을 채움
@@ -47,16 +48,30 @@
         next.set(a, b); prev.set(b, a); break;
       }
     });
+    // 2단계 — 입고·출고: 러시가 끝나면 종점(차량기지 옆)에서 들어가고 다음 러시에 같은 역에서 다시 나옴.
+    // 아직 이어지지 않은 도착(입고)을 같은 역에서 나중에 처음 출발하는(출고) 열차와 들어간 순서대로 이음(12시간 안, 약한 연결)
+    const weak = new Set(), heads = new Map();
+    trips.forEach(t => { if (!prev.has(t)) (heads.get(t.from) || heads.set(t.from, []).get(t.from)).push(t); });
+    heads.forEach(l => l.sort((a, b) => a.start - b.start));
+    trips.filter(a => !next.has(a)).sort((a, b) => a.end - b.end).forEach(a => {
+      const l = heads.get(a.term); if (!l) return;
+      const oa = op(a);
+      for (const b of l) {
+        const g = b.start - a.end; if (g < 900) continue; if (g > 12 * 3600) break;
+        if (prev.has(b) || op(b) !== oa) continue;
+        next.set(a, b); prev.set(b, a); weak.add(b); break;
+      }
+    });
     const list = [], byNo = new Map();
     trips.slice().sort((a, b) => a.start - b.start).forEach(t => {
       if (prev.has(t)) return;
       const ch = []; let x = t; while (x && ch.length < 80) { ch.push(x); x = next.get(x); }
       const id = list.length; list.push(ch); ch.forEach((y, i) => byNo.set(y.no, { id, i }));
     });
-    const r = { list, byNo }; DUTY.set(T, r); return r;
+    const r = { list, byNo, weak }; DUTY.set(T, r); return r;
   }
   const ttOf = (T, no) => (T && RT() ? RT().find(T, no) : null);
-  function chainOf(T, line, no) { const t = ttOf(T, no); if (!t) return null; const D = duties(T, line), p = D.byNo.get(t.no); return p ? { list: D.list[p.id], at: p.i, tt: t } : null; }
+  function chainOf(T, line, no) { const t = ttOf(T, no); if (!t) return null; const D = duties(T, line), p = D.byNo.get(t.no); return p ? { list: D.list[p.id], at: p.i, tt: t, weak: D.weak } : null; }
 
   /* 제보 → 열차마다 편성 { formation, carType, count, est, via } (시각표 열차번호 기준) */
   const INF = new WeakMap();
@@ -76,11 +91,15 @@
     const marks = new Map();
     per.forEach((l, no) => { const p = D.byNo.get(no); if (!p) return; (marks.get(p.id) || marks.set(p.id, []).get(p.id)).push({ i: p.i, no, b: best(l) }); });
     const map = new Map(), byFm = new Map();
-    marks.forEach((ms, id) => D.list[id].forEach((t, i) => {
-      let m = null; ms.forEach(x => { if (!m || Math.abs(x.i - i) < Math.abs(m.i - i) || (Math.abs(x.i - i) === Math.abs(m.i - i) && x.i < i)) m = x; });
-      const v = { ...m.b, est: m.i !== i, via: m.no, tt: t };
+    marks.forEach((ms, id) => { const ch = D.list[id], seg = []; let s = 0;
+      ch.forEach((t, i) => { if (i && D.weak && D.weak.has(t)) s++; seg.push(s); });
+      // 거리 = 입고·출고를 넘는 수 ×1000 + 열차 수 (같은 러시 안의 제보를 먼저 따름)
+      const dist = (x, i) => Math.abs(seg[x.i] - seg[i]) * 1000 + Math.abs(x.i - i);
+      ch.forEach((t, i) => {
+      let m = null; ms.forEach(x => { const a = dist(x, i), b = m ? dist(m, i) : 0; if (!m || a < b || (a === b && x.i < i)) m = x; });
+      const v = { ...m.b, est: m.i !== i, via: m.no, depot: seg[m.i] !== seg[i], tt: t };
       map.set(t.no, v); (byFm.get(m.b.key) || byFm.set(m.b.key, []).get(m.b.key)).push(v);
-    }));
+    }); });
     byFm.forEach(l => l.sort((a, b) => a.tt.start - b.tt.start));
     const r = { get: no => { const t = ttOf(T, no); return t ? map.get(t.no) || null : null; }, byFm, map };
     INF.set(T, { sig, r }); return r;
@@ -120,10 +139,12 @@
   const fmtT = iso => { try { return new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
   const tripTxt = t => `${esc(t.from)} ${hm(t.start)} → ${esc(t.term)} ${hm(t.end)}`;
   // 운용 사슬 그리기: 제보한 열차는 굵게, 지금 달리는 열차는 표시
-  function chainHtml(list, reported, date) {
+  function chainHtml(list, reported, date, weak) {
     const now = RT() && date === RT().serviceNow().date ? RT().serviceNow().sec : -1;
-    return `<ol class="fo-chain">${list.map(t => { const on = now >= t.start && now <= t.end, rep = reported.has(t.no);
-      return `<li class="${rep ? 'rep' : ''}${on ? ' on' : ''}"><b>${esc(nd(t.no))}</b>${t.x ? '<i class="fo-x">급</i>' : ''} <small>${tripTxt(t)}</small>${rep ? ' <em>제보</em>' : ''}${on ? ' <em class="on">운행 중</em>' : ''}</li>`; }).join('')}</ol>`;
+    const gapTxt = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ' ' + (m % 60) + '분' : ''}` : m + '분'; };
+    return `<ol class="fo-chain">${list.map((t, i) => { const on = now >= t.start && now <= t.end, rep = reported.has(t.no);
+      const dep = i && weak && weak.has(t) ? `<li class="fo-depot">🅿️ ${esc(t.from)}에서 입고 → 출고 (${gapTxt(t.start - list[i - 1].end)} 쉼, 이어 붙인 건 추정)</li>` : '';
+      return `${dep}<li class="${rep ? 'rep' : ''}${on ? ' on' : ''}"><b>${esc(nd(t.no))}</b>${t.x ? '<i class="fo-x">급</i>' : ''} <small>${tripTxt(t)}</small>${rep ? ' <em>제보</em>' : ''}${on ? ' <em class="on">운행 중</em>' : ''}</li>`; }).join('')}</ol>`;
   }
 
   /* ---------- 화면 ---------- */
@@ -191,9 +212,9 @@
           const im = inf ? imgOf(q.line, inf) : null;
           out += `<div class="panel raised fo-card">
             <div class="fo-hd">${badge(q.line)} <b>${esc(nd(ch.tt.no))}</b>번 열차 · ${esc(date)} ${esc(RT().DAY_NAME[dayOf(date)])} 시각표</div>
-            ${inf ? `<div class="fo-who">${im && !im.logo ? `<img src="${esc(im.src)}" alt="">` : ''}<div><b class="fo-no">${esc(inf.formation)}</b>편성 ${inf.est ? `<span class="fo-est" title="${esc(nd(inf.via))}번 열차 제보로 운용을 이어 추정">추정 · ${esc(nd(inf.via))}번 제보</span>` : `<span class="fo-ok">제보 ${inf.count}명</span>`}${im && im.type ? `<br><small>${esc(im.type)}</small>` : ''}</div></div>`
+            ${inf ? `<div class="fo-who">${im && !im.logo ? `<img src="${esc(im.src)}" alt="">` : ''}<div><b class="fo-no">${esc(inf.formation)}</b>편성 ${inf.est ? `<span class="fo-est" title="${esc(nd(inf.via))}번 열차 제보로 운용을 이어 추정${inf.depot ? ' (입고·출고를 넘어 이어서 덜 확실)' : ''}">${inf.depot ? '약한 ' : ''}추정 · ${esc(nd(inf.via))}번 제보</span>` : `<span class="fo-ok">제보 ${inf.count}명</span>`}${im && im.type ? `<br><small>${esc(im.type)}</small>` : ''}</div></div>`
               : `<div class="msg info">이 운용은 아직 제보가 없어요. <a href="#/formation/report/${encodeURIComponent(new URLSearchParams({ line: q.line, no: q.no, day: date }).toString())}">✍️ 제보하기</a></div>`}
-            <div class="sub-title"><span>같은 운용 (${ch.list.length}개 열차)</span></div>${chainHtml(ch.list, rep, date)}</div>`;
+            <div class="sub-title"><span>같은 운용 (${ch.list.length}개 열차)</span></div>${chainHtml(ch.list, rep, date, ch.weak)}</div>`;
         } else out += `<div class="msg info">${esc(q.line)} ${esc(RT().DAY_NAME[dayOf(date)])} 시각표에서 ${esc(q.no)}번 열차를 찾지 못했어요.</div>`;
       }
     }
@@ -207,7 +228,7 @@
       let chains = '';
       if (T) {
         const seen = new Set(), rep = new Set(nos.map(n => (ttOf(T, n) || {}).no).filter(Boolean));
-        nos.forEach(n => { const c = chainOf(T, f0.line, n); if (c && !seen.has(c.list[0].no)) { seen.add(c.list[0].no); chains += chainHtml(c.list, rep, f0.day); } });
+        nos.forEach(n => { const c = chainOf(T, f0.line, n); if (c && !seen.has(c.list[0].no)) { seen.add(c.list[0].no); chains += chainHtml(c.list, rep, f0.day, c.weak); } });
       }
       return `<div class="panel raised fo-card">
         <div class="fo-hd">${badge(f0.line)} ${esc(f0.day)} <a href="#/formation/search/${encodeURIComponent(new URLSearchParams({ fm: canon(f0.formation), line: f0.line, when: 'all' }).toString())}">기록 전체</a></div>
@@ -255,7 +276,7 @@
       const inf = infer(f.line.value, T, day).get(no), rep = new Set(day.map(x => (ttOf(T, x.trainNo) || {}).no).filter(Boolean));
       chBox.innerHTML = `<div class="panel raised fo-card"><div class="fo-hd">이 제보로 함께 채워지는 열차 (${ch.list.length}개)</div>
         ${inf ? `<div class="hint">지금은 <b>${esc(inf.formation)}</b>편성으로 ${inf.est ? `추정돼 있어요 (${esc(nd(inf.via))}번 제보).` : `${inf.count}명이 제보했어요.`}</div>` : ''}
-        ${chainHtml(ch.list, rep, f.day.value)}</div>`;
+        ${chainHtml(ch.list, rep, f.day.value, ch.weak)}</div>`;
     };
     fillRoster(); showPrev(); showChain();
     f.line.onchange = () => { store.set(LS, f.line.value); fillRoster(); showPrev(); showChain(); };
