@@ -14,6 +14,13 @@
   const kstDay = d => new Date((d ? d.getTime() : Date.now()) + 9 * 36e5).toISOString().slice(0, 10);
   const fmOut = r => ({ id: r.id, line: r.line, trainNo: r.train_no ?? r.trainNo, formation: r.formation, carType: r.car_type ?? r.carType ?? '', station: r.station || '', note: r.note || '',
     reporterId: r.reporter_id ?? r.reporterId, reporter: r.reporter_nick ?? r.reporter ?? '', day: r.day, created: r.created_at ?? r.created });
+  // 제보 날짜: 오늘~7일 전 (v53)
+  const fmDay = day => { const t = kstDay(); if (!day) return t; const lo = kstDay(new Date(Date.now() - 7 * 864e5)); if (day > t || day < lo) throw new Error('제보할 수 있는 날짜는 오늘부터 7일 전까지예요.'); return day; };
+  // 검색: { formation, trainNo, line, from, to } — 편성은 앞 글자(D·W 등)·대소문자 없이 맞춰요
+  const fmKey = s => String(s || '').toUpperCase().replace(/[\s-]/g, '').replace(/편성$/, '');
+  const fmMatch = (f, q) => (!q.line || f.line === q.line) && (!q.from || f.day >= q.from) && (!q.to || f.day <= q.to)
+    && (!q.formation || fmKey(f.formation).replace(/^[A-Z](?=\d{3}$)/, '') === fmKey(q.formation).replace(/^[A-Z](?=\d{3}$)/, '') || fmKey(f.formation) === fmKey(q.formation))
+    && (!q.trainNo || String(f.trainNo).replace(/^[A-Z]*0*/i, '') === String(q.trainNo).replace(/^[A-Z]*0*/i, ''));
   function checkFormation(d) {
     if (!/^[0-9A-Za-z]{2,8}$/.test(String(d.trainNo || ''))) throw new Error('열차번호를 확인해 주세요.');
     if (!/^[0-9A-Za-z가-힣 _-]{1,16}$/.test(String(d.formation || '').trim())) throw new Error('편성 번호는 16자 이내로 적어 주세요. (예: 451, 3x48)');
@@ -165,10 +172,13 @@
 
       async formationToday(line) { return db().formations.filter(f => f.line === line && f.day === kstDay()).slice().reverse().map(fmOut); },
       async formationHistory(line, formation) { return db().formations.filter(f => f.line === line && f.formation === formation).slice(-30).reverse().map(fmOut); },
+      async formationDay(line, day) { return db().formations.filter(f => f.line === line && f.day === day).slice().reverse().map(fmOut); },
+      async formationSearch(q) { return db().formations.filter(f => fmMatch(f, q)).slice(-300).reverse().map(fmOut); },
+      async formationRecent(n) { return db().formations.slice(-(n || 50)).reverse().map(fmOut); },
       async formationReport(d) {
         const m = needLogin(); checkFormation(d);
-        if (db().formations.some(f => f.reporterId === m.id && f.line === d.line && f.trainNo === d.trainNo && Date.now() - new Date(f.created) < 30 * 60e3)) throw new Error('이 열차는 조금 전에 제보했어요. 30분 뒤에 다시 할 수 있어요.');
-        const r = { id: X.uid(), line: d.line, trainNo: String(d.trainNo), formation: String(d.formation).trim(), carType: String(d.carType || '').trim(), station: d.station || '', note: String(d.note || '').trim(), reporterId: m.id, reporter: m.nick, day: kstDay(), created: new Date().toISOString() };
+        if (db().formations.some(f => f.reporterId === m.id && f.line === d.line && f.trainNo === d.trainNo && f.day === fmDay(d.day) && Date.now() - new Date(f.created) < 30 * 60e3)) throw new Error('이 열차는 조금 전에 제보했어요. 30분 뒤에 다시 할 수 있어요.');
+        const r = { id: X.uid(), line: d.line, trainNo: String(d.trainNo), formation: String(d.formation).trim(), carType: String(d.carType || '').trim(), station: d.station || '', note: String(d.note || '').trim(), reporterId: m.id, reporter: m.nick, day: fmDay(d.day), created: new Date().toISOString() };
         db().formations.push(r);
         const D = X.db(); D.pointLog = D.pointLog || [];
         if (D.pointLog.filter(x => x.userId === m.id && x.reason === 'formation' && kstDay(new Date(x.created)) === kstDay()).length < 10) {
@@ -328,9 +338,25 @@
         return r.data.map(fmOut);
       },
       async formationHistory(line, formation) { return ok(await sb.from('formation_reports').select('*').eq('line', line).eq('formation', formation).order('created_at', { ascending: false }).limit(30)).map(fmOut); },
+      async formationDay(line, day) {
+        const r = await sb.from('formation_reports').select('*').eq('line', line).eq('day', day).order('created_at', { ascending: false }).limit(1000);
+        if (r.error) { if (/formation_reports|schema cache|relation/i.test(r.error.message)) return []; throw err(r.error); }
+        return r.data.map(fmOut);
+      },
+      async formationSearch(q) {
+        let b = sb.from('formation_reports').select('*');
+        if (q.line) b = b.eq('line', q.line);
+        if (q.from) b = b.gte('day', q.from);
+        if (q.to) b = b.lte('day', q.to);
+        if (q.formation) { const k = fmKey(q.formation), d = k.replace(/^[A-Z](?=\d{3}$)/, ''); b = b.ilike('formation', '%' + d.replace(/[%_]/g, '') + '%'); }
+        if (q.trainNo) { const d = String(q.trainNo).replace(/^[A-Z]*0*/i, '').replace(/[%_]/g, ''); b = b.ilike('train_no', '%' + d); }
+        const r = ok(await b.order('created_at', { ascending: false }).limit(500)).map(fmOut);
+        return r.filter(f => fmMatch(f, q));
+      },
+      async formationRecent(n) { return ok(await sb.from('formation_reports').select('*').order('created_at', { ascending: false }).limit(n || 50)).map(fmOut); },
       async formationReport(d) {
         needLogin(); checkFormation(d);
-        const r = ok(await sb.rpc('report_formation', { p_line: d.line, p_train_no: String(d.trainNo), p_formation: String(d.formation).trim(), p_car_type: String(d.carType || ''), p_station: String(d.station || ''), p_note: String(d.note || '') }));
+        const r = ok(await sb.rpc('report_formation', { p_line: d.line, p_train_no: String(d.trainNo), p_formation: String(d.formation).trim(), p_car_type: String(d.carType || ''), p_station: String(d.station || ''), p_note: String(d.note || ''), ...(d.day ? { p_day: fmDay(d.day) } : {}) }));
         return fmOut(Array.isArray(r) ? r[0] : r);
       },
       async trainPassengers() {

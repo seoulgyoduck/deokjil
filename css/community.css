@@ -1210,3 +1210,47 @@ body.xf-dragging .xf-drop{background:color-mix(in srgb,var(--brand) 14%,transpar
 
 /* 같은 선로를 쓰는 다른 노선 열차 표시(수인분당선 화면의 4호선 열차 등) */
 .mt-gl { display: inline-flex; align-items: center; justify-content: center; min-width: 15px; height: 15px; padding: 0 3px; margin-right: 3px; border-radius: 8px; background: var(--lc); color: #fff; font: 700 10px/1 Pretendard, sans-serif; font-style: normal; vertical-align: 1px; flex: none; }
+
+/* 🚃 편성정보 (#/formation, js/formation.js) */
+.mt-fmest { opacity: .8; font-style: italic; }
+.mt-fm.mt-fmest { background: var(--soft, #f2f4f6); color: var(--ink2, #4e5968); }
+.mt-fmestp { font-size: 13px; color: var(--ink2, #4e5968); }
+.fo-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 12px; }
+.fo-form { display: grid; gap: 10px; }
+.fo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.fo-grid label, .fo-note { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--ink2, #4e5968); }
+.fo-ln { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1.5px solid var(--lc); color: var(--lc); font-size: 12px; font-weight: 700; white-space: nowrap; text-decoration: none; }
+.fo-ln.on { background: var(--lc); color: #fff; }
+.fo-lines { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.fo-card { margin: 10px 0; display: grid; gap: 8px; }
+.fo-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.fo-hd a { margin-left: auto; font-size: 12px; }
+.fo-who { display: flex; align-items: center; gap: 10px; }
+.fo-who img, .fo-prev img { width: 56px; height: 56px; object-fit: contain; image-rendering: pixelated; }
+.fo-no { font-size: 20px; }
+.fo-est { display: inline-block; padding: 0 6px; border-radius: 6px; background: var(--soft, #f2f4f6); color: var(--ink2, #4e5968); font-size: 12px; }
+.fo-ok { display: inline-block; padding: 0 6px; border-radius: 6px; background: var(--blue-lt, #e8f3ff); color: var(--blue, #3182f6); font-size: 12px; font-weight: 700; }
+.fo-warn { color: #e8590c; }
+.fo-reps { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.fo-chain { margin: 4px 0 0; padding-left: 22px; display: grid; gap: 2px; font-size: 13px; }
+.fo-chain li { color: var(--ink2, #4e5968); }
+.fo-chain li b { color: var(--ink, #191f28); }
+.fo-chain li.rep b { color: var(--blue, #3182f6); }
+.fo-chain li.on { background: var(--blue-lt, #e8f3ff); border-radius: 6px; }
+.fo-chain em { font-style: normal; font-size: 11px; padding: 0 5px; border-radius: 5px; background: var(--blue, #3182f6); color: #fff; }
+.fo-chain em.on { background: #12b886; }
+.fo-x { font-style: normal; font-size: 10px; padding: 0 4px; margin-left: 3px; border-radius: 4px; background: #e03131; color: #fff; }
+.fo-prev { display: flex; align-items: center; gap: 10px; min-height: 0; }
+.fo-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fo-tbl th, .fo-tbl td { padding: 6px 4px; border-bottom: 1px solid var(--line, #e5e8eb); text-align: left; vertical-align: middle; }
+.fo-ico { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; margin-right: 4px; image-rendering: pixelated; }
+.fo-roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-top: 8px; }
+.fo-rc { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; border: 1px solid var(--line, #e5e8eb); border-radius: 12px; background: var(--face, #fff); color: var(--ink, #191f28); text-decoration: none; text-align: center; font-size: 13px; }
+.fo-rc img { width: 44px; height: 44px; object-fit: contain; image-rendering: pixelated; }
+.fo-rc small { color: var(--ink3, #8b95a1); font-size: 11px; }
+.fo-rc.live { border-color: var(--blue, #3182f6); }
+.fo-rc.extra { border-style: dashed; }
+.fo-today { font-size: 11px; color: var(--blue, #3182f6); font-weight: 700; }
+.fo-today.on { color: #12b886; }
+.fo-none { opacity: .6; }
+@media (max-width: 560px) { .fo-tbl th:nth-child(5), .fo-tbl td:nth-child(5) { display: none; } }
