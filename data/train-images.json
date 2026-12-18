@@ -332,6 +332,26 @@
    "base": 900,
    "list": [
     {
+     "type": "9000호대 1차 (2008)",
+     "image": "img/trains/kr-sw9000.png",
+     "ranges": "901~924"
+    },
+    {
+     "type": "9000호대 2차 (2011)",
+     "image": "img/trains/kr-sw9000.png",
+     "ranges": "925~936"
+    },
+    {
+     "type": "9000호대 3차 (2016·서울교통공사)",
+     "image": "img/trains/kr-sw9000.png",
+     "ranges": "937~945"
+    },
+    {
+     "type": "9000호대 4차 (2023)",
+     "image": "img/trains/kr-sw9000.png",
+     "ranges": "946~953"
+    },
+    {
      "type": "9000호대",
      "image": "img/trains/kr-sw9000.png",
      "default": true
@@ -473,6 +493,21 @@
   "신분당선": {
    "list": [
     {
+     "type": "D000호대 1차 (2010·신분당선)",
+     "image": "img/trains/kr-sbd101.png",
+     "ranges": "D01~D12"
+    },
+    {
+     "type": "D000호대 2차 (2014~2015·경기철도)",
+     "image": "img/trains/kr-sbd101.png",
+     "ranges": "D13~D20"
+    },
+    {
+     "type": "D000호대 3차 (2020·새서울철도)",
+     "image": "img/trains/kr-sbd101.png",
+     "ranges": "D21~D23"
+    },
+    {
      "type": "신분당선 전동차",
      "image": "img/trains/kr-sbd101.png",
      "default": true
@@ -481,6 +516,11 @@
   },
   "우이신설선": {
    "list": [
+    {
+     "type": "UL000호대 (2015)",
+     "image": "img/trains/kr-ui100.png",
+     "ranges": "UL01~UL18"
+    },
     {
      "type": "우이신설선 경전철",
      "image": "img/trains/kr-ui100.png",

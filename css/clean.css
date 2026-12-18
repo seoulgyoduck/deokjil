@@ -455,6 +455,8 @@ html[data-theme=dark] .mm-svg.sin .mm-dim { fill: #1b1e23; }
 #tpLive > .btn { margin-top: 4px; }
 .jr .tp-ride { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--ink2); }
 .jr .tp-ride b { color: var(--ink); font-size: 14px; font-weight: 700; }
+.jr .tp-tnote { margin-top: 6px; font-size: 12px; color: var(--ink3); }
+.jr .jr-stops small { color: var(--ink3); font-size: 11px; margin-left: 4px; font-variant-numeric: tabular-nums; }
 .jr .tp-ride span { font-size: 13px; }
 .jr-top a { text-decoration: none; }
 .jr-top .mt-badge { margin-left: 2px; }

@@ -4,6 +4,7 @@
 //     → rail_cache 'kplan:날짜' (지난 날 30일, 오늘·앞날 6시간)
 // · /korail/stops?no=1201&day=20261218  travelerTrainRunInfo2 여객열차 운행정보: 정차역·실제 시각(어제까지만 있어서 그 전 가장 가까운 날)
 //     → rail_cache 'krun:번호:날짜'
+// · /korail/day?day=20261225  그날 가려는 날의 간선열차 전체 시각표(같은 요일 지난주 운행정보로, 길찾기 js/trip_nat.js 가 씀) → rail_cache 'kday:날짜'
 // · 열차 종류(KTX·무궁화 등)는 이 API에 없어서 화면이 열차번호 대역으로 어림해요.
 const KR_API = "https://apis.data.go.kr/B551457/run/v2/";
 const SB_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -79,6 +80,49 @@ async function stops(no: string, day: string) {
   return { ok: true, no, day: "", line: "", stops: [] };
 }
 
+// 하루치 모든 열차의 정차역(운행정보) → 시각표 { st:[역], tr:{번호:{s:[역번호,도착초,출발초…], l:노선}} }
+// 운행정보는 어제까지만 있어서, 가려는 날(for)과 같은 요일인 지난주 날을 써요(없으면 2주 전·어제).
+async function dayTable(day: string) {
+  const k = "kday:" + day, c = await cacheGet(k);
+  if (c) return c.data as Row;
+  const items: Row[] = []; let total = 0;
+  const first = await korail("travelerTrainRunInfo2", { "run_ymd::GTE": day, "run_ymd::LTE": day }, 1000, 1);
+  total = first.total; items.push(...first.items);
+  const pages = Math.min(20, Math.ceil(total / 1000));
+  for (let p = 2; p <= pages; p += 4) {
+    const rs = await Promise.all([p, p + 1, p + 2, p + 3].filter((x) => x <= pages).map((x) => korail("travelerTrainRunInfo2", { "run_ymd::GTE": day, "run_ymd::LTE": day }, 1000, x)));
+    rs.forEach((r) => items.push(...r.items));
+  }
+  const st: string[] = [], si = new Map<string, number>(), by = new Map<string, Row[]>();
+  items.forEach((x) => { const no = kno(x.trn_no); if (no) (by.get(no) ?? by.set(no, []).get(no)!).push(x); });
+  const tr: Record<string, { s: number[]; l: string }> = {};
+  by.forEach((rows, no) => {
+    rows.sort((a, b) => Number(a.trn_run_sn) - Number(b.trn_run_sn));
+    const seq: number[] = [];
+    rows.filter((x) => !/통과/.test(s(x.stop_se_nm))).forEach((x) => {
+      const n = s(x.stn_nm); if (!n) return;
+      let i = si.get(n); if (i == null) { i = st.length; st.push(n); si.set(n, i); }
+      seq.push(i, ksec(x.trn_arvl_dt, day), ksec(x.trn_dptre_dt, day));
+    });
+    if (seq.length >= 6) tr[no] = { s: seq, l: s(rows[0].mrnt_nm) };
+  });
+  const data = { day, st, tr, n: Object.keys(tr).length };
+  if (data.n) await cacheSet(k, data);
+  return data;
+}
+
+async function dayFor(forDay: string) {
+  if (!/^\d{8}$/.test(forDay)) throw new ApiError(400, "BAD", "날짜를 확인해 주세요.");
+  const y = kshift(kymd(), -1);
+  const cand = forDay <= y ? [forDay] : [];
+  let d = forDay; while (d > y) d = kshift(d, -7);
+  cand.push(d, kshift(d, -7), y);
+  for (const c of [...new Set(cand)]) {
+    try { const t = await dayTable(c); if ((t as { n?: number }).n) return { ok: true, for: forDay, ...t }; } catch (e) { if (c === cand[cand.length - 1]) throw e; }
+  }
+  return { ok: true, for: forDay, day: "", st: [], tr: {}, n: 0 };
+}
+
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, OPTIONS" };
 const json = (b: unknown, status = 200, maxAge = 0) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": maxAge ? `public, max-age=${maxAge}` : "no-store" } });
 Deno.serve(async (req) => {
@@ -88,6 +132,7 @@ Deno.serve(async (req) => {
   try {
     if (path === "/plan") return json(await plan(day), 200, 600);
     if (path === "/stops") return json(await stops(u.searchParams.get("no") ?? "", day), 200, 3600);
+    if (path === "/day") return json(await dayFor(day), 200, 3600);
     if (path === "/status") return json({ ok: true, configured: !!dkey() });
     return json({ ok: false, message: "없는 주소예요." }, 404);
   } catch (e) {
