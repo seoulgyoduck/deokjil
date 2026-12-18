@@ -80,11 +80,11 @@
     const k = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0], f = list.find(x => canon(x.formation) === k);
     return { formation: f.formation, key: k, count: cnt[k], carType: (list.find(x => canon(x.formation) === k && x.carType) || {}).carType || '' };
   }
-  function infer(line, T, reports) {
+  function infer(line, T, reports, tag) {
     const empty = { get: () => null, byFm: new Map(), map: new Map() };
     if (!T || !RT()) return empty;
     reports = reports || [];
-    const sig = reports.length + '|' + (reports[0] ? reports[0].id : '') + '|' + line;
+    const sig = (tag || '') + reports.length + '|' + (reports[0] ? reports[0].id : '') + '|' + (reports[reports.length - 1] ? reports[reports.length - 1].id : '') + '|' + line;
     const c = INF.get(T); if (c && c.sig === sig) return c.r;
     const D = duties(T, line), per = new Map();
     reports.forEach(f => { const t = ttOf(T, f.trainNo); if (t) (per.get(t.no) || per.set(t.no, []).get(t.no)).push(f); });
@@ -103,6 +103,42 @@
     byFm.forEach(l => l.sort((a, b) => a.tt.start - b.tt.start));
     const r = { get: no => { const t = ttOf(T, no); return t ? map.get(t.no) || null : null; }, byFm, map };
     INF.set(T, { sig, r }); return r;
+  }
+
+  /* 지난 기록: 같은 요일 종류(평일·토·휴일)면 시각표·운용이 같으니, 지난 제보를 오늘 운용에 얹어 "아마 이 편성"으로 씀
+     · 운용마다 가장 최근 날짜의 제보만, 한 편성은 가장 최근에 나온 운용 하나에만, 오늘 이미 제보된 편성은 뺌 */
+  function pastInfer(line, T, past, today, date) {
+    if (!T || !RT() || !past || !past.length) return infer(line, null, []);
+    const D = duties(T, line), day = dayOf(date || RT().serviceNow().date);
+    const used = new Set((today || []).map(f => canon(f.formation)));
+    const rows = past.filter(f => f.day && f.day < (date || kstDay()) && dayOf(f.day) === day && !used.has(canon(f.formation)))
+      .map(f => { const t = ttOf(T, f.trainNo), p = t && D.byNo.get(t.no); return p ? { f, id: p.id } : null; }).filter(Boolean)
+      .sort((a, b) => (b.f.day > a.f.day ? 1 : b.f.day < a.f.day ? -1 : 0));
+    const dutyDay = new Map(), fmDuty = new Map(), pick = [];
+    rows.forEach(({ f, id }) => {
+      const k = canon(f.formation);
+      if (!dutyDay.has(id)) dutyDay.set(id, f.day);
+      if (dutyDay.get(id) !== f.day) return;
+      if (fmDuty.has(k) && fmDuty.get(k) !== id) return;
+      fmDuty.set(k, id); pick.push(f);
+    });
+    const r = infer(line, T, pick, 'old:'), dayBy = new Map(pick.map(f => [canon(f.formation), f.day]));
+    r.map.forEach(v => { if (!v.old) { v.old = dayBy.get(v.key) || ''; v.est = true; } });
+    return r;
+  }
+  /* 제보가 하나도 없을 때: 운용 번호(첫 출발 순서) + 명부에서 그 운영사의 차종이 하나뿐이면 그 차종 */
+  function dutyOf(line, T, no) {
+    const t = ttOf(T, no); if (!t) return null;
+    const D = duties(T, line), p = D.byNo.get(t.no); if (!p) return null;
+    const op = (RT() ? RT().opOfTr(line, t) : '') || '';
+    let ro = roster(line); if (op && ro.some(r => r.op)) ro = ro.filter(r => !r.op || r.op === op);
+    const types = [...new Set(ro.map(r => r.type).filter(Boolean))];
+    return { duty: p.id + 1, duties: D.list.length, at: p.i + 1, len: D.list[p.id].length, type: types.length === 1 ? types[0] : '', sample: types.length === 1 ? ro[0].no : '', est: true };
+  }
+  /* 한 번에: 오늘 제보 → 같은 운용 추정 → 지난 같은 요일 기록 → 운용 번호·차종 */
+  function estimate(line, T, today, past, date) {
+    const a = infer(line, T, today || []), b = pastInfer(line, T, past, today, date);
+    return { get: no => a.get(no) || b.get(no) || (T ? dutyOf(line, T, no) : null) };
   }
 
   /* ---------- 편성 명부 ---------- */
@@ -206,14 +242,15 @@
       const date = q.range[0], T = await tt(q.line, date);
       if (T) {
         const day = await A.formationDay(q.line, date).catch(() => []);
-        const ch = chainOf(T, q.line, q.no), inf = infer(q.line, T, day).get(q.no);
+        const past = await A.formationSearch({ line: q.line, from: kstDay(Date.parse(date + 'T12:00:00+09:00') - 28 * 864e5), to: kstDay(Date.parse(date + 'T12:00:00+09:00') - 864e5) }).catch(() => []);
+        const ch = chainOf(T, q.line, q.no), ev = estimate(q.line, T, day, past, date).get(q.no), inf = ev && ev.formation ? ev : null;
         if (ch) {
           const rep = new Set(day.map(f => (ttOf(T, f.trainNo) || {}).no).filter(Boolean));
           const im = inf ? imgOf(q.line, inf) : null;
           out += `<div class="panel raised fo-card">
             <div class="fo-hd">${badge(q.line)} <b>${esc(nd(ch.tt.no))}</b>번 열차 · ${esc(date)} ${esc(RT().DAY_NAME[dayOf(date)])} 시각표</div>
-            ${inf ? `<div class="fo-who">${im && !im.logo ? `<img src="${esc(im.src)}" alt="">` : ''}<div><b class="fo-no">${esc(inf.formation)}</b>편성 ${inf.est ? `<span class="fo-est" title="${esc(nd(inf.via))}번 열차 제보로 운용을 이어 추정${inf.depot ? ' (입고·출고를 넘어 이어서 덜 확실)' : ''}">${inf.depot ? '약한 ' : ''}추정 · ${esc(nd(inf.via))}번 제보</span>` : `<span class="fo-ok">제보 ${inf.count}명</span>`}${im && im.type ? `<br><small>${esc(im.type)}</small>` : ''}</div></div>`
-              : `<div class="msg info">이 운용은 아직 제보가 없어요. <a href="#/formation/report/${encodeURIComponent(new URLSearchParams({ line: q.line, no: q.no, day: date }).toString())}">✍️ 제보하기</a></div>`}
+            ${inf ? `<div class="fo-who">${im && !im.logo ? `<img src="${esc(im.src)}" alt="">` : ''}<div><b class="fo-no">${esc(inf.formation)}</b>편성 ${inf.est ? `<span class="fo-est" title="${esc(nd(inf.via))}번 열차 제보로 운용을 이어 추정${inf.depot ? ' (입고·출고를 넘어 이어서 덜 확실)' : ''}${inf.old ? ' — 그날 제보가 없어 같은 요일 종류의 지난 기록을 씀, 편성은 날마다 바뀔 수 있음' : ''}">${inf.old ? `지난 기록 ${esc(inf.old.slice(5).replace('-', '/'))} · ` : ''}${inf.depot ? '약한 ' : ''}추정 · ${esc(nd(inf.via))}번 제보</span>` : `<span class="fo-ok">제보 ${inf.count}명</span>`}${im && im.type ? `<br><small>${esc(im.type)}</small>` : ''}</div></div>`
+              : `<div class="msg info">🚃 <b>운용 ${ev ? ev.duty : ''}</b>${ev && ev.duties ? ` <small>(${ev.duties}개 운용 중)</small>` : ''}${ev && ev.type ? ` · 차종 <b>${esc(ev.type)}</b>` : ''} — 이 운용은 아직 편성 기록이 없어요. <a href="#/formation/report/${encodeURIComponent(new URLSearchParams({ line: q.line, no: q.no, day: date }).toString())}">✍️ 제보하기</a></div>`}
             <div class="sub-title"><span>같은 운용 (${ch.list.length}개 열차)</span></div>${chainHtml(ch.list, rep, date, ch.weak)}</div>`;
         } else out += `<div class="msg info">${esc(q.line)} ${esc(RT().DAY_NAME[dayOf(date)])} 시각표에서 ${esc(q.no)}번 열차를 찾지 못했어요.</div>`;
       }
@@ -338,7 +375,7 @@
   }
 
   window.Formation = {
-    init(x) { X = x; }, view, duties, chainOf, infer, roster, canon,
+    init(x) { X = x; }, view, duties, chainOf, infer, pastInfer, dutyOf, estimate, roster, canon,
     stop() { clearInterval(timer); timer = 0; }
   };
 })();

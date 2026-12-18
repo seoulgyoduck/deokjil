@@ -1255,3 +1255,5 @@ body.xf-dragging .xf-drop{background:color-mix(in srgb,var(--brand) 14%,transpar
 .fo-today.on { color: #12b886; }
 .fo-none { opacity: .6; }
 @media (max-width: 560px) { .fo-tbl th:nth-child(5), .fo-tbl td:nth-child(5) { display: none; } }
+.mt-fmduty { font-style: normal; opacity: .7; }
+.mt-fm.mt-fmduty { background: transparent; border: 1px dashed var(--line, #e5e8eb); color: var(--ink3, #8b95a1); }
