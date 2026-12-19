@@ -271,15 +271,22 @@ async function buildKric(line: string, day: number, L: Line, ls: Line[]) {
   if (got < mine.length) throw new ApiError(429, "LIMIT", "오늘 레일포털 호출 한도가 모자라요. 내일 다시 받아요.");
   // trains[번호] = { x: 급행, s: [역번호, 도착초, 출발초, ...] }
   const trains: Record<string, { x?: 1; s: number[] }> = {};
-  let ok = 0, fail = 0, exp = true;
+  let ok = 0, fail = 0, exp = true, sat9 = 0;
   await pool(mine, 4, async (st) => {     // 매크로처럼 몰아 부르지 않게 4개씩
     let rows: Row[] = [];
-    const p = { railOprIsttCd: st.op, dayCd: String(day), lnCd: st.ln, stinCd: st.cd };
-    try { rows = await kric(exp ? "trainUseInfo/subwayTimetableExp" : "trainUseInfo/subwayTimetable", p); }
-    catch (e) {
-      if (e instanceof ApiError && (e.code === "LIMIT" || e.code === "KEY")) throw e;
-      try { rows = await kric("trainUseInfo/subwayTimetable", p); exp = false; } catch { fail++; return; }
-    }
+    const get = async (dc: number) => {
+      const p = { railOprIsttCd: st.op, dayCd: String(dc), lnCd: st.ln, stinCd: st.cd };
+      try { return await kric(exp ? "trainUseInfo/subwayTimetableExp" : "trainUseInfo/subwayTimetable", p); }
+      catch (e) {
+        if (e instanceof ApiError && (e.code === "LIMIT" || e.code === "KEY")) throw e;
+        const r = await kric("trainUseInfo/subwayTimetable", p); exp = false; return r;
+      }
+    };
+    try {
+      rows = await get(day);
+      // 레일포털엔 토요일(7) 시각표가 없는 역이 많아요(평일 8·휴일 9만) — 토요일은 휴일 시각표로 운행하니 9로 다시
+      if (!rows.length && day === 7) { rows = await get(9); if (rows.length) sat9++; }
+    } catch (e) { if (e instanceof ApiError && (e.code === "LIMIT" || e.code === "KEY")) throw e; fail++; return; }
     ok++;
     const i = idx.get(norm(st.nm)); if (i === undefined) return;
     for (const r of rows) {
@@ -291,6 +298,9 @@ async function buildKric(line: string, day: number, L: Line, ls: Line[]) {
     }
   });
   if (!ok) throw new ApiError(502, "EMPTY", "시각표를 하나도 받지 못했어요.");
+  // 열차가 하나도 없으면 저장하지 않고 실패로(열린데이터광장으로 넘어감) — 빈 시각표가 14일 동안 남지 않게
+  if (!Object.keys(trains).length) throw new ApiError(502, "EMPTY", "레일포털에 이 요일 시각표가 없어요.");
+  if (sat9) console.log(`${line} 토요일: ${sat9}개 역은 휴일 시각표로`);
   return save(line, day, names, trains, ok, fail, "kric");
 }
 async function save(line: string, day: number, names: string[], trains: Record<string, { x?: 1; s: number[] }>, ok: number, fail: number, src: string) {
@@ -325,7 +335,8 @@ async function timetable(line: string, day: number) {
   const built = row ? Date.parse(String(row.built_at)) : 0;
   // 레일포털로 바꾸기 전에 열린데이터광장으로 만든 시각표는 한 번 새로 받아요
   const oldSrc = !!row && key() !== "" && ((row.data ?? {}) as Row).src !== "kric" && built < KRIC_SINCE;
-  const stale = !row || oldSrc || Date.now() - built > STALE_DAYS * 864e5;
+  const empty = !!row && !Number(row.trains);     // 열차 0개로 저장된 시각표(예전 토요일)는 다시 받아요
+  const stale = !row || oldSrc || empty || Date.now() - built > STALE_DAYS * 864e5;
   let building = false, error = "";
   if (stale && (skey() || key())) {
     const k = `build:${line}:${day}`, c = await cacheGet(k);
