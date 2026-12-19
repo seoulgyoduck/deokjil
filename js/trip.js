@@ -463,7 +463,7 @@
         : `<span style="--lc:${esc(x.color)};flex-grow:${(x.min / tot).toFixed(3)}"><b>${esc(x.k === 'sub' ? lineShort(x.nm) : x.k === 'car' ? '🚕' : altTxt(x))}</b>${x.min / tot >= 0.2 ? x.min + '분' : ''}</span>`).join('');
     const ends = p.kind === 'walk' ? [p.A.n, p.B.n] : [rides[0].f.n, ...rides.slice(1).map(l => l.f.n), rides[rides.length - 1].t.n];
     return `<article class="mr tp-opt${i === 0 ? ' on' : ''}" data-i="${i}" tabindex="0" role="button" aria-pressed="${i === 0}">
-      <div class="mr-head"><span class="mr-time">${mins(p.total)}</span><span class="mr-meta">${p.leave ? (p.tomorrow ? '내일 ' : '') + clk(now, p.leave) + ' 출발 · ' : p.tomorrow ? '내일 ' : ''}${clk(now, (p.leave || 0) + p.total)} 도착 · ${p.kind === 'walk' ? '도보만' : `환승 ${p.xfers}번 · 도보 ${p.walk}분`}</span>${i === 0 ? '<span class="tp-best">추천</span>' : ''}<span class="tp-kind">${KIND[p.kind]}</span></div>
+      <div class="mr-head"><span class="mr-time">${mins(p.total)}</span><span class="mr-meta">${p.leave ? (p.tomorrow ? '내일 ' : '') + clk(now, p.leave) + ' 출발 · ' : p.tomorrow ? '내일 ' : ''}${clk(now, (p.leave || 0) + p.total)} 도착 · ${p.kind === 'walk' ? '도보만' : `환승 ${p.xfers}번 · 도보 ${p.walk}분`}</span>${i === 0 ? '<span class="tp-best">추천</span>' : ''}<span class="tp-kind">${KIND[p.kind]}</span>${window.Fare && window.Fare.text(p) ? `<span class="tp-won">💳 ${window.Fare.text(p)}</span>` : ''}</div>
       <div class="mr-bar">${barH}</div>
       <div class="mr-ends">${ends.map(esc).join(' <i>›</i> ')}</div>
       ${rides.some(l => l.k === 'bus') ? '<div class="tp-live"></div>' : ''}
@@ -521,7 +521,7 @@
     if (p.src === 'metro' && p.r && window.MetroMap && window.MetroMap.liveGuide && window.MetroLive) {
       const a = p.r.legs[0].nodes[0], b = p.r.legs[p.r.legs.length - 1].nodes.slice(-1)[0];
       box.innerHTML = `<div class="tp-walkln">🚶 <b>${esc(p.A.n)}</b> → ${esc(a.name)}역 · 걸어서 ${p.walk1}분 <small>${walkM(p.A, ll(a)).toLocaleString()}m</small></div>
-        <div id="tpMl"></div>
+        ${window.Fare ? window.Fare.html(p, esc) : ''}<div id="tpMl"></div>
         <div class="tp-walkln">🚶 ${esc(b.name)}역 → <b>${esc(p.B.n)}</b> · 걸어서 ${p.walk2}분 <small>${walkM(ll(b), p.B).toLocaleString()}m</small></div>
         <a class="btn sm" href="#/metro/map" data-mm>🗺 노선도에서 이 길 보기</a>`;
       box.querySelector('[data-mm]').onclick = () => store.set('deokjil_metro_route', { from: a.key, to: b.key, go: true });
@@ -567,7 +567,7 @@
       <li class="jr-step end" style="--lc:${esc(last.color)}"><div class="jr-rail"><span class="jr-node">도</span></div><div class="jr-card"><div class="jr-top"><span class="jr-clock">${p.tomorrow ? '내일 ' : ''}${clk(t0, lv + p.total)}</span><b class="jr-st">${esc(p.B.n)}</b> 도착</div></div></li>`;
     box.innerHTML = `<div class="ml-live jr"><div class="ml-lh"><b>${lv ? '열차 시각에 맞춰 출발하면' : '지금 출발하면'}</b><span><button type="button" class="btn sm" id="tpRe" title="새로 고침">↻</button></span></div>
       <div class="jr-sum">${lv ? `<div><small>출발</small><b>${p.tomorrow ? '<i>내일</i> ' : ''}${clk(t0, lv)}</b></div>` : ''}<div><small>도착 예정</small><b>${p.tomorrow ? '<i>내일</i> ' : ''}${clk(t0, lv + p.total)}</b></div><div><small>걸리는 시간</small><b>${p.total >= 60 ? Math.floor(p.total / 60) + '<i>시간</i> ' + (p.total % 60) : p.total}<i>분</i></b></div><div><small>환승</small><b>${p.xfers}<i>번</i></b></div></div>
-      <ol class="jr-tl">${h}</ol>
+      ${window.Fare ? window.Fare.html(p, esc) : ''}<ol class="jr-tl">${h}</ol>
       <small class="hint">버스는 실시간 도착정보, 시각은 경로 정보로 어림한 값이에요.</small></div>`;
     box.querySelector('#tpRe').onclick = () => guide(p, box);
     box.querySelectorAll('[data-sinfo]').forEach(b => b.onclick = () => { const [ln, st] = b.dataset.sinfo.split('|'); window.MetroLive.openStationInfo([ln], st); });

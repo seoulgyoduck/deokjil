@@ -248,8 +248,8 @@
     const legs = [], add = l => legs.push(l);
     // 전철·도시철도는 새벽 5시 반 전·밤 0시 반 넘어선 안 다녀서 그때는 🚕 어림으로
     const d0 = r.tl[0].depS % 86400, a1 = r.tl[r.tl.length - 1].arrS;
-    if (d0 < 5.75 * 3600 && r.a.path && r.a.carAlt) r.a = r.a.carAlt;
-    if (a1 > 24.5 * 3600 && r.e.path && r.e.carAlt) r.e = r.e.carAlt;
+    if (d0 < 5.75 * 3600 && r.a.path && r.a.carAlt) r.a = { ...r.a.carAlt, car: { ...r.a.carAlt.car, night: true } };
+    if (a1 > 24.5 * 3600 && r.e.path && r.e.carAlt) r.e = { ...r.e.carAlt, car: { ...r.e.carAlt.car, night: true } };
     const K1 = { lat: r.aPt.lat, lng: r.aPt.lng }, K2 = { lat: r.ePt.lat, lng: r.ePt.lng };
     let walk1 = 0, walk2 = 0;
     // 역까지
@@ -263,6 +263,8 @@
     });
     // 기차 사이 역 좌표 채우기
     legs.forEach(l => { if (l.k === 'train') [l.f, l.t].forEach(q => { if (q.lat == null && KST) { const p = KST.get(nrm(q.n)); if (p) Object.assign(q, p); } }); });
+    // 요금용 거리: 정차역 좌표를 차례로 이은 길이 ×1.08 (js/fare.js)
+    legs.forEach(l => { if (l.k !== 'train' || !KST) return; let m = 0, q = null; l.list.forEach(x => { const c = KST.get(nrm(x.n)); if (c && q) m += dist(q, c); if (c) q = c; }); if (m) l.km = Math.round(m * 1.08 / 100) / 10; });
     // 역에서
     if (r.e.path) { add({ k: 'walk', min: walkMin(K2, r.e.path.legs[0].f) + 3, xfer: true, at: r.tl[r.tl.length - 1].t.n }); r.e.path.legs.forEach(add); walk2 = r.e.path.walk2; }
     else if (r.e.car) { add({ k: 'walk', min: 3, xfer: true, at: r.tl[r.tl.length - 1].t.n }); add(r.e.car); }
