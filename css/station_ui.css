@@ -178,8 +178,10 @@ main#content > * { animation: sui-up .32s cubic-bezier(.2, .7, .2, 1) both; }
   .site-top { padding: 0 12px; gap: 4px; min-height: 56px; }
   .site-top .visit { display: none; }
   .site-top #sform { margin-left: auto; }
-  /* 휴대폰: 글자 대신 로고만 */
-  .site-title .st-name, .site-title .st-dot { display: none; }
+  /* 휴대폰: 자리가 되면 로고+덕질역, 모자라면 로고만 */
+  .site-title .st-dot { display: none; }
+  .site-title { gap: 7px; font-size: 18px; }
+  .site-title.st-tight .st-name { display: none; }   /* 자리가 모자라면(app.js fitTitle) 로고만 */
   .site-title .logo, html.mui .site-title .logo { width: 38px; height: 38px; }
   #sform .input { width: 110px; }
   .wbody { padding: 12px 16px 40px; }
@@ -192,9 +194,9 @@ html.mui .site-head { padding-top: env(safe-area-inset-top); }
 html.mui .site-top { min-height: 54px; padding: 0 12px; }
 html.mui .site-top #sform { display: none; }
 html.mui .site-top .theme-btn { margin-left: auto; }
-html.mui .site-title { font-size: 19px; }
+html.mui .site-title { font-size: 18px; }
 html.mui .site-top .me-btn:first-of-type { margin-left: 0; }
-html.mui .site-top #meBtn { min-height: 34px; padding: 0 12px; }
+html.mui .site-top #meBtn { min-height: 34px; padding: 0 12px; max-width: 30vw; }
 html.mui .wbody { padding-left: 16px; padding-right: 16px; }
 
 /* 아래 탭 줄: 바닥에 붙은 막대 (참고: 역사 테마 #taskbar) */

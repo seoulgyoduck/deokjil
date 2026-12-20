@@ -459,8 +459,23 @@
     dr.addEventListener('touchend', e => { if (x0 != null && x0 - e.changedTouches[0].clientX > 70) setMenu(false); x0 = null; }, { passive: true });
     setMenu(false);
   }
+  /* 휴대폰 머리줄: '덕질역' 글자가 들어갈 자리가 있을 때만 보여 줌 */
+  function fitTitle() {
+    const top = document.querySelector('.site-top'), t = top && top.querySelector('.site-title'); if (!t) return;
+    let busy = false;
+    const fit = () => {
+      if (busy) return; busy = true;
+      t.classList.remove('st-tight');
+      if (top.scrollWidth > top.clientWidth) t.classList.add('st-tight');
+      requestAnimationFrame(() => { busy = false; });
+    };
+    new MutationObserver(() => requestAnimationFrame(fit)).observe(top, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+    window.addEventListener('resize', fit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    fit();
+  }
   function bindChrome() {
-    bindMenu();
+    bindMenu(); fitTitle();
     $('#mRandom').onclick = randomPost;
     $('#sform').onsubmit = e => { e.preventDefault(); const q = $('#q').value.trim(); if (q) location.hash = '#/search/' + encodeURIComponent(q); };
   }
