@@ -176,6 +176,19 @@ footer { padding: 34px 0 50px; text-align: center; color: var(--ink3); font-size
 @media (max-width: 760px) { .nav-links .hide-m { display: none; } .statement, .numbers, .features { padding: 100px 0; } .final { padding: 140px 0 140px; } }
 @media (prefers-reduced-motion: reduce) { .rv, .split span { opacity: 1 !important; transform: none !important; transition: none !important; } .marquee .track, .hero-logo, .scroll-hint, .final .train-line::before { animation: none !important; } }
 </style>
+<style>
+/* 역사 테마 색·서울교덕체 제목 (station_ui.css와 같은 색) — 스크롤 움직임은 위 규칙 그대로 */
+@font-face { font-family: 'SeoulGyodeok'; src: url('fonts/SeoulGyodeok.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+:root { --blue: #0052a4; --blue-dk: #003f80; --blue-lt: #e6eef8; --ink: #15181f; --ink2: #4a5160; --ink3: #5d6474; --gray: #e2e8ef; --line: #d9dfe7; }
+.brand, .h1, .h2, .feat h3, .person h3 { font-family: 'SeoulGyodeok', 'Pretendard Variable', Pretendard, sans-serif; -webkit-text-stroke: .03em currentColor; font-weight: 400; letter-spacing: 0; }
+.brand img { width: 36px; height: 36px; border-radius: 9px; }
+.btn { border-radius: 8px; }
+.btn.primary { box-shadow: 0 8px 24px rgba(0, 82, 164, .28); }
+.btn.ghost:hover { background: #d3e2f4; }
+.final img { box-shadow: 0 18px 44px rgba(0, 82, 164, .35); }
+footer { background: #e6eef8; }
+@media (max-width: 760px) { .nav .brand { font-size: 0; gap: 0; } .nav .brand img { width: 38px; height: 38px; } }
+</style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="images/logo-180.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="덕질역">
 </head>
 <body>
