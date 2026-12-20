@@ -3,7 +3,7 @@
 //   getLocationInfo(장소 찾기) · getPathInfoByBus / BySubway / ByBusNSub(좌표 → 대중교통 경로)
 // · 인증키는 capital-bus 와 같은 운영진 공공데이터포털 키 BUS_DATA_KEY. 하루 1,000회라 bus_cache 에 저장하고 bus_quota 로 셈(종류 p:poi · p:bus · p:sub · p:mix)
 // · 주소: /functions/v1/trip/poi?q=   /path?sx&sy&ex&ey[&mode=bus] (경도·위도)   /status   /probe(인증키 값은 돌려주지 않고 응답 코드만)
-// · 실제 장소·도로명/지번 주소: /geo?q=[&lat&lng] — 카카오 로컬(비밀값 KAKAO_REST_KEY 가 있을 때만, 없으면 빈 목록). bus_cache 'g:' 7일
+// · 실제 장소·도로명/지번 주소: /geo?q=[&lat&lng] — 카카오 로컬(비밀값 KAKAO_REST_KEY 또는 금고 'kakao_rest_key'가 있을 때만, 없으면 빈 목록). bus_cache 'g:' 7일
 //   OpenStreetMap Photon·Nominatim 은 클라우드 서버 주소를 403으로 막아서 화면(js/trip.js)이 브라우저에서 바로 불러요.
 // · 실제 길 모양: /walk?a=경도,위도&b=경도,위도 (걷는 길, FOSSGIS OSRM foot)  /drive?pts=경도,위도;… (버스 정류장 사이 찻길, 25점까지)
 //   bus_cache 'w:'·'d:' 30일. 공공데이터포털 호출 수와 상관없어요.
@@ -78,14 +78,26 @@ const getJson = async (u: string, headers: Record<string, string> = UA) => {
 };
 type Place = { n: string; addr: string; lat: number; lng: number; kind: string };
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+// 카카오 키: 함수 비밀값 KAKAO_REST_KEY → 없으면 DB 금고 'kakao_rest_key'(v54 kakao_key())
+let kakaoVault = "", kakaoAt = 0;
+async function kakaoKey(): Promise<string> {
+  const env = (Deno.env.get("KAKAO_REST_KEY") || "").trim(); if (env) return env;
+  if (kakaoAt && Date.now() - kakaoAt < (kakaoVault ? 36e5 : 3e5)) return kakaoVault;
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/kakao_key`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json" }, body: "{}" });
+    kakaoVault = r.ok ? String(await r.json() ?? "").trim() : ""; kakaoAt = Date.now();
+  } catch (_) { /* 없음 */ }
+  return kakaoVault;
+}
 async function kakao(q: string, lat: number, lng: number): Promise<Place[]> {
-  const key = (Deno.env.get("KAKAO_REST_KEY") || "").trim(); if (!key) return [];
+  const key = await kakaoKey(); if (!key) return [];
   const h = { Authorization: "KakaoAK " + key };
   const bias = Number.isFinite(lat) ? `&y=${lat}&x=${lng}&sort=accuracy` : "";
   const [a, k] = await Promise.all([
     getJson(`https://dapi.kakao.com/v2/local/search/address.json?size=10&query=${encodeURIComponent(q)}`, h).catch(() => null),
     getJson(`https://dapi.kakao.com/v2/local/search/keyword.json?size=15${bias}&query=${encodeURIComponent(q)}`, h).catch(() => null),
   ]);
+  if (!a && !k) throw new ApiError(502, "UPSTREAM", "카카오 장소 검색 실패");   // 실패는 저장하지 않게
   const out: Place[] = [];
   for (const d of arr((a as Row | null)?.documents)) {
     const road = (d.road_address ?? null) as Row | null, jb = (d.address ?? null) as Row | null;
@@ -195,9 +207,9 @@ Deno.serve(async (req) => {
       if (!q || q.length > 60) throw new ApiError(400, "INVALID", "찾을 장소나 주소를 입력해 주세요.");
       const lat = Number(url.searchParams.get("lat")), lng = Number(url.searchParams.get("lng"));
       const ok = Number.isFinite(lat) && Number.isFinite(lng) && inKorea(lng, lat);
-      if (!(Deno.env.get("KAKAO_REST_KEY") || "").trim()) return json(200, { ok: true, places: [], src: "none" });
+      if (!(await kakaoKey())) return json(200, { ok: true, places: [], src: "none" });
       const c = await cachedFree(`g:${q}@${ok ? lat.toFixed(1) + "," + lng.toFixed(1) : ""}`, 7 * 86400, () => geo(q, ok ? lat : NaN, ok ? lng : NaN));
-      return json(200, { ok: true, places: c.data, src: (Deno.env.get("KAKAO_REST_KEY") ? "kakao" : "osm") });
+      return json(200, { ok: true, places: c.data, src: "kakao" });
     }
     if (path === "/walk") {
       const a = parsePts(url.searchParams.get("a") ?? ""), b = parsePts(url.searchParams.get("b") ?? "");

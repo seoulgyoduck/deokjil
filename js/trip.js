@@ -228,6 +228,7 @@
   //  · 브라우저에서 바로 OpenStreetMap Photon(장소·주소 자동완성) — Photon·Nominatim 은 클라우드 서버 주소를 막아서 서버에서 못 불러요
   //  · Nominatim(주소 정밀 찾기)은 자동완성 금지라 '주소로 찾기'를 누르거나 길찾기를 누를 때만, 1초에 한 번
   const gmemo = new Map();
+  let geoNear = null, geoNone = false;   // 가까운 곳 먼저(내 위치·출발지 기준)
   const addrLike = q => /\d/.test(q) && /(로|길|동|리|가|읍|면)\s*\d/.test(q);
   const inKR = p => p.lat > 33 && p.lat < 39 && p.lng > 124 && p.lng < 132;
   async function photon(q) {
@@ -256,8 +257,8 @@
   const once = (k, f) => { if (!gmemo.has(k)) gmemo.set(k, f().catch(e => { gmemo.delete(k); throw e; })); return gmemo.get(k); };
   async function geoFind(q) {
     const [kk, ph] = await Promise.allSettled([
-      once('k:' + q, () => api('/geo?q=' + encodeURIComponent(q)).then(d => (d.places || []).map(p => ({ n: p.n, lat: p.lat, lng: p.lng, sub: p.addr || '', ic: p.kind === 'addr' ? '🏠' : '🏢' })))),
-      once('p:' + q, () => photon(q)),
+      once('k:' + q + (geoNear ? '@' + geoNear.lat.toFixed(1) + ',' + geoNear.lng.toFixed(1) : ''), () => api('/geo?q=' + encodeURIComponent(q) + (geoNear ? `&lat=${geoNear.lat}&lng=${geoNear.lng}` : '')).then(d => (geoNone = d.src === 'none', d.places || []).map(p => ({ n: p.n, lat: p.lat, lng: p.lng, sub: p.addr || '', ic: p.kind === 'addr' ? '🏠' : '🏢' })))),
+      once('p:' + q, () => photon(q).then(ps => geoNear ? ps.sort((x, y) => dist(x, geoNear) - dist(y, geoNear)) : ps)),
     ]);
     const a = kk.status === 'fulfilled' ? kk.value : [], b = ph.status === 'fulfilled' ? ph.value : [];
     if (!a.length && !b.length && kk.status === 'rejected' && ph.status === 'rejected') throw ph.reason;
@@ -272,6 +273,7 @@
     const g2 = await geoFind(q).catch(() => []); if (g2[0]) return g2[0];
     const d = await api('/poi?q=' + encodeURIComponent(q)).catch(() => ({})); const p = (d.places || [])[0];
     if (p) return { n: p.n, lat: p.lat, lng: p.lng };
+    if (!addrLike(q)) { const g3 = await addrFind(q).catch(() => []); if (g3[0]) return g3[0]; }
     return s || null;
   }
 
@@ -659,12 +661,12 @@
       <p class="hint">지하철 시간은 덕질역 노선도로 어림하고 실시간 열차·환승 문을 붙였어요. 버스 경로는 서울시 대중교통환승경로 정보(공공데이터포털)와 실시간 버스 도착정보예요. 서울 밖은 코레일 열차운행정보(같은 요일 지난주 기록)로 KTX·ITX·무궁화 등을, 부산·대구·대전 도시철도는 역 좌표로 어림해요. 장소·주소 찾기와 지도 위 길 모양(걷는 길·버스 노선·선로)은 OpenStreetMap 자료예요. 걷는 시간은 직선 거리의 1.3배를 분속 70m로 어림했어요. 지도 © OpenStreetMap 기여자.</p>
     </div>`;
     const f = $('#tpForm'), picked = { from: last.from || null, to: last.to || null };
-    picker(f.from, 'from', x => { picked.from = x; }); picker(f.to, 'to', x => { picked.to = x; });
+    picker(f.from, 'from', x => { picked.from = x; if (x && x.lat) geoNear = { lat: +x.lat, lng: +x.lng }; }); picker(f.to, 'to', x => { picked.to = x; });
     $('#tpSwap').onclick = () => { [f.from.value, f.to.value] = [f.to.value, f.from.value]; [picked.from, picked.to] = [picked.to, picked.from]; };
     $('#tpHere').onclick = () => {
       if (!navigator.geolocation) { X.toast ? X.toast('이 브라우저는 위치를 알 수 없어요.') : alert('이 브라우저는 위치를 알 수 없어요.'); return; }
       f.from.value = '내 위치 찾는 중…';
-      navigator.geolocation.getCurrentPosition(pos => { picked.from = { n: '내 위치', lat: pos.coords.latitude, lng: pos.coords.longitude, here: true }; f.from.value = '내 위치'; },
+      navigator.geolocation.getCurrentPosition(pos => { picked.from = { n: '내 위치', lat: pos.coords.latitude, lng: pos.coords.longitude, here: true }; geoNear = { lat: pos.coords.latitude, lng: pos.coords.longitude }; f.from.value = '내 위치'; },
         () => { f.from.value = ''; alert('위치를 가져오지 못했어요. 위치 권한을 확인해 주세요.'); }, { enableHighAccuracy: true, timeout: 10000 });
     };
     let results = [], tab = 'all', cur = null;
@@ -702,12 +704,12 @@
     }, 30000);
     f.onsubmit = async e => {
       e.preventDefault();
-      live.innerHTML = ''; $('#tpMapw').hidden = true;
+      live.innerHTML = ''; $('#tpMapw').hidden = true; results = []; $('#tpTabs').hidden = true;
       list.innerHTML = '<div class="loading">⏳ 길 찾는 중…</div>';
       let A, B;
       try { [A, B] = await Promise.all([resolve(f.from.value, picked.from), resolve(f.to.value, picked.to)]); }
       catch (err) { list.innerHTML = X.errBox(err); return; }
-      if (!A || !B) { list.innerHTML = `<div class="msg err">⚠ ${!A ? '출발지' : '도착지'}를 찾지 못했어요. 목록에서 골라 주세요.</div>`; return; }
+      if (!A || !B) { list.innerHTML = `<div class="msg err">⚠ ${!A ? '출발지' : '도착지'}를 찾지 못했어요. 입력칸에 이름을 다시 넣고 나오는 목록에서 골라 주세요.${geoNone ? ' (지금은 학원·가게 같은 작은 장소가 잘 안 나와요 — 근처 역·건물 이름이나 도로명 주소로 찾아 보세요.)' : ''}</div>`; return; }
       picked.from = A; picked.to = B; f.from.value = A.n; f.to.value = B.n;
       store.set('deokjil_trip', { from: A.here ? null : A, to: B }); addRecent(A); addRecent(B);
       if (dist(A, B) < 150) { list.innerHTML = '<div class="msg info">출발지와 도착지가 너무 가까워요.</div>'; return; }
