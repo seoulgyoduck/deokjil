@@ -46,11 +46,19 @@ body { background: var(--bg); color: var(--ink); font-size: 14.5px; line-height:
 .site-top .hamb { order: 0; }
 .site-top .site-title { order: 1; }
 .site-top .site-sub { order: 2; }
-.site-top .visit { order: 3; margin-left: auto; }
-.site-top #sform { order: 4; }
-.site-top #bNotif { order: 5; } .site-top #bDm { order: 6; }
-.site-top .theme-btn { order: 7; }
-.site-top #meBtn { order: 8; }
+.site-top .visit { order: 3; }
+.site-top .srv-clock { order: 4; }
+.site-top #sform { order: 5; }
+.site-top #bNotif { order: 6; } .site-top #bDm { order: 7; }
+.site-top .theme-btn { order: 8; }
+.site-top #meBtn { order: 9; }
+/* 왼쪽 묶음(☰·로고·부제) | 오른쪽 묶음(나머지 전부): 왼쪽 마지막 칸이 오른쪽을 밀어냄 */
+.site-top .site-sub { margin-right: auto; }
+@media (max-width: 900px) { .site-top .site-title { margin-right: auto; } }
+/* 서버 시각 */
+.srv-clock { display: inline-flex; align-items: baseline; gap: 5px; padding: 0 8px; font-size: 12.5px; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.srv-clock b { font-size: 11.5px; font-weight: 700; color: var(--ink3); }
+.srv-clock .srv-t { font-weight: 700; color: var(--ink); }
 .site-title, .site-title:visited, html[data-theme=dark] .site-title {
   display: inline-flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); text-decoration: none; white-space: nowrap;
 }
@@ -177,12 +185,15 @@ main#content > * { animation: sui-up .32s cubic-bezier(.2, .7, .2, 1) both; }
 @media (max-width: 760px) {
   .site-top { padding: 0 12px; gap: 4px; min-height: 56px; }
   .site-top .visit { display: none; }
-  .site-top #sform { margin-left: auto; }
   /* 휴대폰: 자리가 되면 로고+덕질역, 모자라면 로고만 */
   .site-title .st-dot { display: none; }
   .site-title { gap: 7px; font-size: 18px; }
   .site-title.st-tight .st-name { display: none; }   /* 자리가 모자라면(app.js fitTitle) 로고만 */
-  .site-title .logo, html.mui .site-title .logo { width: 38px; height: 38px; }
+  .site-title .logo, html.mui .site-title .logo { width: 32px; height: 32px; border-radius: 8px; }
+  .srv-clock { padding: 0 4px; font-size: 13px; }
+  .srv-clock b, .srv-clock .srv-d { display: none; }
+  .site-top .theme-btn, .site-top .nbtn { min-width: 34px; font-size: 16px; padding: 0; }
+  .site-top.st-tight2 .srv-clock { display: none; }
   #sform .input { width: 110px; }
   .wbody { padding: 12px 16px 40px; }
   .page-title, html[data-theme=dark] .page-title { font-size: 21px; }
@@ -193,7 +204,6 @@ main#content > * { animation: sui-up .32s cubic-bezier(.2, .7, .2, 1) both; }
 html.mui .site-head { padding-top: env(safe-area-inset-top); }
 html.mui .site-top { min-height: 54px; padding: 0 12px; }
 html.mui .site-top #sform { display: none; }
-html.mui .site-top .theme-btn { margin-left: auto; }
 html.mui .site-title { font-size: 18px; }
 html.mui .site-top .me-btn:first-of-type { margin-left: 0; }
 html.mui .site-top #meBtn { min-height: 34px; padding: 0 12px; max-width: 30vw; }

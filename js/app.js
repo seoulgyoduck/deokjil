@@ -465,17 +465,33 @@
     let busy = false;
     const fit = () => {
       if (busy) return; busy = true;
-      t.classList.remove('st-tight');
-      if (top.scrollWidth > top.clientWidth) t.classList.add('st-tight');
+      t.classList.remove('st-tight'); top.classList.remove('st-tight2');
+      if (top.scrollWidth > top.clientWidth) t.classList.add('st-tight');              // 1) '덕질역' 글자 빼기
+      if (top.scrollWidth > top.clientWidth) top.classList.add('st-tight2');           // 2) 그래도 넘치면 서버 시각 빼기
       requestAnimationFrame(() => { busy = false; });
     };
-    new MutationObserver(() => requestAnimationFrame(fit)).observe(top, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+    new MutationObserver(ms => { if (ms.some(m => !(m.target.closest ? m.target : m.target.parentElement).closest('#srvClock'))) requestAnimationFrame(fit); }).observe(top, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
     window.addEventListener('resize', fit);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
     fit();
   }
+  /* 머리줄 서버 시각: 사이트 서버 응답의 Date로 내 기기 시계 오차를 고쳐 한국 시간으로 */
+  function srvClock() {
+    const el = $('#srvClock'); if (!el) return;
+    const d = el.querySelector('.srv-d'), t = el.querySelector('.srv-t');
+    let off = 0;
+    const sync = async () => {
+      try {
+        const t0 = Date.now(), r = await fetch(location.pathname + '?t=' + t0, { method: 'HEAD', cache: 'no-store' }), t1 = Date.now();
+        const h = r.headers.get('Date'); if (h) off = new Date(h).getTime() + 500 - (t0 + t1) / 2;
+      } catch (e) {}
+    };
+    const fmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    const tick = () => { const [a, b] = fmt.format(new Date(Date.now() + off)).split(' '); if (d.textContent !== a) d.textContent = a; t.textContent = b; };
+    sync().then(tick); tick(); setInterval(tick, 1000); setInterval(sync, 10 * 60 * 1000);
+  }
   function bindChrome() {
-    bindMenu(); fitTitle();
+    bindMenu(); srvClock(); fitTitle();
     $('#mRandom').onclick = randomPost;
     $('#sform').onsubmit = e => { e.preventDefault(); const q = $('#q').value.trim(); if (q) location.hash = '#/search/' + encodeURIComponent(q); };
   }
