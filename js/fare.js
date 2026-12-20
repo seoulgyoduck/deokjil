@@ -28,10 +28,12 @@
   const won = w => w.toLocaleString('ko-KR') + '원';
 
   // 버스 종류 (trip.js busColor 와 같은 기준)
-  function busKind(nm) {
+  //  서울 노선(노선 ID 1로 시작하는 9자리, 인천 16… 빼고·ID 없음)의 네 자리 번호는 9xxx만 광역, 나머지(3011·4425 등)는 지선
+  const seoulRid = rid => !rid || (/^1\d{8}$/.test(String(rid)) && !/^16/.test(String(rid)));
+  function busKind(nm, rid) {
     const n = String(nm || '').replace(/\s/g, '');
     if (/^N\d|^심야|^새벽/.test(n)) return 'night';
-    if (/^(M|G|P)\d|^(9|1|3|5|8)\d{3}$/.test(n)) return 'wide';
+    if (/^(M|G|P)\d/.test(n) || (seoulRid(rid) ? /^9\d{3}$/ : /^(9|1|3|5|8)\d{3}$/).test(n)) return 'wide';
     if (/[가-힣]\d{1,2}(-\d)?$/.test(n)) return 'village';
     if (/^\d{4}$/.test(n)) return 'branch';
     if (/^\d{3}$/.test(n)) return 'trunk';
@@ -46,8 +48,8 @@
   // 수도권 통합환승 한 묶음
   function capGroup(g) {
     const km = g.reduce((s, l) => s + legKm(l), 0);
-    const bases = g.map(l => l.k === 'bus' ? FARES.bus[busKind(l.nm)] : FARES.sub);
-    const wide = g.some(l => l.k === 'bus' && busKind(l.nm) === 'wide');
+    const bases = g.map(l => l.k === 'bus' ? FARES.bus[busKind(l.nm, l.rid)] : FARES.sub);
+    const wide = g.some(l => l.k === 'bus' && busKind(l.nm, l.rid) === 'wide');
     let base = Math.max(...bases), extra = 0;
     const single = g.length === 1 && g[0].k === 'bus';
     const free = wide ? 30 : 10;
@@ -56,7 +58,7 @@
       if (km > 50) extra += Math.ceil((km - Math.max(50, free)) / 8) * 100;
     }
     const sbd = g.some(l => /신분당/.test(l.nm || '')) ? FARES.shinbundang : 0;
-    const label = g.map(l => l.k === 'bus' ? `${l.nm}(${KIND_NM[busKind(l.nm)]})` : l.nm).join(' → ');
+    const label = g.map(l => l.k === 'bus' ? `${l.nm}(${KIND_NM[busKind(l.nm, l.rid)]})` : l.nm).join(' → ');
     return { ic: g.some(l => l.k === 'sub') ? '🚇' : '🚌', label: g.length > 1 ? '수도권 통합환승 · ' + label : label, won: base + extra + sbd,
       note: `기본 ${won(base)}${extra ? ` + 거리 ${won(extra)}` : ''}${sbd ? ` + 신분당선 ${won(sbd)}` : ''} · ${km.toFixed(1)}km` };
   }

@@ -13,7 +13,6 @@
   const PARTNER = 'https://ggbusweb.rest/';
   const FN = { g: 'gg-bus', s: 'capital-bus/s', i: 'capital-bus/i' };
   const REG = { g: '경기', s: '서울', i: '인천' };
-  const LEAFLET = { css: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css', js: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js' };
   const regOf = id => /^[si]:/.test(String(id)) ? String(id)[0] : 'g';
   const rawId = id => /^[si]:/.test(String(id)) ? String(id).slice(2) : String(id);
 
@@ -68,7 +67,7 @@
     i: '인천: 인천광역시 버스정보',
   };
   const notice = regs => `<div class="gb-credit">자료 — ${(regs || ['s', 'g', 'i']).map(g => SRC[g]).join(' · ')} (공공데이터포털)</div>`;
-  const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } if (map) { try { map.remove(); } catch (e) {} map = null; } };
+  const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } if (map) { map.remove(); map = null; } };
   const sub = r => { const ty = String(r.type || '').replace(/^(서울|인천)\s+/, ''), rg = String(r.region || '').replace(/^(서울|인천|경기)\s*/, ''); return esc(ty) + (rg ? ' · ' + esc(rg) : ''); };
 
   /* ---------- 홈: 검색 · 즐겨찾기 ---------- */
@@ -188,17 +187,22 @@
       $('#gbStops').querySelectorAll('[data-st]').forEach(b => b.onclick = () => showArrival(r, stations.find(s => s.id === b.dataset.st && String(s.order) === b.dataset.ord)));
       drawMapLayer();
     };
-    let layer = null;
-    const drawMapLayer = () => {
-      if (!map || !window.L) return;
-      if (layer) layer.remove(); layer = L.layerGroup().addTo(map);
-      stations.forEach(s => { if (s.lat != null) L.circleMarker([s.lat, s.lng], { radius: 4, color: routeColor(r.type), weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(s.name).on('click', () => showArrival(r, s)).addTo(layer); });
+    const paintMap = M => {
+      M.clear();
+      if (lineP.length) M.line(lineP, { color: routeColor(r.type), weight: 5, opacity: .85 });
+      stations.forEach(s => { if (s.lat != null) M.dot([s.lat, s.lng], { r: 4, color: routeColor(r.type), weight: 2, fill: '#fff' }, s.name, () => showArrival(r, s)); });
       vehicles.forEach(v => {
         const s = stations.find(x => x.order === v.stationOrder);
         const ll = v.lat != null && v.lng != null ? [v.lat, v.lng] : s && s.lat != null ? [s.lat, s.lng] : null;
-        if (ll) L.marker(ll, { icon: L.divIcon({ className: 'gb-pin', html: '🚌', iconSize: [22, 22] }) }).bindTooltip(`${v.plate}${v.model ? ' · ' + v.model : ''}${v.vehicleType ? ' · ' + v.vehicleType : ''}`).addTo(layer);
+        if (ll) M.pin(ll, '🚌', { cls: 'gb-pin', z: 6, title: `${v.plate}${v.model ? ' · ' + v.model : ''}${v.vehicleType ? ' · ' + v.vehicleType : ''}` });
       });
+      if (!fitted) {
+        const all = lineP.length ? lineP : stations.filter(s => s.lat != null).map(s => [s.lat, s.lng]);
+        if (all.length) { fitted = true; M.fit(all, { pad: 20 }); }
+      }
     };
+    let lineP = [], fitted = false;
+    const drawMapLayer = () => { if (map) map.redraw(); };
     const loadVehicles = async () => {
       try { const d = await api(`/routes/${rid}/vehicles`, reg); vehicles = d.vehicles; $('#gbUpd').textContent = `운행 ${vehicles.length}대 · ${ago(d.updatedAt)} 기준${reg === 's' ? '' : ' (정류장 순번 기준 위치)'}`; drawStops(); }
       catch (e) { $('#gbUpd').textContent = '⚠ ' + e.message; }
@@ -218,23 +222,12 @@
     }).catch(e => { $('#gbSched').innerHTML = `<div class="hint">운행시간: ${esc(e.message)}</div>`; });
     try { stations = (await api(`/routes/${rid}/stations`, reg)).stations; drawStops(); }
     catch (e) { $('#gbStops').innerHTML = `<div class="msg err">⚠ ${esc(e.message)}</div>`; }
-    loadMap(rid, reg, r).then(drawMapLayer).catch(e => { const m = $('#gbMap'); if (m) m.innerHTML = `<div class="hint" style="padding:12px">지도를 불러오지 못했어요: ${esc(e.message)} 정류장 목록으로 확인해 주세요.</div>`; });
+    if ($('#gbMap')) map = window.KMap.mount($('#gbMap'), { center: reg === 's' ? [37.56, 126.98] : reg === 'i' ? [37.46, 126.7] : [37.41, 127.25], zoom: 11, wheel: false, draw: paintMap });
+    api(`/routes/${rid}/line`, reg).then(d => { lineP = (d.points || []).filter(p => p.lat != null).map(p => [p.lat, p.lng]); fitted = false; drawMapLayer(); }).catch(() => {});
     await loadVehicles();
     const f = stations.find(focusOf); if (f) showArrival(r, f);
     timer = setInterval(() => { if (!document.hidden && $('#gbStops')) loadVehicles(); }, 30000);
   }
-  async function loadMap(rid, reg, r) {
-    const add = (tag, attrs) => new Promise((ok, no) => { const el = document.createElement(tag); Object.assign(el, attrs); el.onload = ok; el.onerror = () => no(new Error('지도 라이브러리를 불러오지 못했어요.')); document.head.appendChild(el); });
-    if (!window.L) { await add('link', { rel: 'stylesheet', href: LEAFLET.css }); await add('script', { src: LEAFLET.js }); }
-    const box = $('#gbMap'); if (!box) return;
-    const pts = (await api(`/routes/${rid}/line`, reg)).points;
-    if (!$('#gbMap')) return;
-    map = L.map(box, { scrollWheelZoom: false });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
-    if (pts.length) { const line = L.polyline(pts.map(p => [p.lat, p.lng]), { color: routeColor(r.type), weight: 5, opacity: .85 }).addTo(map); map.fitBounds(line.getBounds(), { padding: [20, 20] }); }
-    else map.setView(reg === 's' ? [37.56, 126.98] : reg === 'i' ? [37.46, 126.7] : [37.41, 127.25], 11);
-  }
-
   /* ---------- 도착정보 ---------- */
   const vehHtml = (v, i) => !v ? '' : `<div class="gb-veh"><b>${i}번째</b> ${v.predictMinutes != null ? `<span class="gb-min">${v.predictMinutes === 0 ? '곧 도착' : v.predictMinutes + '분'}</span>` : `<span class="gb-min">${esc(v.message || '-')}</span>`} ${v.locationBefore != null && v.predictMinutes !== 0 ? `<small>${v.locationBefore}정류장 전</small>` : ''}${v.lastBus ? ' <small class="gb-tag">막차</small>' : ''}${v.full ? ' <small class="gb-tag">만차</small>' : ''}
       <div><small>${esc(v.plate)}${v.model ? ' · ' + esc(v.model) : ''}${v.vehicleType ? ' · ' + esc(v.vehicleType) : ''}${v.remainingSeat != null ? ` · 잔여 ${v.remainingSeat}석` : ''}${v.crowded ? ' · ' + crowdTxt(v.crowded) : ''}${v.tagless ? ' · 태그리스' : ''}${v.stationName && v.stationName !== '정보 없음' ? ' · 지금 ' + esc(v.stationName) : ''}</small></div></div>`;

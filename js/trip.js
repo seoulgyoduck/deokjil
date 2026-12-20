@@ -4,7 +4,7 @@
    · 버스(+지하철) 경로: 서버 함수 trip(/path) — 서울시 대중교통환승경로 조회. 같은 정류장을 지나는 다른 버스는 한 경로로 묶어요(네이버 지도처럼 "741 외 3").
    · 지하철 경로: 덕질역 노선도 그래프(MetroMap.findRoute) + 출발·도착 근처 역까지 걷기(직선 × 1.3, 분속 70m)
    · 도보: 4km 안이면 걷기만
-   · 지도: Leaflet + OSM (bus.js 와 같은 방식)
+   · 지도: js/kmap.js (카카오맵 → 안 되면 Leaflet + OSM)
    · 서울 밖: js/trip_nat.js (간선열차·지방 도시철도·시내버스·택시 어림)
    저장: localStorage deokjil_trip {from, to} · deokjil_trip_recent (장소 10개)
    ========================================================== */
@@ -14,7 +14,6 @@
   const { esc } = K;
   const $ = (s, r = document) => r.querySelector(s);
   let X = null, map = null;
-  const LEAFLET = { css: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css', js: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js' };
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
   const WALK = 70, DETOUR = 1.3;   // 분속 70m, 실제 걷는 길은 직선의 1.3배쯤
   const dist = (a, b) => { const R = 6371000, r = Math.PI / 180, dLa = (b.lat - a.lat) * r, dLo = (b.lng - a.lng) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
@@ -35,8 +34,9 @@
   }
 
   /* ---------- 버스 색 (번호로 어림) ---------- */
-  function busColor(nm) {
-    const n = String(nm || '');
+  function busColor(nm, rid) {
+    const n = String(nm || ''), seoul = !rid || (/^1\d{8}$/.test(String(rid)) && !/^16/.test(String(rid)));
+    if (seoul && /^[1-7]\d{3}$/.test(n)) return '#5BB025';   // 서울 네 자리 = 지선(3011·4425 등), 9xxx만 광역
     if (/^N\d/.test(n) || /^새벽/.test(n)) return '#3a3f4a';
     if (/공항|^60\d\d/.test(n)) return '#00A0E9';
     if (/^(M|G|P|9\d{3}|1\d{3}|3\d{3}|5\d{3}|8\d{3})/.test(n) && /\d{4}|^[MGP]/.test(n)) return '#D76556';   // 광역·직행
@@ -138,7 +138,7 @@
       p.legs.forEach((l, i) => {
         if (i) { const prev = p.legs[i - 1]; const a = { lat: prev.t.lat, lng: prev.t.lng }, b = { lat: l.f.lat, lng: l.f.lng }; legs.push({ k: 'walk', min: prev.t.n === l.f.n ? 1 : walkMin(a, b), m: walkM(a, b), xfer: true, at: l.f.n }); }
         const L = { k: l.k, nm: l.nm, rid: l.rid, alts: alts[i], f: l.f, t: l.t };
-        L.color = l.k === 'sub' ? subColor(l.nm) : busColor(l.nm);
+        L.color = l.k === 'sub' ? subColor(l.nm) : busColor(l.nm, l.rid);
         legs.push(L);
       });
       const f0 = p.legs[0].f, tN = p.legs[p.legs.length - 1].t;
@@ -278,11 +278,6 @@
   }
 
   /* ---------- 지도 ---------- */
-  async function leaflet() {
-    if (window.L) return;
-    const add = (tag, attrs) => new Promise((ok, no) => { const el = document.createElement(tag); Object.assign(el, attrs); el.onload = ok; el.onerror = () => no(new Error('지도를 불러오지 못했어요.')); document.head.appendChild(el); });
-    await add('link', { rel: 'stylesheet', href: LEAFLET.css }); await add('script', { src: LEAFLET.js });
-  }
   /* ---------- 실제 길 모양 ----------
      걷기: 서버 /walk(OSM 보행 길 OSRM) · 버스: 노선 모양(capital-bus·gg-bus /line)을 타는 곳~내리는 곳만 잘라 씀,
      없으면 정류장 순서대로 찻길(/drive) · 지하철: js/rails.js 선로 위를 역에서 역으로(RailRoute). 못 구하면 곧은 선. */
@@ -364,108 +359,44 @@
   const straight = s => s.k === 'walk' ? [P(s.a), P(s.b)] : s.l.nodes ? s.l.nodes.map(n => [n.ll[0], n.ll[1]]) : s.l.list && s.l.list.every(n => n.lat != null) ? s.l.list.map(P) : [P(s.l.f), P(s.l.t)];
   // 🚕 시내버스·택시 어림 구간은 찻길로
   const carGeo = l => memo('c' + k4(l.f, l.t), async () => { const d = await api('/drive?pts=' + k4(l.f) + ';' + k4(l.t)); return d.pts && d.pts.length > 1 ? [P(l.f), ...d.pts, P(l.t)] : null; });
-  /* 지도 그리기: 카카오맵(JS 키는 서버 /kjs 가 금고 'kakao_js_key'에서, 카카오 앱에 사이트 도메인 등록 필요) → 안 되면 Leaflet+OSM */
-  let kakaoP = null, kakaoBad = false;
-  function kakaoSdk() {
-    if (kakaoBad) return Promise.resolve(false);
-    if (window.kakao && kakao.maps && kakao.maps.LatLng) return Promise.resolve(true);
-    return kakaoP || (kakaoP = (async () => {
-      const d = await api('/kjs'); if (!d || !d.key) return false;
-      await addScript('https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&appkey=' + encodeURIComponent(d.key));
-      if (!(window.kakao && kakao.maps && kakao.maps.load)) return false;
-      return await Promise.race([new Promise(ok => kakao.maps.load(() => ok(!!kakao.maps.LatLng))), new Promise(ok => setTimeout(() => ok(false), 8000))]);
-    })().catch(() => false));
-  }
-  // 두 지도에 같은 모양으로 그리는 도구: line(점들, {color, weight, opacity, dash:'walk'|'car'}) · dot(점, {r, color, weight, fill}, 이름) · clear · fit
-  function kakaoDrawer(box) {
-    const K = kakao.maps, LL = q => new K.LatLng(q[0], q[1]);
-    box.innerHTML = '';
-    const m = new K.Map(box, { center: new K.LatLng(37.5547, 126.9707), level: 6 });
-    m.addControl(new K.ZoomControl(), K.ControlPosition.RIGHT);
-    let items = [];
-    return {
-      kind: 'kakao', box,
-      clear() { items.forEach(x => x.setMap(null)); items = []; },
-      line(pts, o) {
-        const pl = new K.Polyline({ path: pts.map(LL), strokeWeight: o.weight, strokeColor: o.color, strokeOpacity: o.opacity == null ? 1 : o.opacity, strokeStyle: o.dash === 'walk' ? 'shortdot' : o.dash === 'car' ? 'shortdash' : 'solid' });
-        pl.setMap(m); items.push(pl);
-      },
-      dot(q, o, title) {
-        const el = document.createElement('div'), d = o.r * 2;
-        el.className = 'tp-kdot'; el.title = title || '';
-        el.style.cssText = `width:${d}px;height:${d}px;border:${o.weight}px solid ${o.color};background:${o.fill};`;
-        const ov = new K.CustomOverlay({ position: LL(q), content: el, xAnchor: .5, yAnchor: .5, zIndex: o.r > 6 ? 3 : 2 });
-        ov.setMap(m); items.push(ov);
-      },
-      fit(all) { const go = () => { m.relayout(); const b = new K.LatLngBounds(); all.forEach(q => b.extend(LL(q))); m.setBounds(b, 28, 28, 28, 28); }; go(); setTimeout(go, 300); },
-      // 지도 그림(타일)이 실제로 떴는지 — 카카오 앱에 사이트 도메인이 등록 안 되면 회색만 나와요
-      tilesOk: () => [...box.querySelectorAll('img')].some(i => i.complete && i.naturalWidth > 0 && /daumcdn|kakao/.test(i.src)),
-    };
-  }
-  function leafletDrawer(box) {
-    box.innerHTML = '';
-    const m = L.map(box, { scrollWheelZoom: false, zoomControl: true });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
-    const g = L.layerGroup().addTo(m);
-    return {
-      kind: 'osm', box,
-      clear() { g.clearLayers(); },
-      line(pts, o) { L.polyline(pts, { color: o.color, weight: o.weight, opacity: o.opacity == null ? 1 : o.opacity, lineJoin: 'round', lineCap: 'round', dashArray: o.dash === 'walk' ? '1 8' : o.dash === 'car' ? '8 8' : null }).addTo(g); },
-      dot(q, o, title) { const c = L.circleMarker(q, { radius: o.r, color: o.color, weight: o.weight, fillColor: o.fill, fillOpacity: 1 }); if (title) c.bindTooltip(esc(title)); c.addTo(g); },
-      fit(all) { m.invalidateSize(); m.fitBounds(all, { padding: [28, 28] }); },
-    };
-  }
-  let mapTok = 0, lastP = null;
+  /* 지도 그리기: js/kmap.js (카카오맵 → 안 되면 Leaflet+OSM). 처음엔 곧은 선, 실제 길 모양은 받는 대로 다시 그림 */
+  let mapTok = 0, mapP = null, mapGeo = [], mapRough = true, mapFit = null;
+  const render = M => {
+    const p = mapP; if (!p) return;
+    const ps = pieces(p), geo = mapGeo, rough = mapRough;
+    M.clear();
+    const all = [];
+    ps.forEach((s, i) => {
+      const pts = (geo[i] || straight(s)).filter(q => q[0] != null); all.push(...pts);
+      if (s.k === 'car') { M.line(pts, { color: '#8b95a1', weight: 5, dash: 'car', opacity: .9 }); return; }
+      if (s.k === 'walk') { M.line(pts, { color: '#6b7684', weight: 4, dash: 'walk', opacity: rough && !geo[i] ? .5 : 1 }); return; }
+      M.line(pts, { color: '#fff', weight: 9, opacity: .9 });
+      M.line(pts, { color: s.l.color, weight: 6, opacity: rough && !geo[i] ? .45 : .95 });
+      const small = { r: 3, color: s.l.color, weight: 2, fill: '#fff' };
+      if (s.l.list && !s.l.nodes) s.l.list.slice(1, -1).filter(n => n.lat != null).forEach(n => M.dot(P(n), small, n.n));
+      if (s.l.nodes) s.l.nodes.slice(1, -1).forEach(n => M.dot([n.ll[0], n.ll[1]], small, n.name));
+      [s.l.f, s.l.t].forEach(q => M.dot(P(q), { r: 6, color: s.l.color, weight: 3, fill: '#fff' }, q.n));
+    });
+    M.dot(P(p.A), { r: 9, color: '#fff', weight: 3, fill: '#12a46b' }, '출발 · ' + p.A.n);
+    M.dot(P(p.B), { r: 9, color: '#fff', weight: 3, fill: '#f04452' }, '도착 · ' + p.B.n);
+    if (mapFit !== M && all.length) { mapFit = M; M.fit(all); }
+  };
   async function drawMap(p) {
     const box = $('#tpMap'); if (!box) return;
-    lastP = p;
     const tok = ++mapTok;
-    if (!map || !document.body.contains(map.box) || map.box !== box) {
-      map = null;
-      if (await kakaoSdk().catch(() => false)) { try { map = kakaoDrawer(box); } catch (e) { map = null; } }
-      if (!map) {
-        try { await leaflet(); } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-        map = leafletDrawer(box);
-      }
-      box.parentNode.classList.toggle('tp-mapk', map.kind === 'kakao');
-    }
-    if (tok !== mapTok) return;
-    const M = map, ps = pieces(p);
-    const render = (geo, rough) => {
-      M.clear();
-      const all = [];
-      ps.forEach((s, i) => {
-        const pts = (geo[i] || straight(s)).filter(q => q[0] != null); all.push(...pts);
-        if (s.k === 'car') { M.line(pts, { color: '#8b95a1', weight: 5, dash: 'car', opacity: .9 }); return; }
-        if (s.k === 'walk') { M.line(pts, { color: '#6b7684', weight: 4, dash: 'walk', opacity: rough && !geo[i] ? .5 : 1 }); return; }
-        M.line(pts, { color: '#fff', weight: 9, opacity: .9 });
-        M.line(pts, { color: s.l.color, weight: 6, opacity: rough && !geo[i] ? .45 : .95 });
-        const small = { r: 3, color: s.l.color, weight: 2, fill: '#fff' };
-        if (s.l.list && !s.l.nodes) s.l.list.slice(1, -1).filter(n => n.lat != null).forEach(n => M.dot(P(n), small, n.n));
-        if (s.l.nodes) s.l.nodes.slice(1, -1).forEach(n => M.dot([n.ll[0], n.ll[1]], small, n.name));
-        [s.l.f, s.l.t].forEach(q => M.dot(P(q), { r: 6, color: s.l.color, weight: 3, fill: '#fff' }, q.n));
-      });
-      M.dot(P(p.A), { r: 9, color: '#fff', weight: 3, fill: '#12a46b' }, '출발 · ' + p.A.n);
-      M.dot(P(p.B), { r: 9, color: '#fff', weight: 3, fill: '#f04452' }, '도착 · ' + p.B.n);
-      return all;
-    };
-    const all = render([], true);
-    if (all.length) M.fit(all);
-    if (M.kind === 'kakao' && !M.checked) {
-      M.checked = true;
-      setTimeout(() => {
-        if (map !== M || M.tilesOk()) return;
-        kakaoBad = true; map = null; console.warn('카카오맵 그림이 안 떠서 OSM 지도로 바꿔요(카카오 앱의 Web 도메인 등록을 확인).');
-        if (lastP) drawMap(lastP);
-      }, 6000);
-    }
+    mapP = p; mapGeo = []; mapRough = true; mapFit = null;
+    if (!map || !map.alive() || map.box !== box) {
+      if (map) map.remove();
+      map = window.KMap.mount(box, { wheel: false, draw: render, onKind: k => box.parentNode.classList.toggle('tp-mapk', k === 'kakao') });
+      map.box = box;
+    } else map.redraw();
     // 실제 길 모양은 받는 대로 다시 그림
-    const geo = [];
+    const ps = pieces(p), geo = [];
     await Promise.all(ps.map(async (s, i) => {
       geo[i] = await (s.k === 'walk' ? walkGeo(s.a, s.b) : s.k === 'bus' ? busGeo(s.l) : s.k === 'car' ? carGeo(s.l) : s.k === 'sub' && !s.l.local ? subGeo(s.l) : Promise.resolve(null)).catch(() => null);
     }));
-    if (tok !== mapTok || map !== M) return;
-    render(geo, false);
+    if (tok !== mapTok) return;
+    mapGeo = geo; mapRough = false; map.redraw();
   }
 
   /* ---------- 버스 실시간 도착 (수도권 버스 서버: 서울·인천 capital-bus, 경기 gg-bus) ----------
@@ -498,7 +429,7 @@
   // 한 구간의 묶인 노선들(최대 4개) 도착 → [{nm, a}] 빠른 순
   async function legArr(l) {
     const alts = (l.alts || [{ nm: l.nm, rid: l.rid }]).slice(0, 4);
-    const rs = await Promise.all(alts.map(async x => ({ nm: x.nm, a: await busArr(x.rid, l.f, l.t) })));
+    const rs = await Promise.all(alts.map(async x => ({ nm: x.nm, rid: x.rid, a: await busArr(x.rid, l.f, l.t) })));
     const m = r => r.a && r.a.first && r.a.first.predictMinutes != null ? r.a.first.predictMinutes : 999;
     return rs.filter(r => r.a && (r.a.first || r.a.second)).sort((x, y) => m(x) - m(y));
   }
@@ -508,9 +439,9 @@
       if (!all && i) break;
       const rs = await legArr(l);
       if (!box.isConnected) return;
-      const html = rs.length ? rs.map(r => `<span class="tp-arr"><b style="color:${esc(busColor(r.nm))}">${esc(r.nm)}</b> ${vehTxt(r.a.first) || esc(r.a.status || '')}${r.a.second ? ` · 다음 ${vehTxt(r.a.second)}` : ''}${r.a.first && r.a.first.lastBus ? ' <i class="tp-last">막차</i>' : ''}</span>`).join('') : '<span class="tp-arr none">도착 정보 없음</span>';
+      const html = rs.length ? rs.map(r => `<span class="tp-arr"><b style="color:${esc(busColor(r.nm, r.rid))}">${esc(r.nm)}</b> ${vehTxt(r.a.first) || esc(r.a.status || '')}${r.a.second ? ` · 다음 ${vehTxt(r.a.second)}` : ''}${r.a.first && r.a.first.lastBus ? ' <i class="tp-last">막차</i>' : ''}</span>`).join('') : '<span class="tp-arr none">도착 정보 없음</span>';
       if (all) { const el = box.querySelector(`[data-arr="${p.legs.indexOf(l)}"]`); if (el) el.innerHTML = '🕒 ' + html; }
-      else { const el = box.querySelector('.tp-live'); if (el && rs[0]) el.innerHTML = `🕒 ${esc(l.f.n)} <span class="tp-arr"><b style="color:${esc(busColor(rs[0].nm))}">${esc(rs[0].nm)}</b> ${vehTxt(rs[0].a.first) || esc(rs[0].a.status || '')}</span>`; }
+      else { const el = box.querySelector('.tp-live'); if (el && rs[0]) el.innerHTML = `🕒 ${esc(l.f.n)} <span class="tp-arr"><b style="color:${esc(busColor(rs[0].nm, rs[0].rid))}">${esc(rs[0].nm)}</b> ${vehTxt(rs[0].a.first) || esc(rs[0].a.status || '')}</span>`; }
     }
   }
 
@@ -606,7 +537,7 @@
   async function waitInfo(l) {
     if (l.k === 'bus') {
       const rs = await legArr(l); if (!rs.length) return '';
-      return '🕒 ' + rs.slice(0, 3).map(r => `<b style="color:${esc(busColor(r.nm))}">${esc(r.nm)}</b> ${vehTxt(r.a.first) || esc(r.a.status || '')}`).join(' · ');
+      return '🕒 ' + rs.slice(0, 3).map(r => `<b style="color:${esc(busColor(r.nm, r.rid))}">${esc(r.nm)}</b> ${vehTxt(r.a.first) || esc(r.a.status || '')}`).join(' · ');
     }
     if (l.k === 'sub' && l.nodes && l.nodes[1] && window.MetroLive) {
       const nt = await window.MetroLive.nextTrains(l.nm, l.f.n, l.nodes[1].name, l.t.n);
@@ -653,7 +584,7 @@
       const dep = l.dep != null ? Math.max(t, l.dep) : t, arr = dep + l.min; t = arr;
       const isBus = l.k === 'bus', alts = l.alts || [{ nm: l.nm, rid: l.rid }];
       const dc = l.clock || clk(t0, dep), ac = l.aclock || clk(t0, arr);
-      const badge = isBus ? alts.map(a => { const u = busLink(a.rid), c = `<span class="mt-badge" style="--lc:${esc(busColor(a.nm))}">${esc(a.nm)}</span>`; return u ? `<a href="${u}">${c}</a>` : c; }).join(' ')
+      const badge = isBus ? alts.map(a => { const u = busLink(a.rid), c = `<span class="mt-badge" style="--lc:${esc(busColor(a.nm, a.rid))}">${esc(a.nm)}</span>`; return u ? `<a href="${u}">${c}</a>` : c; }).join(' ')
         : `<span class="mt-badge" style="--lc:${esc(l.color)}">${esc(l.nm)}</span>`;
       const plat = !isBus && l.nodes && l.nodes[1] ? `<div class="jr-plat"><div class="jr-cap">승강장에는 이렇게 보여요</div><div class="jr-dir">${esc(l.toward || l.nodes[1].name)} 방면</div><div class="jr-nx">다음 역 <span class="jr-sta">${esc(l.nodes[1].name)}</span></div>${window.MetroLive ? `<button type="button" class="jr-info" data-sinfo="${esc(l.nm)}|${esc(l.nodes[0].name)}" title="${esc(l.nodes[0].name)}역 정보">ⓘ</button>` : ''}</div>` : '';
       const ride = l.nodes ? `<details class="jr-ride"><summary><b>${l.stops}개 역 · ${l.min}분 승차</b><span>${esc(l.t.n)} ${clk(t0, arr)} 도착</span></summary><ol class="jr-stops">${l.nodes.map((n, k) => `<li${k === 0 || k === l.nodes.length - 1 ? ' class="ed"' : ''}>${esc(n.name)}</li>`).join('')}</ol></details>`
@@ -702,7 +633,7 @@
   async function cardArr(el, p) {
     const l = p.legs.find(x => x.k === 'bus'); if (!l || !el) return;
     const rs = await legArr(l); if (!el.isConnected || !rs[0]) return;
-    el.innerHTML = `🕒 ${esc(l.f.n)} <span class="tp-arr"><b style="color:${esc(busColor(rs[0].nm))}">${esc(rs[0].nm)}</b> ${vehTxt(rs[0].a.first) || esc(rs[0].a.status || '')}</span>`;
+    el.innerHTML = `🕒 ${esc(l.f.n)} <span class="tp-arr"><b style="color:${esc(busColor(rs[0].nm, rs[0].rid))}">${esc(rs[0].nm)}</b> ${vehTxt(rs[0].a.first) || esc(rs[0].a.status || '')}</span>`;
   }
 
   /* ---------- 화면 ---------- */

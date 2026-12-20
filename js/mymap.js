@@ -19,17 +19,14 @@
   const mmHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
   const mmNorm = n => { n = String(n || '').trim().replace(/\s+/g, ''); return n.length > 1 ? n.replace(/역$/, '') : n; };
   let mmTab = 'lines', mmTrainSel = '', mmMapMode = 'real', mmIdx = null, mmLeaflet = null, mmLoadP = null;
-  const LEAFLET = { css: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css', js: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js' };
   const mmAddScript = src => new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.async = true; el.onload = ok; el.onerror = () => no(new Error('불러오지 못했어요: ' + src)); document.head.appendChild(el); });
-  const mmAddCss = href => new Promise((ok, no) => { const el = document.createElement('link'); el.rel = 'stylesheet'; el.href = href; el.onload = ok; el.onerror = () => no(new Error('불러오지 못했어요: ' + href)); document.head.appendChild(el); });
-  /* 역 좌표(js/stations.js) 와 지도 라이브러리(Leaflet)는 '내 지도'를 열 때만 불러와요 */
+  /* 역 좌표(js/stations.js)·선로 자료는 '내 지도'를 열 때만 불러와요 (지도는 js/kmap.js: 카카오맵 → 안 되면 Leaflet 백지도) */
   const mmLoadGeo = () => mmLoadP || (mmLoadP = Promise.all([
     window.STATION_DATA ? 0 : mmAddScript('js/stations.js'),
     window.KOREA_GEO ? 0 : mmAddScript('js/korea-geo.js'),
     window.RAIL_DATA ? 0 : mmAddScript('js/rails.js'),
-    window.RailRoute ? 0 : mmAddScript('js/railroute.js'),
-    window.L ? 0 : mmAddCss(LEAFLET.css).then(() => mmAddScript(LEAFLET.js))
-  ]).then(() => { if (!window.L || !window.STATION_DATA || !window.KOREA_GEO || !window.RAIL_DATA || !window.RailRoute) throw new Error('지도 자료를 읽지 못했어요.'); }).catch(e => { mmLoadP = null; throw e; }));
+    window.RailRoute ? 0 : mmAddScript('js/railroute.js')
+  ]).then(() => { if (!window.STATION_DATA || !window.KOREA_GEO || !window.RAIL_DATA || !window.RailRoute) throw new Error('지도 자료를 읽지 못했어요.'); }).catch(e => { mmLoadP = null; throw e; }));
   async function viewMyMap() {
     buildTree('mymap'); setAddr('내 노선도', '내 노선도');
     if (!me) { content.innerHTML = '<h2 class="page-title">🗺️ 내 노선도</h2><div class="msg info">🔒 로그인하면 내가 타 본 노선과 이동 기록을 남기고, 나만의 노선도 지도로 볼 수 있어요.</div><button class="btn primary" id="mmLogin" type="button">로그인 / 가입</button>'; $('#mmLogin').onclick = () => needLogin(); return; }
@@ -52,7 +49,7 @@
       <div class="mm-legs">${t.legs.map((l, i) => `${i ? '<span class="mm-xfer" title="환승">⇄ 환승</span>' : ''}<span class="mm-leg-v">${legPill(l)} <span>${esc(l.from)}</span> → <span>${esc(l.to)}</span></span>`).join('')}</div></li>`;
 
     const draw = () => {
-      if (mmLeaflet) { try { mmLeaflet.remove(); } catch (e) {} mmLeaflet = null; }
+      if (mmLeaflet) { mmLeaflet.remove(); mmLeaflet = null; }
       const lineIds = Object.keys(LINES);
       const riddenLines = marks.filter(m => m.kind === 'line' && lineIds.includes(m.key)), doneLines = riddenLines.filter(m => m.status === 'done');
       const trainMarks = marks.filter(m => m.kind === 'train'), stops = marks.filter(m => m.kind === 'station'), buses = marks.filter(m => m.kind === 'bus');
@@ -288,34 +285,32 @@
         ${g.miss.length ? `<div class="msg info">지도에 못 찍은 역 <b>${g.miss.length}</b>곳: ${g.miss.slice(0, 12).map(esc).join(', ')}${g.miss.length > 12 ? ' …' : ''}<br><small>좌표 데이터에 없는 이름이에요. 역 이름의 오타나 새로 생긴 역인지 확인해 주세요. 🧩 노선도에서는 볼 수 있어요.</small></div>` : ''}
         <p class="mm-note">※ 선로 모양 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자(ODbL) · 시도 경계 통계청 2018 · 역 위치는 공공데이터포털(전국도시철도역사정보, 한국철도공사 철도역 위치) 기준이에요. 경로는 선로를 따라 자동으로 찾은 거라 실제 운행 경로와 조금 다를 수 있어요. 정류장(버스)은 찍지 않아요.</p>`;
       bindMode();
-      const L = window.L, el = $('#mmLeaf');
-      const map = mmLeaflet = L.map(el, { zoomSnap: 0.5, minZoom: 6, maxZoom: 15, maxBounds: [[32.5, 124], [39.5, 132.5]], maxBoundsViscosity: 0.7 }).setView([36.4, 127.8], 7);
-      map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
-      map.attributionControl.addAttribution('선로 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자 · 경계 통계청');
-      /* 백지도: 시도 경계(해안선 포함)만 그려요. 지명·도로·강은 없어요 */
-      const land = L.layerGroup().addTo(map);
-      window.KOREA_GEO.forEach(([nm, rings]) => rings.forEach(r => L.polygon(r.map(([x, y]) => [y, x]), { color: '#9aa7b4', weight: 1, fillColor: '#fff', fillOpacity: 1, interactive: false, smoothFactor: 1 }).addTo(land)));
-      const layer = L.layerGroup().addTo(map);
-      const paint = () => {
-        layer.clearLayers();
+      const el = $('#mmLeaf');
+      const allPts = g.nodes.map(v => v.p).concat(...g.edges.map(e => e.path));
+      let fitted = false;
+      const paint = M => {
+        M.clear();
+        /* OSM으로 바뀌면 백지도: 시도 경계(해안선 포함)만 그려요 */
+        if (M.kind === 'osm') window.KOREA_GEO.forEach(([nm, rings]) => rings.forEach(r => M.poly(r.map(([x, y]) => [y, x]), { color: '#9aa7b4', weight: 1, fill: '#fff' })));
         const byPair = {}; g.edges.forEach(e => { if (hidden.has(e.label)) return; const k = e.a.i + '|' + e.b.i; (byPair[k] = byPair[k] || []).push(e); });
         Object.values(byPair).forEach(list => list.forEach((e, i) => {
-          const pl = L.polyline(e.path, { color: e.color, weight: e.dashed ? 3 : 4 + (list.length - 1 - i) * 4, opacity: e.dashed ? .8 : .92, dashArray: e.dashed ? '2 8' : null, lineCap: 'round', lineJoin: 'round' });
-          pl.bindTooltip(esc(e.label), { sticky: true }); pl.addTo(layer);
+          M.line(e.path, { color: e.color, weight: e.dashed ? 3 : 4 + (list.length - 1 - i) * 4, opacity: e.dashed ? .8 : .92, dash: e.dashed ? 'dot' : null, title: e.label });
         }));
         const live = new Set(); g.edges.forEach(e => { if (!hidden.has(e.label)) { live.add(e.a.i); live.add(e.b.i); } });
         g.nodes.forEach(v => {
           if (g.edges.length && !live.has(v.i)) return;
-          L.circleMarker(v.p, { radius: v.xfer ? 9 : 6, color: '#222', weight: v.xfer ? 4 : 3, fillColor: '#fff', fillOpacity: 1 })
-            .bindTooltip(esc(v.label), { permanent: true, direction: 'right', offset: [8, 0], className: 'mm-tip' }).addTo(layer);
+          M.dot(v.p, { r: v.xfer ? 9 : 6, color: '#222', weight: v.xfer ? 4 : 3, fill: '#fff', z: 4 }, v.label);
+          M.label(v.p, v.label, { cls: 'mm-tip' });
         });
+        if (!fitted) { fitted = true; M.fit(g.nodes.length === 1 ? [g.nodes[0].p] : allPts, { pad: 36, maxZoom: g.nodes.length === 1 ? 12 : 13 }); setTimeout(lab, 400); }
       };
-      paint();
-      const allPts = g.nodes.map(v => v.p).concat(...g.edges.map(e => e.path));
-      const lab = () => el.classList.toggle('mm-nolbl', g.nodes.length > 8 && map.getZoom() < 9);
-      const fit = () => { map.invalidateSize(); if (g.nodes.length === 1) map.setView(g.nodes[0].p, 12); else map.fitBounds(L.latLngBounds(allPts), { padding: [36, 36], maxZoom: 13 }); lab(); };
-      map.on('zoomend', lab); fit(); setTimeout(fit, 120);
-      content.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => { const lb = b.dataset.lg, off = !hidden.has(lb); off ? hidden.add(lb) : hidden.delete(lb); b.setAttribute('aria-pressed', String(!off)); b.classList.toggle('off', off); paint(); });
+      const lab = () => { const M = h.M; if (M) el.classList.toggle('mm-nolbl', g.nodes.length > 8 && M.zoom() < 9); };
+      const h = mmLeaflet = window.KMap.mount(el, { center: [36.4, 127.8], zoom: 7, minZoom: 6, maxZoom: 15, blank: true,
+        attrib: '선로 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 기여자 · 경계 통계청',
+        leaflet: { zoomSnap: 0.5, maxBounds: [[32.5, 124], [39.5, 132.5]], maxBoundsViscosity: 0.7 },
+        draw: M => { if (!M.zoomHooked) { M.zoomHooked = true; M.onZoom(lab); } paint(M); } });
+      h.ready.then(() => { const bar = content.querySelector('.mm-map-bar small'); if (bar && h.M && h.M.kind === 'kakao') bar.textContent = '카카오맵 위에 탄 노선을 실제 선로 모양대로 그렸어요 · 범례를 누르면 그 노선을 숨겨요'; });
+      content.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => { const lb = b.dataset.lg, off = !hidden.has(lb); off ? hidden.add(lb) : hidden.delete(lb); b.setAttribute('aria-pressed', String(!off)); b.classList.toggle('off', off); h.redraw(); });
     };
     const drawMap = async body => {
       if (!trips) { body.innerHTML = '<div class="msg err">이동 기록이 아직 준비 중이에요. (Supabase에서 v4_staff.sql 을 다시 실행해 주세요)</div>'; return; }
@@ -358,7 +353,7 @@
       svg.onpointermove = e => { if (!drag) return; const p = pt(e); drag.x = Math.max(10, Math.min(W - 10, p.x)); drag.y = Math.max(10, Math.min(H - 10, p.y)); paint(); };
       svg.onpointerup = svg.onpointercancel = () => { drag = null; };
       $('#mmRe').onclick = () => { g.nodes.forEach((v, i) => { v.key0 = v.key; }); const salt = Math.random().toString(36).slice(2); g.nodes.forEach(v => { v.key = v.key0 + salt.slice(0, 2); }); forceLayout(g.nodes, g.edges, W, H); g.nodes.forEach(v => { v.key = v.key0; }); paint(); };
-      content.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => { const lb = b.dataset.lg, off = !hidden.has(lb); off ? hidden.add(lb) : hidden.delete(lb); b.setAttribute('aria-pressed', String(!off)); b.classList.toggle('off', off); paint(); });
+      content.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => { const lb = b.dataset.lg, off = !hidden.has(lb); off ? hidden.add(lb) : hidden.delete(lb); b.setAttribute('aria-pressed', String(!off)); b.classList.toggle('off', off); h.redraw(); });
       $('#mmPng').onclick = () => {
         const bg = getComputedStyle(document.body).backgroundColor || '#fff', clone = svg.cloneNode(true);
         clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); clone.setAttribute('width', W * 2); clone.setAttribute('height', H * 2);
