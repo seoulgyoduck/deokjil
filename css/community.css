@@ -1257,3 +1257,43 @@ body.xf-dragging .xf-drop{background:color-mix(in srgb,var(--brand) 14%,transpar
 @media (max-width: 560px) { .fo-tbl th:nth-child(5), .fo-tbl td:nth-child(5) { display: none; } }
 .mt-fmduty { font-style: normal; opacity: .7; }
 .mt-fm.mt-fmduty { background: transparent; border: 1px dashed var(--line, #e5e8eb); color: var(--ink3, #8b95a1); }
+
+/* 🧭 길 안내 (js/tripnav.js) — 화면 아래 안내판 */
+.tp-navgo { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; margin: 0 0 12px; padding: 12px 14px; font-size: 15.5px; font-weight: 800; }
+.tp-navgo small { font-weight: 500; opacity: .85; font-size: 12px; }
+.tn { position: fixed; z-index: 85; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(calc(100% - 20px), 520px);
+  background: var(--face, #fff); color: var(--ink, #111); border: 1px solid var(--line, #ddd); border-radius: 16px; box-shadow: 0 14px 40px rgba(10, 20, 45, .22); overflow: hidden; }
+html.mui .tn { bottom: calc(var(--mbar-h, 58px) + env(safe-area-inset-bottom) + 10px); }
+html.tn-on body { padding-bottom: 230px; }
+.tn-head { display: flex; align-items: center; gap: 6px; padding: 9px 10px 9px 14px; background: var(--soft, #f4f5f7); border-bottom: 1px solid var(--line2, #eee); font-size: 13px; }
+.tn-head b { white-space: nowrap; }
+.tn-head span { flex: 1; min-width: 0; color: var(--ink2, #555); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tn-head button { flex: none; width: 32px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--ink, #111); font-size: 15px; cursor: pointer; }
+.tn-head button:hover { background: var(--line2, #eee); }
+.tn.min .tn-head { border-bottom: 0; }
+.tn-main { display: flex; gap: 12px; align-items: flex-start; padding: 14px 14px 8px; }
+.tn-ic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; font-size: 22px; background: color-mix(in srgb, var(--c) 16%, var(--face, #fff)); box-shadow: inset 0 0 0 2px var(--c); }
+.tn-tx { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tn-tx > b { font-size: 16.5px; line-height: 1.35; font-weight: 700; letter-spacing: -.02em; }
+.tn-tx > b b { font-weight: 800; }
+.tn-tx em { font-style: normal; color: var(--blue, #3182f6); font-weight: 800; }
+.tn-tx small { font-size: 13px; color: var(--ink2, #555); }
+.tn-dots { display: flex; align-items: center; gap: 0; margin: 4px 16px 8px; }
+.tn-dots i { flex: 1; height: 4px; background: var(--line, #ddd); position: relative; }
+.tn-dots i::after { content: ''; position: absolute; right: -5px; top: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--face, #fff); box-shadow: 0 0 0 2px var(--line, #ddd); }
+.tn-dots i:first-child { flex: 0 0 0; }
+.tn-dots i.done, .tn-dots i.now { background: var(--c); }
+.tn-dots i.done::after { background: var(--c); box-shadow: 0 0 0 2px var(--c); }
+.tn-dots i.now::after { width: 14px; height: 14px; top: -5px; right: -7px; background: var(--face, #fff); box-shadow: 0 0 0 4px var(--c); z-index: 1; }
+.tn-dots i.end::after { box-shadow: 0 0 0 3px var(--c); }
+.tn-bar { height: 6px; margin: 6px 16px 10px; border-radius: 6px; background: var(--line, #ddd); overflow: hidden; }
+.tn-bar i { display: block; height: 100%; background: var(--c); }
+.tn-wait { margin: 0 14px 8px; padding: 8px 10px; border-radius: 10px; background: var(--soft, #f4f5f7); font-size: 13px; }
+.tn-board { display: block; width: calc(100% - 28px); margin: 2px 14px 8px; }
+.tn-msg { margin: 10px 12px 0; padding: 9px 12px; border-radius: 10px; background: var(--blue-lt, #e8f3ff); color: var(--ink, #111); font-size: 13.5px; animation: tnIn .25s ease; }
+.tn-msg.strong { background: #fff1c2; box-shadow: inset 4px 0 0 #f5a623; }
+html[data-theme=dark] .tn-msg.strong { background: #3a2f12; }
+@keyframes tnIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.tn-foot { display: flex; align-items: center; gap: 8px; padding: 8px 12px 12px; }
+.tn-foot small { flex: 1; text-align: center; color: var(--ink3, #888); font-size: 11.5px; }
+@media (prefers-reduced-motion: reduce) { .tn-msg { animation: none; } }

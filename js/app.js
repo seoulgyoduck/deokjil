@@ -482,7 +482,7 @@
     let off = 0;
     const sync = async () => {
       try {
-        const t0 = Date.now(), r = await fetch(location.pathname + '?t=' + t0, { method: 'HEAD', cache: 'no-store' }), t1 = Date.now();
+        const t0 = Date.now(), r = await fetch('manifest.webmanifest?t=' + t0, { method: 'HEAD', cache: 'no-store' }), t1 = Date.now();
         const h = r.headers.get('Date'); if (h) off = new Date(h).getTime() + 500 - (t0 + t1) / 2;
       } catch (e) {}
     };

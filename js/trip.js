@@ -515,26 +515,63 @@
 
   /* 고른 경로의 "지금 출발하면" 단계 카드 */
   let guideTok = 0;
+  /* ---------- 🧭 안내 시작 (js/tripnav.js): GPS로 따라가며 내릴 곳 알림 ---------- */
+  const navBtn = '<button type="button" class="btn primary tp-navgo" data-nav>🧭 안내 시작 <small>GPS로 내릴 곳 알림</small></button>';
+  function bindNav(box, p) {
+    const b = box.querySelector('[data-nav]'); if (!b) return;
+    if (!window.TripNav) { b.hidden = true; return; }
+    b.onclick = async () => { b.disabled = true; try { await fillSub(p); await window.TripNav.start(p, navDeps); } finally { b.disabled = false; } };
+  }
+  // 버스 구간의 정류장 목록(타는 곳~내리는 곳, 좌표) — 지나간 정류장을 세려고
+  async function busStops(l) {
+    const alts = (l.alts || [{ nm: l.nm, rid: l.rid }]).filter(x => x.rid);
+    for (const x of alts) {
+      const fn = C.supabaseUrl && BFN(String(x.rid)); if (!fn) continue;
+      if (!stopsOf.has(x.rid)) stopsOf.set(x.rid, busApi(fn, `/routes/${x.rid}/stations`).then(d => d.stations || []).catch(e => { stopsOf.delete(x.rid); throw e; }));
+      const st = (await stopsOf.get(x.rid).catch(() => [])).filter(q => q.lat != null);
+      const byId = q => q.id ? st.findIndex(s => String(s.id) === String(q.id)) : -1;
+      let i = byId(l.f); if (i < 0) i = near(st, l.f, 300); if (i < 0) continue;
+      const rest = st.slice(i + 1); let j = rest.findIndex(s => l.t.id && String(s.id) === String(l.t.id)); if (j < 0) j = near(rest, l.t, 300); if (j < 0) continue;
+      return st.slice(i, i + j + 2).map(s => ({ n: s.name, lat: s.lat, lng: s.lng }));
+    }
+    return null;
+  }
+  // 타기 전: 지금 오는 버스·열차 한 줄
+  async function waitInfo(l) {
+    if (l.k === 'bus') {
+      const rs = await legArr(l); if (!rs.length) return '';
+      return '🕒 ' + rs.slice(0, 3).map(r => `<b style="color:${esc(busColor(r.nm))}">${esc(r.nm)}</b> ${vehTxt(r.a.first) || esc(r.a.status || '')}`).join(' · ');
+    }
+    if (l.k === 'sub' && l.nodes && l.nodes[1] && window.MetroLive) {
+      const nt = await window.MetroLive.nextTrains(l.nm, l.f.n, l.nodes[1].name, l.t.n);
+      const list = (nt.list || []).slice(0, 3); if (!list.length) return '';
+      return '🕒 ' + list.map(x => `<b>${Math.max(0, Math.round(x.sec / 60))}분</b>${x.terminal ? ' ' + esc(x.terminal) + '행' : ''}`).join(' · ');
+    }
+    return '';
+  }
+  const navDeps = { busStops, waitInfo };
   async function guide(p, box) {
     const tok = ++guideTok, alive = () => tok === guideTok && box.isConnected;
     // 지하철만 타는 길: 노선도 길찾기와 똑같은 안내(실시간 열차·환승 문·빠른하차) + 앞뒤 걷기
     if (p.src === 'metro' && p.r && window.MetroMap && window.MetroMap.liveGuide && window.MetroLive) {
       const a = p.r.legs[0].nodes[0], b = p.r.legs[p.r.legs.length - 1].nodes.slice(-1)[0];
-      box.innerHTML = `<div class="tp-walkln">🚶 <b>${esc(p.A.n)}</b> → ${esc(a.name)}역 · 걸어서 ${p.walk1}분 <small>${walkM(p.A, ll(a)).toLocaleString()}m</small></div>
+      box.innerHTML = `${navBtn}<div class="tp-walkln">🚶 <b>${esc(p.A.n)}</b> → ${esc(a.name)}역 · 걸어서 ${p.walk1}분 <small>${walkM(p.A, ll(a)).toLocaleString()}m</small></div>
         ${window.Fare ? window.Fare.html(p, esc) : ''}<div id="tpMl"></div>
         <div class="tp-walkln">🚶 ${esc(b.name)}역 → <b>${esc(p.B.n)}</b> · 걸어서 ${p.walk2}분 <small>${walkM(ll(b), p.B).toLocaleString()}m</small></div>
         <a class="btn sm" href="#/metro/map" data-mm>🗺 노선도에서 이 길 보기</a>`;
       box.querySelector('[data-mm]').onclick = () => store.set('deokjil_metro_route', { from: a.key, to: b.key, go: true });
+      bindNav(box, p);
       window.MetroMap.liveGuide(p.r, p.pref || 'time', box.querySelector('#tpMl'));
       return;
     }
     const t0 = Date.now();
     if (p.kind === 'walk') {
-      box.innerHTML = `<div class="ml-live jr"><div class="ml-lh"><b>지금 출발하면</b></div>
+      box.innerHTML = `${navBtn}<div class="ml-live jr"><div class="ml-lh"><b>지금 출발하면</b></div>
         <div class="jr-sum"><div><small>도착 예정</small><b>${clk(t0, p.total)}</b></div><div><small>걸리는 시간</small><b>${p.total}<i>분</i></b></div><div><small>거리</small><b>${(p.meters / 1000).toFixed(1)}<i>km</i></b></div></div>
         <ol class="jr-tl"><li class="jr-step" style="--lc:#8b95a1"><div class="jr-rail"><span class="jr-node">출</span></div><div class="jr-card now"><div class="jr-top"><span class="jr-clock">${clk(t0, 0)}</span><b class="jr-st">${esc(p.A.n)}</b> 출발</div></div></li>
           <li class="jr-walk"><div class="jr-rail"></div><div class="jr-wk">🚶 걸어서 ${p.total}분 <small>${p.meters.toLocaleString()}m</small></div></li>
           <li class="jr-step end" style="--lc:#8b95a1"><div class="jr-rail"><span class="jr-node">도</span></div><div class="jr-card"><div class="jr-top"><span class="jr-clock">${clk(t0, p.total)}</span><b class="jr-st">${esc(p.B.n)}</b> 도착</div></div></li></ol></div>`;
+      bindNav(box, p);
       return;
     }
     await fillSub(p); if (!alive()) return;
@@ -565,11 +602,12 @@
     const last = rides[rides.length - 1];
     h += `${p.walk2 > 0 ? `<li class="jr-walk"><div class="jr-rail"></div><div class="jr-wk">🚶 <b>${esc(p.B.n)}</b>까지 걸어서 ${p.walk2}분 <small>${walkM(last.t, p.B).toLocaleString()}m</small></div></li>` : ''}
       <li class="jr-step end" style="--lc:${esc(last.color)}"><div class="jr-rail"><span class="jr-node">도</span></div><div class="jr-card"><div class="jr-top"><span class="jr-clock">${p.tomorrow ? '내일 ' : ''}${clk(t0, lv + p.total)}</span><b class="jr-st">${esc(p.B.n)}</b> 도착</div></div></li>`;
-    box.innerHTML = `<div class="ml-live jr"><div class="ml-lh"><b>${lv ? '열차 시각에 맞춰 출발하면' : '지금 출발하면'}</b><span><button type="button" class="btn sm" id="tpRe" title="새로 고침">↻</button></span></div>
+    box.innerHTML = `${navBtn}<div class="ml-live jr"><div class="ml-lh"><b>${lv ? '열차 시각에 맞춰 출발하면' : '지금 출발하면'}</b><span><button type="button" class="btn sm" id="tpRe" title="새로 고침">↻</button></span></div>
       <div class="jr-sum">${lv ? `<div><small>출발</small><b>${p.tomorrow ? '<i>내일</i> ' : ''}${clk(t0, lv)}</b></div>` : ''}<div><small>도착 예정</small><b>${p.tomorrow ? '<i>내일</i> ' : ''}${clk(t0, lv + p.total)}</b></div><div><small>걸리는 시간</small><b>${p.total >= 60 ? Math.floor(p.total / 60) + '<i>시간</i> ' + (p.total % 60) : p.total}<i>분</i></b></div><div><small>환승</small><b>${p.xfers}<i>번</i></b></div></div>
       ${window.Fare ? window.Fare.html(p, esc) : ''}<ol class="jr-tl">${h}</ol>
       <small class="hint">버스는 실시간 도착정보, 시각은 경로 정보로 어림한 값이에요.</small></div>`;
     box.querySelector('#tpRe').onclick = () => guide(p, box);
+    bindNav(box, p);
     box.querySelectorAll('[data-sinfo]').forEach(b => b.onclick = () => { const [ln, st] = b.dataset.sinfo.split('|'); window.MetroLive.openStationInfo([ln], st); });
     // 빠른하차·빠른환승 문
     p.legs.forEach(async (l, i) => {
