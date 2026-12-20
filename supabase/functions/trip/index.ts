@@ -5,6 +5,7 @@
 // · 주소: /functions/v1/trip/poi?q=   /path?sx&sy&ex&ey[&mode=bus] (경도·위도)   /status   /probe(인증키 값은 돌려주지 않고 응답 코드만)
 // · 실제 장소·도로명/지번 주소: /geo?q=[&lat&lng] — 카카오 로컬(비밀값 KAKAO_REST_KEY 또는 금고 'kakao_rest_key'가 있을 때만, 없으면 빈 목록). bus_cache 'g:' 7일
 //   OpenStreetMap Photon·Nominatim 은 클라우드 서버 주소를 403으로 막아서 화면(js/trip.js)이 브라우저에서 바로 불러요.
+// · /kjs = 카카오맵 JS 키(공개 키, 없으면 null → 화면은 OSM 지도)
 // · 실제 길 모양: /walk?a=경도,위도&b=경도,위도 (걷는 길, FOSSGIS OSRM foot)  /drive?pts=경도,위도;… (버스 정류장 사이 찻길, 25점까지)
 //   bus_cache 'w:'·'d:' 30일. 공공데이터포털 호출 수와 상관없어요.
 const SEOUL = "http://ws.bus.go.kr/api/rest/pathinfo/";
@@ -88,6 +89,17 @@ async function kakaoKey(): Promise<string> {
     kakaoVault = r.ok ? String(await r.json() ?? "").trim() : ""; kakaoAt = Date.now();
   } catch (_) { /* 없음 */ }
   return kakaoVault;
+}
+// 카카오맵 JS 키(화면에 보이는 공개 키, 카카오 앱에 등록한 사이트 도메인에서만 동작): 비밀값 KAKAO_JS_KEY → 금고 'kakao_js_key'(v55)
+let kjs = "", kjsAt = 0;
+async function kakaoJsKey(): Promise<string> {
+  const env = (Deno.env.get("KAKAO_JS_KEY") || "").trim(); if (env) return env;
+  if (kjsAt && Date.now() - kjsAt < (kjs ? 36e5 : 3e5)) return kjs;
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/kakao_js_key`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json" }, body: "{}" });
+    kjs = r.ok ? String(await r.json() ?? "").trim() : ""; kjsAt = Date.now();
+  } catch (_) { /* 없음 */ }
+  return kjs;
 }
 async function kakao(q: string, lat: number, lng: number): Promise<Place[]> {
   const key = await kakaoKey(); if (!key) return [];
@@ -202,6 +214,7 @@ Deno.serve(async (req) => {
         (await call("getLocationInfo", { stSrch: q })).map((r) => ({ n: t(r.poiNm), lng: n(r.gpsX), lat: n(r.gpsY) })).filter((r) => r.n && r.lat && r.lng).slice(0, 30));
       return json(200, { ok: true, places: c.data, stale: c.stale || undefined });
     }
+    if (path === "/kjs") return json(200, { ok: true, key: (await kakaoJsKey()) || null });
     if (path === "/geo") {
       const q = (url.searchParams.get("q") ?? "").trim().replace(/\s+/g, " ");
       if (!q || q.length > 60) throw new ApiError(400, "INVALID", "찾을 장소나 주소를 입력해 주세요.");

@@ -13,7 +13,7 @@
   const C = window.SITE_CONFIG, K = window.Common;
   const { esc } = K;
   const $ = (s, r = document) => r.querySelector(s);
-  let X = null, map = null, layer = null;
+  let X = null, map = null;
   const LEAFLET = { css: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css', js: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js' };
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
   const WALK = 70, DETOUR = 1.3;   // 분속 70m, 실제 걷는 길은 직선의 1.3배쯤
@@ -364,43 +364,95 @@
   const straight = s => s.k === 'walk' ? [P(s.a), P(s.b)] : s.l.nodes ? s.l.nodes.map(n => [n.ll[0], n.ll[1]]) : s.l.list && s.l.list.every(n => n.lat != null) ? s.l.list.map(P) : [P(s.l.f), P(s.l.t)];
   // 🚕 시내버스·택시 어림 구간은 찻길로
   const carGeo = l => memo('c' + k4(l.f, l.t), async () => { const d = await api('/drive?pts=' + k4(l.f) + ';' + k4(l.t)); return d.pts && d.pts.length > 1 ? [P(l.f), ...d.pts, P(l.t)] : null; });
+  /* 지도 그리기: 카카오맵(JS 키는 서버 /kjs 가 금고 'kakao_js_key'에서, 카카오 앱에 사이트 도메인 등록 필요) → 안 되면 Leaflet+OSM */
+  let kakaoP = null;
+  function kakaoSdk() {
+    if (window.kakao && kakao.maps && kakao.maps.LatLng) return Promise.resolve(true);
+    return kakaoP || (kakaoP = (async () => {
+      const d = await api('/kjs'); if (!d || !d.key) return false;
+      await addScript('https://dapi.kakao.com/v2/maps/sdk.js?autoload=false&appkey=' + encodeURIComponent(d.key));
+      if (!(window.kakao && kakao.maps && kakao.maps.load)) return false;
+      return await Promise.race([new Promise(ok => kakao.maps.load(() => ok(!!kakao.maps.LatLng))), new Promise(ok => setTimeout(() => ok(false), 8000))]);
+    })().catch(() => false));
+  }
+  // 두 지도에 같은 모양으로 그리는 도구: line(점들, {color, weight, opacity, dash:'walk'|'car'}) · dot(점, {r, color, weight, fill}, 이름) · clear · fit
+  function kakaoDrawer(box) {
+    const K = kakao.maps, LL = q => new K.LatLng(q[0], q[1]);
+    box.innerHTML = '';
+    const m = new K.Map(box, { center: new K.LatLng(37.5547, 126.9707), level: 6 });
+    m.addControl(new K.ZoomControl(), K.ControlPosition.RIGHT);
+    let items = [];
+    return {
+      kind: 'kakao', box,
+      clear() { items.forEach(x => x.setMap(null)); items = []; },
+      line(pts, o) {
+        const pl = new K.Polyline({ path: pts.map(LL), strokeWeight: o.weight, strokeColor: o.color, strokeOpacity: o.opacity == null ? 1 : o.opacity, strokeStyle: o.dash === 'walk' ? 'shortdot' : o.dash === 'car' ? 'shortdash' : 'solid' });
+        pl.setMap(m); items.push(pl);
+      },
+      dot(q, o, title) {
+        const el = document.createElement('div'), d = o.r * 2;
+        el.className = 'tp-kdot'; el.title = title || '';
+        el.style.cssText = `width:${d}px;height:${d}px;border:${o.weight}px solid ${o.color};background:${o.fill};`;
+        const ov = new K.CustomOverlay({ position: LL(q), content: el, xAnchor: .5, yAnchor: .5, zIndex: o.r > 6 ? 3 : 2 });
+        ov.setMap(m); items.push(ov);
+      },
+      fit(all) { m.relayout(); const b = new K.LatLngBounds(); all.forEach(q => b.extend(LL(q))); m.setBounds(b, 28, 28, 28, 28); },
+    };
+  }
+  function leafletDrawer(box) {
+    box.innerHTML = '';
+    const m = L.map(box, { scrollWheelZoom: false, zoomControl: true });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+    const g = L.layerGroup().addTo(m);
+    return {
+      kind: 'osm', box,
+      clear() { g.clearLayers(); },
+      line(pts, o) { L.polyline(pts, { color: o.color, weight: o.weight, opacity: o.opacity == null ? 1 : o.opacity, lineJoin: 'round', lineCap: 'round', dashArray: o.dash === 'walk' ? '1 8' : o.dash === 'car' ? '8 8' : null }).addTo(g); },
+      dot(q, o, title) { const c = L.circleMarker(q, { radius: o.r, color: o.color, weight: o.weight, fillColor: o.fill, fillOpacity: 1 }); if (title) c.bindTooltip(esc(title)); c.addTo(g); },
+      fit(all) { m.invalidateSize(); m.fitBounds(all, { padding: [28, 28] }); },
+    };
+  }
   let mapTok = 0;
   async function drawMap(p) {
     const box = $('#tpMap'); if (!box) return;
-    try { await leaflet(); } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-    if (!map || !document.body.contains(map.getContainer())) {
-      map = L.map(box, { scrollWheelZoom: false, zoomControl: true });
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
-      layer = L.layerGroup().addTo(map);
+    const tok = ++mapTok;
+    if (!map || !document.body.contains(map.box) || map.box !== box) {
+      map = null;
+      if (await kakaoSdk().catch(() => false)) { try { map = kakaoDrawer(box); } catch (e) { map = null; } }
+      if (!map) {
+        try { await leaflet(); } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+        map = leafletDrawer(box);
+      }
+      box.parentNode.classList.toggle('tp-mapk', map.kind === 'kakao');
     }
-    const tok = ++mapTok, ps = pieces(p);
-    const walkStyle = { color: '#6b7684', weight: 4, dashArray: '1 8', lineCap: 'round' };
+    if (tok !== mapTok) return;
+    const M = map, ps = pieces(p);
     const render = (geo, rough) => {
-      layer.clearLayers();
+      M.clear();
       const all = [];
       ps.forEach((s, i) => {
         const pts = (geo[i] || straight(s)).filter(q => q[0] != null); all.push(...pts);
-        if (s.k === 'car') { L.polyline(pts, { color: '#8b95a1', weight: 5, dashArray: '8 8', opacity: .9 }).addTo(layer); return; }
-        if (s.k === 'walk') { L.polyline(pts, rough && !geo[i] ? { ...walkStyle, opacity: .5 } : walkStyle).addTo(layer); return; }
-        L.polyline(pts, { color: '#fff', weight: 9, opacity: .9, lineJoin: 'round' }).addTo(layer);
-        L.polyline(pts, { color: s.l.color, weight: 6, opacity: rough && !geo[i] ? .45 : .95, lineJoin: 'round' }).addTo(layer);
-        if (s.l.list && !s.l.nodes) s.l.list.slice(1, -1).filter(n => n.lat != null).forEach(n => L.circleMarker(P(n), { radius: 3, color: s.l.color, weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(esc(n.n)).addTo(layer));
-        if (s.l.nodes) s.l.nodes.slice(1, -1).forEach(n => L.circleMarker([n.ll[0], n.ll[1]], { radius: 3, color: s.l.color, weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(esc(n.name)).addTo(layer));
-        [s.l.f, s.l.t].forEach(q => L.circleMarker(P(q), { radius: 6, color: s.l.color, weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(esc(q.n)).addTo(layer));
+        if (s.k === 'car') { M.line(pts, { color: '#8b95a1', weight: 5, dash: 'car', opacity: .9 }); return; }
+        if (s.k === 'walk') { M.line(pts, { color: '#6b7684', weight: 4, dash: 'walk', opacity: rough && !geo[i] ? .5 : 1 }); return; }
+        M.line(pts, { color: '#fff', weight: 9, opacity: .9 });
+        M.line(pts, { color: s.l.color, weight: 6, opacity: rough && !geo[i] ? .45 : .95 });
+        const small = { r: 3, color: s.l.color, weight: 2, fill: '#fff' };
+        if (s.l.list && !s.l.nodes) s.l.list.slice(1, -1).filter(n => n.lat != null).forEach(n => M.dot(P(n), small, n.n));
+        if (s.l.nodes) s.l.nodes.slice(1, -1).forEach(n => M.dot([n.ll[0], n.ll[1]], small, n.name));
+        [s.l.f, s.l.t].forEach(q => M.dot(P(q), { r: 6, color: s.l.color, weight: 3, fill: '#fff' }, q.n));
       });
-      const pin = (q, c, t) => L.circleMarker(P(q), { radius: 9, color: '#fff', weight: 3, fillColor: c, fillOpacity: 1 }).bindTooltip(t + ' · ' + esc(q.n)).addTo(layer);
-      pin(p.A, '#12a46b', '출발'); pin(p.B, '#f04452', '도착');
+      M.dot(P(p.A), { r: 9, color: '#fff', weight: 3, fill: '#12a46b' }, '출발 · ' + p.A.n);
+      M.dot(P(p.B), { r: 9, color: '#fff', weight: 3, fill: '#f04452' }, '도착 · ' + p.B.n);
       return all;
     };
     const all = render([], true);
-    map.invalidateSize();
-    if (all.length) map.fitBounds(all, { padding: [28, 28] });
+    if (all.length) M.fit(all);
     // 실제 길 모양은 받는 대로 다시 그림
     const geo = [];
     await Promise.all(ps.map(async (s, i) => {
       geo[i] = await (s.k === 'walk' ? walkGeo(s.a, s.b) : s.k === 'bus' ? busGeo(s.l) : s.k === 'car' ? carGeo(s.l) : s.k === 'sub' && !s.l.local ? subGeo(s.l) : Promise.resolve(null)).catch(() => null);
     }));
-    if (tok !== mapTok || !layer) return;
+    if (tok !== mapTok || map !== M) return;
     render(geo, false);
   }
 
