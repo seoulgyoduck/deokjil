@@ -130,6 +130,7 @@ labels.forEach(l => {
     while (Q.length) { Q.sort((x, y) => dist.get(x) - dist.get(y)); const u = Q.shift();
       G.adj[u].forEach(([v, w]) => { const nd = dist.get(u) + w; if (nd < (dist.get(v) ?? 1e9)) { dist.set(v, nd); prev.set(v, u); if (!Q.includes(v)) Q.push(v); } }); }
     let best = null, bc = 1e9; [b.e[0], b.e[1]].forEach(i => { const c = (dist.get(i) ?? 1e9) + dd(G.pts[i], b.q); if (c < bc) { bc = c; best = i; } });
+    if (process.env.DBG && (best == null || bc > 2.5 * dd(a.q, b.q) + 6)) console.log('  R', best, bc && bc.toFixed(1), dd(a.q, b.q).toFixed(1), JSON.stringify(a.q), JSON.stringify(b.q), JSON.stringify(a.e[2]), JSON.stringify(b.e[2]));
     if (best == null || bc > 2.5 * dd(a.q, b.q) + 6) return null;
     const out = []; for (let u = best; u != null; u = prev.get(u)) out.unshift(G.pts[u]); return [a.q, ...out, b.q];
   };
