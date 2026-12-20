@@ -365,8 +365,9 @@
   // 🚕 시내버스·택시 어림 구간은 찻길로
   const carGeo = l => memo('c' + k4(l.f, l.t), async () => { const d = await api('/drive?pts=' + k4(l.f) + ';' + k4(l.t)); return d.pts && d.pts.length > 1 ? [P(l.f), ...d.pts, P(l.t)] : null; });
   /* 지도 그리기: 카카오맵(JS 키는 서버 /kjs 가 금고 'kakao_js_key'에서, 카카오 앱에 사이트 도메인 등록 필요) → 안 되면 Leaflet+OSM */
-  let kakaoP = null;
+  let kakaoP = null, kakaoBad = false;
   function kakaoSdk() {
+    if (kakaoBad) return Promise.resolve(false);
     if (window.kakao && kakao.maps && kakao.maps.LatLng) return Promise.resolve(true);
     return kakaoP || (kakaoP = (async () => {
       const d = await api('/kjs'); if (!d || !d.key) return false;
@@ -396,7 +397,9 @@
         const ov = new K.CustomOverlay({ position: LL(q), content: el, xAnchor: .5, yAnchor: .5, zIndex: o.r > 6 ? 3 : 2 });
         ov.setMap(m); items.push(ov);
       },
-      fit(all) { m.relayout(); const b = new K.LatLngBounds(); all.forEach(q => b.extend(LL(q))); m.setBounds(b, 28, 28, 28, 28); },
+      fit(all) { const go = () => { m.relayout(); const b = new K.LatLngBounds(); all.forEach(q => b.extend(LL(q))); m.setBounds(b, 28, 28, 28, 28); }; go(); setTimeout(go, 300); },
+      // 지도 그림(타일)이 실제로 떴는지 — 카카오 앱에 사이트 도메인이 등록 안 되면 회색만 나와요
+      tilesOk: () => [...box.querySelectorAll('img')].some(i => i.complete && i.naturalWidth > 0 && /daumcdn|kakao/.test(i.src)),
     };
   }
   function leafletDrawer(box) {
@@ -412,9 +415,10 @@
       fit(all) { m.invalidateSize(); m.fitBounds(all, { padding: [28, 28] }); },
     };
   }
-  let mapTok = 0;
+  let mapTok = 0, lastP = null;
   async function drawMap(p) {
     const box = $('#tpMap'); if (!box) return;
+    lastP = p;
     const tok = ++mapTok;
     if (!map || !document.body.contains(map.box) || map.box !== box) {
       map = null;
@@ -447,6 +451,14 @@
     };
     const all = render([], true);
     if (all.length) M.fit(all);
+    if (M.kind === 'kakao' && !M.checked) {
+      M.checked = true;
+      setTimeout(() => {
+        if (map !== M || M.tilesOk()) return;
+        kakaoBad = true; map = null; console.warn('카카오맵 그림이 안 떠서 OSM 지도로 바꿔요(카카오 앱의 Web 도메인 등록을 확인).');
+        if (lastP) drawMap(lastP);
+      }, 6000);
+    }
     // 실제 길 모양은 받는 대로 다시 그림
     const geo = [];
     await Promise.all(ps.map(async (s, i) => {

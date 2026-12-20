@@ -235,3 +235,9 @@ html.mui.mbar-kb .mbar, html.mui.mbar-off .mbar, html.mui.msheet-open .mbar, htm
 .mb-i[data-t=write], .mb-i[data-t=write].on { margin: 0; color: var(--acc); background: transparent; box-shadow: none; }
 .mb-i[data-t=write].on { background: var(--blue-lt); }
 .mb-i[data-t=write] svg { stroke-width: 2.3; }
+/* 길찾기: 긴 장소 이름이 휴대폰 화면 밖으로 밀어내지 않게 */
+.tp-body, .tp-col, .jr-tl > li, .jr-card, .jr-top { min-width: 0; }
+.jr-tl > li { grid-template-columns: 30px minmax(0, 1fr); }
+.jr-st, .jr-card, .tp-col .mr { overflow-wrap: anywhere; word-break: keep-all; }
+@media (max-width: 900px) { .tp-body { grid-template-columns: minmax(0, 1fr) !important; } }
+.tp-mapw, .tp-map { max-width: 100%; }
