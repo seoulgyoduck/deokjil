@@ -241,3 +241,10 @@ html.mui.mbar-kb .mbar, html.mui.mbar-off .mbar, html.mui.msheet-open .mbar, htm
 .jr-st, .jr-card, .tp-col .mr { overflow-wrap: anywhere; word-break: keep-all; }
 @media (max-width: 900px) { .tp-body { grid-template-columns: minmax(0, 1fr) !important; } }
 .tp-mapw, .tp-map { max-width: 100%; }
+/* 길찾기 장소 목록: 입력칸 '출발' 라벨 스타일(.mm-in span 44px)이 목록 글자에 먹지 않게 */
+.mm-in .tp-sug span { width: auto; flex: 0 0 auto; display: block; font-size: inherit; font-weight: inherit; color: inherit; gap: 0; }
+.mm-in .tp-sug span:last-child { flex: 1 1 auto; min-width: 0; }
+.mm-in .tp-sug span::before { content: none; display: none; }
+.mm-in .tp-sug .tp-ic { flex: 0 0 22px; width: 22px; text-align: center; }
+.mm-in .tp-sug b { font-weight: 700; color: var(--ink); }
+.mm-in .tp-sug small { display: block; font-size: 12px; color: var(--ink3); font-weight: 500; }
