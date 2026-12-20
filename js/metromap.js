@@ -86,14 +86,24 @@
     // 간결한 그림 배치 (tools/metro_schematic.js 가 만든 data/metro-schematic.json). 없는 역은 실제 위치 그림만.
     try { const r = await fetch('data/metro-schematic.json', { cache: 'no-cache' }); if (r.ok) { const d = await r.json(); if (nodes.every(n => d.stations[n.key])) MODEL.schem = d; } } catch (e) {}
     // 기본 그림: 신세이키 오픈소스 수도권 지하철 노선도(MIT) — 역 자리는 tools/sinseiki_map.js 가 만든 data/metro-sinseiki.json
-    try { const r = await fetch('data/metro-sinseiki.json', { cache: 'no-cache' }); if (r.ok) { const d = await r.json(); if (nodes.every(n => d.stations[n.key])) { d.stations = Object.fromEntries(Object.entries(d.stations).map(([k, p]) => [k, [p[0] * SIN, p[1] * SIN]])); MODEL.sin = d; } } } catch (e) {}
+    try { const r = await fetch('data/metro-sinseiki.json', { cache: 'no-cache' }); if (r.ok) { const d = await r.json(); if (nodes.every(n => d.stations[n.key])) { d.stations = Object.fromEntries(Object.entries(d.stations).map(([k, p]) => [k, [p[0] * SIN, p[1] * SIN]])); d.paths = Object.fromEntries(Object.entries(d.paths || {}).map(([k, ps]) => [k, ps.map(p => [p[0] * SIN, p[1] * SIN])])); MODEL.sin = d; } } } catch (e) {}
     setMode(MODEL, MODEL.sin ? 'sin' : MODEL.schem ? 'schem' : 'geo');
     return MODEL;
   }
 
   /* 구간 모양: 간결한 그림이면 꺾는 점이 있을 수 있어요. e.a → e.b 순서의 점들 */
   const ekey = e => e.a.key < e.b.key ? e.a.key + '|' + e.b.key : e.b.key + '|' + e.a.key;
-  function edgePts(M, e) { const b = M.mode === 'schem' && M.schem && M.schem.bends[ekey(e)]; return b ? [e.a.xy, b.p, e.b.xy] : [e.a.xy, e.b.xy]; }
+  function edgePts(M, e, line) {
+    if (M.mode === 'sin') return sinPts(M, e.a, e.b, line || e.lines[0], e.lines);
+    const b = M.mode === 'schem' && M.schem && M.schem.bends[ekey(e)]; return b ? [e.a.xy, b.p, e.b.xy] : [e.a.xy, e.b.xy];
+  }
+  /* 신세이키 그림: 역 사이를 그림 속 노선 조각을 따라 (tools/sinseiki_map.js가 만든 paths, 작은 key 역 → 큰 key 역 순서) */
+  function sinPts(M, a, b, line, alt) {
+    const P = (M.sin && M.sin.paths) || {}, [x, y] = a.key < b.key ? [a, b] : [b, a];
+    let ps = null; for (const L of [line, ...(alt || [])]) { ps = P[L + '|' + x.key + '|' + y.key]; if (ps) break; }
+    if (!ps) return [a.xy, b.xy];
+    const pts = [x.xy, ...ps, y.xy]; return x === a ? pts : pts.reverse();
+  }
   function edgeO(e, line) { const n = e.lines.length, i = e.lines.indexOf(line); return n < 2 || i < 0 ? 0 : (i - (n - 1) / 2) * W; }
   const nrm = (p, q, o) => { const dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy) || 1; return [-dy / d * o, dx / d * o]; };
   /* 꺾이는 곳을 둥글게 (네이버 지도 노선도처럼) */
@@ -118,7 +128,7 @@
       // 바탕은 그림 그대로, 위에 노선 강조용(평소엔 안 보임) 선과 누르기용 투명 동그라미만
       const [, , vw, vh] = M.sin.viewBox;
       let ln = '';
-      M.segs.forEach(sg => sg.pairs.forEach(([a, b]) => { ln += `<path class="mm-ln sin" data-line="${esc(sg.line.name)}" stroke="${esc(sg.line.color)}" d="M${f(a.xy[0])} ${f(a.xy[1])}L${f(b.xy[0])} ${f(b.xy[1])}"/>`; }));
+      M.segs.forEach(sg => sg.pairs.forEach(([a, b]) => { ln += `<path class="mm-ln sin" data-line="${esc(sg.line.name)}" stroke="${esc(sg.line.color)}" d="${roundPath(sinPts(M, a, b, sg.line.name), f, 4)}"/>`; }));
       const hit = M.nodes.map(nd => `<circle class="mm-st sin" data-st="${esc(nd.key)}" cx="${f(nd.xy[0])}" cy="${f(nd.xy[1])}" r="9"/>`).join('');
       return `<image class="mm-base" href="${esc(M.sin.src)}" x="0" y="0" width="${f(vw * SIN)}" height="${f(vh * SIN)}"/><rect class="mm-dim" x="-2000" y="-2000" width="${f(vw * SIN + 4000)}" height="${f(vh * SIN + 4000)}"/><g class="mm-lines">${ln}</g><g class="mm-dots">${hit}</g><g class="mm-labels"></g><g class="mm-sel"></g>`;
     }
@@ -505,8 +515,8 @@
       let svgp = '';
       r.legs.forEach(l => {
         const pts = [l.nodes[0].xy];
-        for (let i = 0; i + 1 < l.nodes.length; i++) { const x = l.nodes[i], y = l.nodes[i + 1], e = M.edges.get(Math.min(x.id, y.id) + '|' + Math.max(x.id, y.id)); const cp = edgePts(M, e); (e.a === x ? cp : cp.slice().reverse()).slice(1).forEach(p => pts.push(p)); }
-        svgp += `<path class="mm-rt" stroke="${esc(l.color)}" d="M${pts.map(p => f(p[0]) + ' ' + f(p[1])).join('L')}"/>`;
+        for (let i = 0; i + 1 < l.nodes.length; i++) { const x = l.nodes[i], y = l.nodes[i + 1], e = M.edges.get(Math.min(x.id, y.id) + '|' + Math.max(x.id, y.id)); const cp = edgePts(M, e, l.line); (e.a === x ? cp : cp.slice().reverse()).slice(1).forEach(p => pts.push(p)); }
+        svgp += `<path class="mm-rt" stroke="${esc(l.color)}" d="${M.mode === 'sin' ? roundPath(pts, f, 4) : 'M' + pts.map(p => f(p[0]) + ' ' + f(p[1])).join('L')}"/>`;
       });
       const all = r.legs.flatMap(l => l.nodes);
       svgp += all.map(n => `<circle class="mm-rtst" cx="${f(n.xy[0])}" cy="${f(n.xy[1])}" r="4"/>`).join('');

@@ -90,8 +90,85 @@ labels.forEach(l => {
   }));
   N.forEach(nd => { if (!pos[nd.key]) { pos[nd.key] = F(nd.geo); missing.push(nd.key); } });
   Object.keys(pos).forEach(k => { pos[k] = pos[k].map(v => Math.round(v * 100) / 100); });
+  // 4) 역 사이 선 모양: 그림의 노선 <line>(굵기 3px, 색깔별)을 따라가는 꺾는 점 — 강조선·길찾기 경로가 그림 위에 정확히 겹치게
+  const stroke = {};
+  for (const m of svg.matchAll(/([^{}]+)\{([^}]*)\}/g)) {   // 한 class의 속성이 여러 규칙에 나뉘어 있어요
+    const c = /stroke:\s*(#[0-9a-f]+)/i.exec(m[2]), w = /stroke-width:\s*([\d.]+)px/.exec(m[2]);
+    [...m[1].matchAll(/\.(cls-\d+)/g)].forEach(x => { const o = stroke[x[1]] || (stroke[x[1]] = { c: null, w: 1 }); if (c) o.c = c[1].toLowerCase(); if (w) o.w = +w[1]; });
+  }
+  const segsBy = {};
+  for (const m of svg.matchAll(/<line([^>]*)\/?>/g)) {
+    const g = k => +((new RegExp(k + '="([-\\d.]+)"').exec(m[1]) || [0, NaN])[1]);
+    const st = stroke[(/class="([^"]+)"/.exec(m[1]) || [0, ''])[1]]; if (!st || !st.c || st.w < 2 || st.w > 6) continue;
+    (segsBy[st.c] || (segsBy[st.c] = [])).push([[g('x1'), g('y1')], [g('x2'), g('y2')]]);
+  }
+  const proj = (p, s) => { const [a, b] = s, dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)); const q = [a[0] + dx * t, a[1] + dy * t]; return { q, t, d: Math.hypot(p[0] - q[0], p[1] - q[1]) }; };
+  const dd = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  // 색마다: 다른 조각 끝이 중간에 닿으면 거기서 나눠 그래프로
+  const graphs = {};
+  Object.entries(segsBy).forEach(([c, ss]) => {
+    let segs = ss.slice();
+    for (let pass = 0; pass < 2; pass++) {
+      const ends = segs.flat(), out = [];
+      segs.forEach(s => { const cut = ends.map(p => ({ p, r: proj(p, s) })).filter(x => x.r.d < .8 && x.r.t > .01 && x.r.t < .99).sort((a, b) => a.r.t - b.r.t);
+        let a = s[0]; cut.forEach(x => { out.push([a, x.r.q]); a = x.r.q; }); out.push([a, s[1]]); });
+      segs = out;
+    }
+    const pts = [], id = p => { let i = pts.findIndex(q => dd(p, q) < .8); if (i < 0) { pts.push(p); i = pts.length - 1; } return i; };
+    const E = segs.map(s => [id(s[0]), id(s[1]), s]), adj = pts.map(() => []);
+    E.forEach(([i, j, s]) => { if (i === j) return; const w = dd(pts[i], pts[j]); adj[i].push([j, w]); adj[j].push([i, w]); });
+    // 조각 끝이 살짝 벌어진 곳(3 안)도 이어 줌
+    pts.forEach((p, i) => pts.forEach((q, j) => { if (i < j && dd(p, q) < 3 && !adj[i].some(x => x[0] === j)) { const w = dd(p, q); adj[i].push([j, w]); adj[j].push([i, w]); } }));
+    graphs[c] = { segs: E, pts, adj };
+  });
+  const near = (G, p) => { let b = null; G.segs.forEach(e => { const r = proj(p, e[2]); if (!b || r.d < b.d) b = { ...r, e }; }); return b; };
+  const route = (G, A, B) => {
+    const a = near(G, A), b = near(G, B); if (!a || !b || a.d > 40 || b.d > 40) return null;   // 환승역 동그라미는 선에서 조금 떨어져 있어요
+    if (a.e === b.e) return [a.q, b.q];
+    const dist = new Map(), prev = new Map(), Q = [];
+    [[a.e[0], dd(a.q, G.pts[a.e[0]])], [a.e[1], dd(a.q, G.pts[a.e[1]])]].forEach(([i, w]) => { dist.set(i, w); Q.push(i); });
+    while (Q.length) { Q.sort((x, y) => dist.get(x) - dist.get(y)); const u = Q.shift();
+      G.adj[u].forEach(([v, w]) => { const nd = dist.get(u) + w; if (nd < (dist.get(v) ?? 1e9)) { dist.set(v, nd); prev.set(v, u); if (!Q.includes(v)) Q.push(v); } }); }
+    let best = null, bc = 1e9; [b.e[0], b.e[1]].forEach(i => { const c = (dist.get(i) ?? 1e9) + dd(G.pts[i], b.q); if (c < bc) { bc = c; best = i; } });
+    if (best == null || bc > 2.5 * dd(a.q, b.q) + 6) return null;
+    const out = []; for (let u = best; u != null; u = prev.get(u)) out.unshift(G.pts[u]); return [a.q, ...out, b.q];
+  };
+  // 노선 → 그림 색 (역들이 가장 가까이 붙는 색)
+  const lineColor = {};
+  M.lines.forEach(L => {
+    const ks = M.nodes.filter(n => n.lines.includes(L.name)).map(n => pos[n.key]); let bc = null, bs = 1e9;
+    Object.entries(graphs).forEach(([c, G]) => { const sc = ks.reduce((t, p) => t + Math.min(6, near(G, p).d), 0) / (ks.length || 1); if (sc < bs) { bs = sc; bc = c; } });
+    lineColor[L.name] = bs < 2 ? bc : null;
+  });
+  // 5) 역 자리 다시 보기: 그 역 노선 색 위에 있지 않으면, 이름 글자 근처 동그라미 중 노선들 위에 있는 것으로 바꿈
+  const offOf = (nd, p) => Math.max(...nd.lines.map(L => graphs[lineColor[L]] ? near(graphs[lineColor[L]], p).d : 0));
+  const owner = new Map(); Object.entries(pos).forEach(([k, p]) => owner.set(p[0] + ',' + p[1], norm(k.split('@')[0])));
+  const moved = [];
+  for (let pass = 0; pass < 2; pass++) N.forEach(nd => {
+    if (!pos[nd.key] || missing.includes(nd.key)) return;
+    const cur = offOf(nd, pos[nd.key]); if (cur <= 4) return;
+    let best = null, bs = 1e9;
+    (byAll.get(norm(nd.name)) || []).forEach(l => circles.forEach(c => {
+      const d = dl(l, c); if (d > 30) return;
+      const u = owner.get(c.x + ',' + c.y); if (u && u !== norm(nd.name)) return;
+      const o = offOf(nd, [c.x, c.y]); if (o > 4) return;
+      const sc = o * 4 + d; if (sc < bs) { bs = sc; best = c; }
+    }));
+    if (best) { owner.delete(pos[nd.key][0] + ',' + pos[nd.key][1]); pos[nd.key] = [best.x, best.y]; owner.set(best.x + ',' + best.y, norm(nd.name)); moved.push(nd.key); }
+  });
+  console.log('moved', moved.length, moved.join(' '));
+  const paths = {}; let nPath = 0, nFail = 0;
+  M.segs.forEach(sg => { const G = graphs[lineColor[sg.line.name]]; if (!G) return; sg.pairs.forEach(([a, b]) => {
+    const [x, y] = a.key < b.key ? [a, b] : [b, a], k = sg.line.name + '|' + x.key + '|' + y.key; if (k in paths) return;
+    const r = route(G, pos[x.key], pos[y.key]); if (!r) { nFail++; if (process.env.DBG) console.log('X', k, JSON.stringify(near(G, pos[x.key]).d), JSON.stringify(near(G, pos[y.key]).d)); return; }
+    // 끝 점 근처(역 동그라미 안)는 빼고, 거의 곧은 점도 뺌
+    const inner = r.filter(p => dd(p, pos[x.key]) > 1.2 && dd(p, pos[y.key]) > 1.2).map(p => p.map(v => Math.round(v * 100) / 100));
+    const pl = [pos[x.key], ...inner, pos[y.key]], keep = inner.filter((p, i) => { const A = pl[i], B = pl[i + 2]; const cr = Math.abs((p[0] - A[0]) * (B[1] - p[1]) - (p[1] - A[1]) * (B[0] - p[0])) / ((dd(A, p) * dd(p, B)) || 1); return cr > .03; });
+    if (keep.length) { paths[k] = keep; nPath++; }
+  }); });
+  console.log('line colors', JSON.stringify(lineColor), 'bent pairs', nPath, 'no route', nFail);
   const vb = /viewBox="([^"]+)"/.exec(svg)[1].split(/\s+/).map(Number);
-  fs.writeFileSync(path.join(ROOT, 'data/metro-sinseiki.json'), JSON.stringify({ src: 'data/seoul-subway-map.svg', viewBox: vb, stations: pos, missing: [...new Set(missing)] }));
+  fs.writeFileSync(path.join(ROOT, 'data/metro-sinseiki.json'), JSON.stringify({ src: 'data/seoul-subway-map.svg', viewBox: vb, stations: pos, paths, missing: [...new Set(missing)] }));
   console.log('labels', labels.length, 'circles', circles.length, 'fit pairs', pairs.length, 'matched', used.size, '/', N.length, 'missing', new Set(missing).size);
   if (process.env.DBG) console.log([...new Set(missing)].join(' '));
 })();
