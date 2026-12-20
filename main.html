@@ -44,8 +44,6 @@
     <span id="trayVisit" class="visit"></span>
     <span class="srv-clock" id="srvClock" title="서버 시각 (한국 시간)"><b>서버</b><span class="srv-d"></span><span class="srv-t">--:--:--</span></span>
     <form id="sform" role="search"><input class="input" id="q" placeholder="글 검색 ( / )" aria-label="글 검색" maxlength="40"><button class="btn sm" type="submit" aria-label="검색">🔍</button></form>
-    <a class="me-btn nbtn" id="bNotif" href="#/notifications" title="알림" aria-label="알림" hidden>🔔<b class="cm-badge" hidden></b></a>
-    <a class="me-btn nbtn" id="bDm" href="#/messages" title="쪽지" aria-label="쪽지" hidden>✉<b class="cm-badge" hidden></b></a>
     <button class="theme-btn" id="themeBtn" type="button" aria-label="어두운 모드" aria-pressed="false">🌙</button>
     <button class="me-btn" id="meBtn" type="button" hidden></button>
   </div>
@@ -55,6 +53,10 @@
 <div class="menu-scrim" id="menuScrim" hidden></div>
 <aside class="drawer" id="drawer" aria-label="덕질역 메뉴" data-nosnippet>
   <div class="dr-head"><img src="images/logo.png" alt="" width="28" height="28"><b>덕질역</b><small>버스·철도 덕질 기록소</small></div>
+  <div class="dr-acts">
+    <a class="dr-act" id="bNotif" href="#/notifications" title="알림" hidden>🔔 알림<b class="cm-badge" hidden></b></a>
+    <a class="dr-act" id="bDm" href="#/messages" title="쪽지" hidden>✉️ 쪽지<b class="cm-badge" hidden></b></a>
+  </div>
   <nav class="menubar" aria-label="메뉴">
     <a href="#/">🏠 홈</a><a href="#/write">✏️ 글쓰기</a><a href="#/market">🛒 장터</a><a href="#/checkin">📅 출석</a><a href="#/about">ℹ️ 덕질역 소개</a><a id="mRandom" role="button">🎲 랜덤 글</a>
   </nav>

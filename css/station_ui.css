@@ -49,7 +49,6 @@ body { background: var(--bg); color: var(--ink); font-size: 14.5px; line-height:
 .site-top .visit { order: 3; }
 .site-top .srv-clock { order: 4; }
 .site-top #sform { order: 5; }
-.site-top #bNotif { order: 6; } .site-top #bDm { order: 7; }
 .site-top .theme-btn { order: 8; }
 .site-top #meBtn { order: 9; }
 /* 왼쪽 묶음(☰·로고·부제) | 오른쪽 묶음(나머지 전부): 왼쪽 마지막 칸이 오른쪽을 밀어냄 */
@@ -105,6 +104,17 @@ body.menu-open { overflow: hidden; }
 .dr-head img { width: 28px; height: 28px; border-radius: 7px; }
 .dr-head b { font-size: 17px; font-weight: 800; }
 .dr-head small { margin-left: auto; font-size: 11.5px; color: var(--ink3); }
+.dr-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 10px 10px 0; }
+.dr-acts:not(:has(.dr-act:not([hidden]))) { display: none; }
+.dr-act, .dr-act:visited { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--face); color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: none; }
+.dr-act[hidden] { display: none; }
+html.mui .drawer #bDm:not([hidden]), html.mui .drawer #bNotif:not([hidden]) { display: flex; }
+.dr-act:hover { border-color: var(--acc); color: var(--acc); }
+.dr-act .cm-badge { margin-left: auto; }
+/* 안 읽은 알림·쪽지가 있으면 ☰에 빨간 점 */
+.hamb { position: relative; }
+body:has(.dr-act:not([hidden]) .cm-badge:not([hidden])) .hamb::after { content: ''; position: absolute; top: 8px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px var(--face); }
+body.menu-open .hamb::after { display: none; }
 .drawer .menubar { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 10px 10px 4px; margin: 0; background: none; border: 0; }
 .drawer .menubar a, .drawer .menubar a:visited { display: block; padding: 9px 12px; border: 0; border-radius: 6px; background: var(--soft); color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drawer .menubar a:hover { background: var(--blue-lt); color: var(--acc); }
@@ -140,7 +150,6 @@ main#content, html[data-theme=dark] main#content { background: none; border: 0; 
 html.r-home .sign-wrap { max-width: var(--max); margin: 14px auto 0; padding: 0 16px; }
 html.r-home .sign-pole { display: none; }
 html.r-home .sign-strip { height: 48px; border-radius: 8px; background: var(--sign); color: #fff; border: 0; box-shadow: var(--card-sh); }
-html.r-home .sign-strip .arr { fill: #ffd23f; }
 html.r-home .sign-strip.off { background: color-mix(in srgb, var(--sign) 70%, #555); }
 
 /* ---------- 제목 · 소제목 ---------- */
