@@ -106,7 +106,7 @@
         <div class="field"><label for="eg">태그 <small>(쉼표로 구분, 최대 8개)</small></label><input class="input" id="eg" name="tags" value="${esc((p.tags || []).join(', '))}" placeholder="예: 탑사기, 인천, 노선버스"></div>
         <div class="field ed-area"><label for="ec">내용</label>
           <div class="ed-tools">
-            <button class="btn sm" type="button" data-t="bold"><b>B</b> 굵게</button><button class="btn sm" type="button" data-t="h2">제목</button><button class="btn sm" type="button" data-t="italic"><i>I</i></button><button class="btn sm" type="button" data-t="strike"><s>S</s></button><button class="btn sm" type="button" data-t="quote">❝ 인용</button><button class="btn sm" type="button" data-t="ul">• 목록</button><button class="btn sm" type="button" data-t="link">🔗 링크</button><button class="btn sm" type="button" data-t="table">▦ 표</button><button class="btn sm" type="button" data-t="hr">구분선</button>
+            <button class="btn sm" type="button" data-t="bold"><b>B</b> 굵게</button><button class="btn sm" type="button" data-t="h2">제목</button><button class="btn sm" type="button" data-t="italic"><i>I</i></button><button class="btn sm" type="button" data-t="strike"><s>S</s></button><button class="btn sm" type="button" data-t="gyo" title="고른 글자를 서울교덕체로"><span class="f-gyo">교덕체</span></button><button class="btn sm" type="button" data-t="quote">❝ 인용</button><button class="btn sm" type="button" data-t="ul">• 목록</button><button class="btn sm" type="button" data-t="link">🔗 링크</button><button class="btn sm" type="button" data-t="table">▦ 표</button><button class="btn sm" type="button" data-t="hr">구분선</button>
             <button class="btn sm" type="button" data-t="upload">📤 사진 올리기</button><button class="btn sm" type="button" data-t="img">🖼 사진 주소</button><button class="btn sm" type="button" data-t="yt">▶ 유튜브</button><button class="btn sm" type="button" data-t="emo"><img class="emo" src="images/logo.png" alt=""></button>
             <button class="btn sm" type="button" id="pvBtn">👁 미리보기</button>
             <input type="file" id="fileIn" accept="image/*" multiple hidden> <small id="upMsg"></small></div>
@@ -148,6 +148,7 @@
       else if (t === 'h2') lineIns('## ');
       else if (t === 'italic') ins('*', '*', '기울임');
       else if (t === 'strike') ins('~~', '~~', '취소선');
+      else if (t === 'gyo') ins('[교덕체]', '[/교덕체]', '글자');
       else if (t === 'quote') lineIns('> ');
       else if (t === 'ul') lineIns('- ');
       else if (t === 'link') { const u = await askText('링크 넣기', '주소 (https://…)'); if (u) ins('[', '](' + u + ')', '링크 글자'); }

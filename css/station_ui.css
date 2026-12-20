@@ -2,11 +2,10 @@
    station_ui.css — 덕질역 "역사" 겉모습 (맨 마지막에 불러와 덮어씀, main·admin)
    - 실제 기차역 안내 사인처럼: 옅은 남청 바탕 + 흰 카드 + 1호선 남색 포인트(#0052a4)
    - 머리줄 한 줄(☰ · 덕질역● · 검색 · 🌙 · 로그인), 메뉴는 왼쪽 서랍(#drawer)
-   - 제목·메뉴 글꼴은 서울교덕체(fonts/SeoulGyodeok.woff2) + 얇은 테두리로 굵기
+   - 글꼴은 Pretendard (서울교덕체는 글쓰기의 [교덕체] 버튼으로 고른 글자만)
    - 휴대폰 아래 메뉴(.mbar)는 바닥에 붙은 탭 줄
    지우면 clean.css 모양으로 돌아가요 (main.html의 서랍 마크업은 그대로 동작).
    ========================================================== */
-@font-face { font-family: 'SeoulGyodeok'; src: url('../fonts/SeoulGyodeok.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
 
 :root {
   --acc: #0052a4; --acc-ink: #fff;
@@ -16,8 +15,6 @@
   --ink: #15181f; --ink2: #4a5160; --ink3: #5d6474;
   --line: #d9dfe7; --line2: #e9edf2;
   --sign: #0b2a52;
-  --gfont: 'SeoulGyodeok', 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
-  --fstroke: .03em;
   --r: 8px; --r-sm: 6px;
   --card-sh: 0 1px 2px rgba(10, 20, 45, .05), 0 2px 6px rgba(10, 20, 45, .035);
   --pop-sh: 0 10px 28px rgba(10, 20, 45, .14);
@@ -37,12 +34,6 @@ html[data-theme=dark] {
 body { background: var(--bg); color: var(--ink); font-size: 14.5px; line-height: 1.6; }
 ::selection { background: color-mix(in srgb, var(--acc) 18%, transparent); }
 
-/* ---------- 서울교덕체: 제목·메뉴 ---------- */
-.site-title, .page-title, .sub-title > span:first-child, .post-title, .dr-head b,
-.drawer .menubar a, #tree .ti:not(.ti-tile), #tree .ti-cat, .titlebar, .h-sec {
-  font-family: var(--gfont); -webkit-text-stroke: var(--fstroke) currentColor; letter-spacing: 0;
-}
-
 /* ---------- 머리줄 (한 줄) ---------- */
 .site-head, html[data-theme=dark] .site-head {
   position: sticky; top: 0; z-index: 50;
@@ -61,7 +52,7 @@ body { background: var(--bg); color: var(--ink); font-size: 14.5px; line-height:
 .site-top .theme-btn { order: 7; }
 .site-top #meBtn { order: 8; }
 .site-title, .site-title:visited, html[data-theme=dark] .site-title {
-  display: inline-flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 400; color: var(--ink); text-decoration: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); text-decoration: none; white-space: nowrap;
 }
 .site-title .logo { display: block; width: 36px; height: 36px; border-radius: 9px; vertical-align: 0; margin: 0; }
 .st-dot { display: inline-block; width: 9px; height: 9px; margin-left: 2px; border-radius: 999px; background: var(--acc); box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc) 18%, transparent); }
@@ -104,10 +95,10 @@ body.menu-open .menu-scrim { opacity: 1; pointer-events: auto; }
 body.menu-open { overflow: hidden; }
 .dr-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: calc(14px + env(safe-area-inset-top)) 16px 14px; background: var(--face); border-bottom: 1px solid var(--line); }
 .dr-head img { width: 28px; height: 28px; border-radius: 7px; }
-.dr-head b { font-size: 18px; font-weight: 400; }
+.dr-head b { font-size: 17px; font-weight: 800; }
 .dr-head small { margin-left: auto; font-size: 11.5px; color: var(--ink3); }
 .drawer .menubar { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 10px 10px 4px; margin: 0; background: none; border: 0; }
-.drawer .menubar a, .drawer .menubar a:visited { display: block; padding: 9px 12px; border: 0; border-radius: 6px; background: var(--soft); color: var(--ink); font-size: 14px; font-weight: 400; text-decoration: none; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drawer .menubar a, .drawer .menubar a:visited { display: block; padding: 9px 12px; border: 0; border-radius: 6px; background: var(--soft); color: var(--ink); font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drawer .menubar a:hover { background: var(--blue-lt); color: var(--acc); }
 /* 서랍 안의 게시판 트리 (예전 왼쪽 칸·휴대폰 메뉴 규칙을 모두 풀어 줌) */
 html body .drawer #tree, html[data-theme=dark] body .drawer #tree {
@@ -143,17 +134,16 @@ html.r-home .sign-pole { display: none; }
 html.r-home .sign-strip { height: 48px; border-radius: 8px; background: var(--sign); color: #fff; border: 0; box-shadow: var(--card-sh); }
 html.r-home .sign-strip .arr { fill: #ffd23f; }
 html.r-home .sign-strip.off { background: color-mix(in srgb, var(--sign) 70%, #555); }
-html.r-home .sign-txt { font-family: var(--gfont); -webkit-text-stroke: var(--fstroke) currentColor; letter-spacing: .04em; }
 
 /* ---------- 제목 · 소제목 ---------- */
-.page-title, html[data-theme=dark] .page-title { position: relative; font-size: 25px; font-weight: 400; line-height: 1.3; color: var(--ink); margin: 6px 0 16px; padding: 0; border: 0; background: none; }
+.page-title, html[data-theme=dark] .page-title { position: relative; font-size: 24px; font-weight: 800; letter-spacing: -.025em; line-height: 1.3; color: var(--ink); margin: 6px 0 16px; padding: 0; border: 0; background: none; }
 .page-title::before { content: none; }
-.sub-title, html[data-theme=dark] .sub-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: none; color: var(--ink); border: 0; padding: 0; margin: 26px 2px 10px; font-size: 16px; font-weight: 400; }
+.sub-title, html[data-theme=dark] .sub-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: none; color: var(--ink); border: 0; padding: 0; margin: 26px 2px 10px; font-size: 15.5px; font-weight: 800; }
 .sub-title > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
 .sub-title > span:first-child::before { content: ''; flex: none; width: 4px; height: 15px; border-radius: 4px; background: var(--acc); }
 .sub-title a { color: var(--acc); font-size: 13px; font-weight: 600; text-decoration: none; font-family: var(--font); -webkit-text-stroke: 0; }
 .sub-title a:hover { text-decoration: underline; }
-.post-title { font-weight: 400; }
+.post-title { font-weight: 800; }
 
 /* ---------- 카드 · 표 · 버튼 · 입력 ---------- */
 .panel, .raised, .cmt-form, .memo, fieldset, html[data-theme=dark] .panel, html[data-theme=dark] .raised { background: var(--face); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--card-sh); }
@@ -178,7 +168,6 @@ main#content > * { animation: sui-up .32s cubic-bezier(.2, .7, .2, 1) both; }
 @media (prefers-reduced-motion: reduce) { main#content > * { animation: none; } }
 
 /* ---------- 관리자 센터: 같은 색·머리줄만 ---------- */
-.adm .page-title, .adm h2 { font-family: var(--gfont); -webkit-text-stroke: var(--fstroke) currentColor; font-weight: 400; }
 
 /* ---------- 휴대폰 ---------- */
 @media (max-width: 900px) {
