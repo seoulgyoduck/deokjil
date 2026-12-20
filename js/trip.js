@@ -722,7 +722,7 @@
       </form>
       <div class="tp-tabs" id="tpTabs" hidden></div>
       <div class="tp-body"><div class="tp-col"><div id="tpList"></div></div><div class="tp-col"><div id="tpLive"></div><div class="tp-mapw" id="tpMapw" hidden><div id="tpMap" class="tp-map"></div></div></div></div>
-      <p class="hint">지하철 시간은 덕질역 노선도로 어림하고 실시간 열차·환승 문을 붙였어요. 버스 경로는 서울시 대중교통환승경로 정보(공공데이터포털)와 실시간 버스 도착정보예요. 서울 밖은 코레일 열차운행정보(같은 요일 지난주 기록)로 KTX·ITX·무궁화 등을, 부산·대구·대전 도시철도는 역 좌표로 어림해요. 장소·주소 찾기와 지도 위 길 모양(걷는 길·버스 노선·선로)은 OpenStreetMap 자료예요. 걷는 시간은 직선 거리의 1.3배를 분속 70m로 어림했어요. 지도 © OpenStreetMap 기여자.</p>
+      <p class="hint">지하철 시간은 덕질역 노선도로 어림하고 실시간 열차·환승 문을 붙였어요. 버스 경로는 서울시 대중교통환승경로 정보(공공데이터포털)와 실시간 버스 도착정보예요. 서울 밖은 코레일 열차운행정보(같은 요일 지난주 기록)로 KTX·ITX·무궁화 등을, 부산·대구·대전 도시철도는 역 좌표로 어림해요. 장소·주소 찾기와 지도는 카카오맵, 지도 위 길 모양(걷는 길·버스 노선·선로)은 OpenStreetMap 자료예요(카카오맵이 안 뜨면 OSM 지도). 걷는 시간은 직선 거리의 1.3배를 분속 70m로 어림했어요.</p>
     </div>`;
     const f = $('#tpForm'), picked = { from: last.from || null, to: last.to || null };
     picker(f.from, 'from', x => { picked.from = x; if (x && x.lat) geoNear = { lat: +x.lat, lng: +x.lng }; }); picker(f.to, 'to', x => { picked.to = x; });
