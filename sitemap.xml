@@ -1,2 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://deokjil.xyz/</loc></url><url><loc>https://deokjil.xyz/main</loc></url><url><loc>https://deokjil.xyz/about/ansh/</loc></url></urlset>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>https://deokjil.xyz/</loc></url>
+<url><loc>https://deokjil.xyz/main</loc></url>
+<url><loc>https://deokjil.xyz/p/</loc><lastmod>2026-12-05</lastmod></url>
+<url><loc>https://deokjil.xyz/p/b/daily.html</loc><lastmod>2026-12-05</lastmod></url>
+<url><loc>https://deokjil.xyz/p/b/bus.html</loc><lastmod>2026-12-05</lastmod></url>
+<url><loc>https://deokjil.xyz/p/b/rail.html</loc><lastmod>2026-12-05</lastmod></url>
+<url><loc>https://deokjil.xyz/p/b/talk.html</loc><lastmod>2026-12-05</lastmod></url>
+<url><loc>https://deokjil.xyz/p/b/bmxbbr015.html</loc><lastmod>2026-12-05</lastmod></url>
+<url><loc>https://deokjil.xyz/p/0bafa5cc-bb7b-4732-917f-11f23d124a6b.html</loc><lastmod>2026-12-05</lastmod></url>
+<url><loc>https://deokjil.xyz/p/41f955ec-76ba-4dd6-ad9a-98e3c83e0362.html</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://deokjil.xyz/p/7feb6791-d4d0-4165-b485-4fe552756ef3.html</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://deokjil.xyz/p/f8c6ce6e-3268-4122-bc5f-8381538db7a8.html</loc><lastmod>2026-10-16</lastmod></url>
+<url><loc>https://deokjil.xyz/p/901ed7ed-6930-4726-a3ab-9eb7b9bc4292.html</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://deokjil.xyz/p/9fe71846-87b6-41e8-93e1-0383b5ccdc9f.html</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://deokjil.xyz/p/8de78b7b-3ca6-4547-8845-8254721faaf3.html</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://deokjil.xyz/p/f8797e60-4eda-46a4-b030-612c1d7c2f0c.html</loc><lastmod>2026-12-06</lastmod></url>
+<url><loc>https://deokjil.xyz/p/7cfaec2b-3b10-4d8a-bfc7-6fafaf2e680f.html</loc><lastmod>2026-10-06</lastmod></url>
+<url><loc>https://deokjil.xyz/p/32b4aa96-a0c0-438e-ba0a-d707f0c1b636.html</loc><lastmod>2026-10-04</lastmod></url>
+<url><loc>https://deokjil.xyz/p/f8d0dbb2-6b77-43e2-86c9-af565c8e7195.html</loc><lastmod>2026-11-28</lastmod></url>
+<url><loc>https://deokjil.xyz/p/a87b29c8-e257-4b30-9860-361f20128e07.html</loc><lastmod>2026-11-28</lastmod></url>
+<url><loc>https://deokjil.xyz/about/ansh/</loc></url>
+<url><loc>https://deokjil.xyz/privacy.html</loc></url>
+</urlset>
