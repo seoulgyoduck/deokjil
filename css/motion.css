@@ -1,0 +1,54 @@
+/* 덕질역 움직임 — 차분하고 짧게(0.15~0.45초), 한 번만. 깜빡임·반복 번쩍임 없음.
+   기기 설정에서 '동작 줄이기'를 켜면 모두 꺼져요(맨 아래). main.html·admin.html에서 맨 마지막에 불러와요. */
+
+/* 1. 화면이 바뀔 때 카드·목록이 차례로 살짝 올라옴 (js/motion.js가 라우트 끝에 #content에 .mo-in을 1.2초 붙임) — 스크롤해서 나타나는 건 js/scroll.js */
+@keyframes mo-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+#content.mo-in :is(.bcard, .board-grid > *, .cols > *, .mr, .tp-opt, .jr-card, .gb-stops > li, .mm-trip, .fo-card, .sp-card, .tbl tbody tr) {
+  animation: mo-up .38s cubic-bezier(.2, .7, .2, 1) both;
+}
+#content.mo-in :is(.bcard, .board-grid > *, .cols > *, .mr, .tp-opt, .jr-card, .gb-stops > li, .mm-trip, .tbl tbody tr):nth-child(2) { animation-delay: .03s; }
+#content.mo-in :is(.bcard, .board-grid > *, .cols > *, .mr, .tp-opt, .jr-card, .gb-stops > li, .mm-trip, .tbl tbody tr):nth-child(3) { animation-delay: .06s; }
+#content.mo-in :is(.bcard, .board-grid > *, .cols > *, .mr, .tp-opt, .jr-card, .gb-stops > li, .mm-trip, .tbl tbody tr):nth-child(4) { animation-delay: .09s; }
+#content.mo-in :is(.bcard, .board-grid > *, .cols > *, .mr, .tp-opt, .jr-card, .gb-stops > li, .mm-trip, .tbl tbody tr):nth-child(5) { animation-delay: .12s; }
+#content.mo-in :is(.bcard, .board-grid > *, .cols > *, .mr, .tp-opt, .jr-card, .gb-stops > li, .mm-trip, .tbl tbody tr):nth-child(6) { animation-delay: .15s; }
+#content.mo-in :is(.bcard, .board-grid > *, .cols > *, .mr, .tp-opt, .jr-card, .gb-stops > li, .mm-trip, .tbl tbody tr):nth-child(7) { animation-delay: .18s; }
+#content.mo-in :is(.bcard, .board-grid > *, .cols > *, .mr, .tp-opt, .jr-card, .gb-stops > li, .mm-trip, .tbl tbody tr):nth-child(n+8) { animation-delay: .21s; }
+
+/* 2. 누르면 살짝 눌림, 마우스를 올리면 카드가 살짝 뜸(마우스 있는 기기만) */
+.btn, .mbar a, .mbar button, .bcard, .mm-tab, .tp-opt { transition: transform .15s ease, box-shadow .2s ease, background-color .15s ease, border-color .15s ease; }
+.btn:active:not(:disabled), .mbar a:active, .mbar button:active, .mm-tab:active { transform: scale(.97); }
+@media (hover: hover) {
+  .bcard:hover, .tp-opt:hover, .mr:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(16, 32, 64, .10); }
+}
+
+/* 3. 창(.dlg)은 살짝 커지며 나타남, 뒤 배경은 부드럽게 어두워짐 */
+@keyframes mo-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mo-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+.overlay { animation: mo-fade .18s ease both; }
+.overlay > .dlg { animation: mo-pop .24s cubic-bezier(.2, .8, .2, 1) both; }
+
+/* 4. 불러오는 중: 글자 아래 선로 위를 작은 열차(점)가 지나감 */
+.loading { position: relative; padding-bottom: 14px; }
+.loading::after {
+  content: ''; position: absolute; left: 50%; bottom: 2px; width: min(160px, 50%); height: 3px; transform: translateX(-50%);
+  border-radius: 3px; opacity: .9;
+  background: linear-gradient(90deg, transparent 0 0) no-repeat,
+    linear-gradient(var(--acc, #0052a4), var(--acc, #0052a4)) no-repeat 0 0 / 22px 100%,
+    color-mix(in srgb, var(--acc, #0052a4) 15%, transparent);
+  animation: mo-train 1.3s ease-in-out infinite;
+}
+@keyframes mo-train { from { background-position: 0 0, -22px 0, 0 0; } to { background-position: 0 0, calc(100% + 22px) 0, 0 0; } }
+
+/* 5. 머리줄 파란 점: 역 표시등처럼 아주 천천히 숨 쉼 */
+@keyframes mo-breathe { 0%, 100% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--acc) 18%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--acc) 8%, transparent); } }
+.st-dot { animation: mo-breathe 3.2s ease-in-out infinite; }
+
+/* 6. 키보드로 옮겨 다닐 때 테두리가 부드럽게 */
+:focus-visible { transition: outline-offset .12s ease; outline-offset: 3px; }
+
+/* 동작 줄이기 */
+@media (prefers-reduced-motion: reduce) {
+  #content.mo-in *, .overlay, .overlay > .dlg, .st-dot, .loading::after { animation: none !important; }
+  .btn, .bcard, .tp-opt, .mr, .mm-tab, .mbar a, .mbar button { transition: none; }
+  .bcard:hover, .tp-opt:hover, .mr:hover, .btn:active { transform: none; }
+}

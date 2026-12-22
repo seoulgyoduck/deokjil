@@ -403,6 +403,7 @@
       else { buildTree(''); notFound(); }
       if (window.Ads) window.Ads.place(content, p, a);
       content.scrollTop = 0;
+      if (window.Motion) window.Motion.kick();
       refreshBadges();
     } catch (e) { console.error(e); content.innerHTML = errBox(e); }
   }
