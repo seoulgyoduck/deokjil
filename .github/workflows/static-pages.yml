@@ -1,0 +1,30 @@
+# 덕질역 정적 글 페이지(/p/…)·sitemap.xml 을 몇 시간마다 새로 만들어 main에 올려요 (tools/build_static.js)
+name: 정적 글 페이지
+on:
+  schedule:
+    - cron: '23 */3 * * *'   # 3시간마다
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: static-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node tools/build_static.js
+      - name: 바뀐 게 있으면 올리기
+        run: |
+          git add -A p sitemap.xml
+          if git diff --cached --quiet; then echo "바뀐 글 없음"; exit 0; fi
+          git config user.name "deokjil-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "정적 글 페이지 새로 만들기"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
