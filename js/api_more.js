@@ -33,7 +33,7 @@
   function checkTicket(car, seat, dest) {
     if (!TRAIN_DESTS.includes(dest)) throw new Error('도착역을 골라 주세요.');
     if (!(car >= 1 && car <= 40) || !/^([1-9]|1[0-5])[A-D]$/.test(seat)) throw new Error('좌석을 확인해 주세요.');
-    if (car === 9 && seat === '9D') throw new Error('9호차 9D는 봉인된 자리예요. 🌌');
+    if (car === 8 && seat === '9D') throw new Error('8호차 9D는 봉인된 자리예요. 🌌');
   }
   const ticketOut = x => ({ id: x.id, userId: x.user_id ?? x.userId, car: x.car, seat: x.seat, dest: x.dest || '성덕역', ticketNo: x.ticket_no ?? x.ticketNo ?? null,
     fare: x.fare || 0, paid: x.paid_at ?? x.paid ?? null, boarded: x.boarded_at ?? x.boarded ?? null });
@@ -221,7 +221,7 @@
         else if (action === 'move') {
           const car = +o.car, seat = String(o.seat || '').trim().toUpperCase();
           if (!(car >= 1 && car <= 40) || !/^([1-9]|1[0-5])[A-D]$/.test(seat)) throw new Error('좌석을 확인해 주세요. (예: 5호차 12C)');
-          if (car === 9 && seat === '9D') throw new Error('9호차 9D는 봉인된 자리예요.');
+          if (car === 8 && seat === '9D') throw new Error('8호차 9D는 봉인된 자리예요.');
           if (T.some(x => x.car === car && x.seat === seat && x !== t)) throw new Error('그 좌석엔 이미 승객이 있어요.');
           t.car = car; t.seat = seat; n = 1;
         } else if (action === 'refund') { back(t); D.trainTickets = T.filter(x => x !== t); n = 1; }

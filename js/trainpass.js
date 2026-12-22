@@ -15,7 +15,7 @@
 
   const ROWS = 15, COLS = ['A', 'B', 'C', 'D'], PER = ROWS * COLS.length, MIN_CARS = 8;
   const FIRST = 2;                                   // 1~2호차 특실
-  const SEALED = { car: 9, seat: '9D' };
+  const SEALED = { car: 8, seat: '9D' };
   const TRAIN_NO = '덕질 101', TRAIN_KIND = 'KTX-덕';
   const DESTS = () => A.TRAIN_DESTS || ['성덕역'];
   const DEST_INFO = { '성덕역': [99, 59800, '종착 · 덕질의 끝'], '입덕역': [12, 8400, '처음 덕질을 시작하는 곳'], '덕업일치역': [64, 47500, '취미가 직업이 되는 곳'],
@@ -373,7 +373,7 @@
       ${S.list.length ? '' : '<p class="notice">아직 아무도 승차권을 사지 않았어요. 첫 승객이 되어 보세요! <button type="button" class="btn sm" data-go="kiosk">🎫 승차권 사기</button></p>'}
       <div class="tp-strip" id="tpStrip">${stripHtml()}</div>
       <div class="tp-main"><div class="tp-detail" id="tpCar">${carHtml(ui.car)}</div><div class="tp-side" id="tpTicket">${ticketHtml(f)}</div></div>
-      <div class="tp-legend"><span><i class="tp-s me"></i>내 자리</span><span><i class="tp-s focus"></i>찾은 승객</span><span><i class="tp-s"></i>탑승</span><span><i class="tp-s wait"></i>탑승 전(개찰 안 함)</span><span><i class="tp-s crew"></i>승무원</span><span><i class="tp-s vac"></i>빈자리</span>${S.cars >= SEALED.car ? '<span><i class="tp-s sealed"></i>봉인 (9호차 9D)</span>' : ''}</div>`;
+      <div class="tp-legend"><span><i class="tp-s me"></i>내 자리</span><span><i class="tp-s focus"></i>찾은 승객</span><span><i class="tp-s"></i>탑승</span><span><i class="tp-s wait"></i>탑승 전(개찰 안 함)</span><span><i class="tp-s crew"></i>승무원</span><span><i class="tp-s vac"></i>빈자리</span><span><i class="tp-s sealed"></i>봉인 (8호차 9D)</span></div>`;
     $('#tpFind', B).onsubmit = e => {
       e.preventDefault(); const p = findNick($('#tpQ', B).value);
       if (!p) { toast('그 닉네임으로 산 승차권이 없어요.'); return; }
@@ -395,7 +395,7 @@
     $$('[data-seat]', R).forEach(b => {
       b.onclick = () => {
         const seat = b.dataset.seat, p = S.bySeat.get(key(ui.car, seat));
-        if (ui.car === SEALED.car && seat === SEALED.seat) { toast('🌌 9호차 9D — 은하로 떠난 승객의 자리예요. 아무도 앉을 수 없어요.'); return; }
+        if (ui.car === SEALED.car && seat === SEALED.seat) { toast('🌌 8호차 9D — 은하로 떠난 승객의 자리예요. 아무도 앉을 수 없어요.'); return; }
         if (p) { ui.focus = p.tid; redrawCar(); showTicket(p); return; }
         toast('빈자리예요. 🎫 승차권 발매에서 이 좌석을 살 수 있어요.');
       };
