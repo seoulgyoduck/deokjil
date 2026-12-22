@@ -373,7 +373,7 @@
       ${S.list.length ? '' : '<p class="notice">아직 아무도 승차권을 사지 않았어요. 첫 승객이 되어 보세요! <button type="button" class="btn sm" data-go="kiosk">🎫 승차권 사기</button></p>'}
       <div class="tp-strip" id="tpStrip">${stripHtml()}</div>
       <div class="tp-main"><div class="tp-detail" id="tpCar">${carHtml(ui.car)}</div><div class="tp-side" id="tpTicket">${ticketHtml(f)}</div></div>
-      <div class="tp-legend"><span><i class="tp-s me"></i>내 자리</span><span><i class="tp-s focus"></i>찾은 승객</span><span><i class="tp-s"></i>탑승</span><span><i class="tp-s wait"></i>탑승 전(개찰 안 함)</span><span><i class="tp-s crew"></i>승무원</span><span><i class="tp-s vac"></i>빈자리</span><span><i class="tp-s sealed"></i>봉인 (9호차 9D)</span></div>`;
+      <div class="tp-legend"><span><i class="tp-s me"></i>내 자리</span><span><i class="tp-s focus"></i>찾은 승객</span><span><i class="tp-s"></i>탑승</span><span><i class="tp-s wait"></i>탑승 전(개찰 안 함)</span><span><i class="tp-s crew"></i>승무원</span><span><i class="tp-s vac"></i>빈자리</span>${S.cars >= SEALED.car ? '<span><i class="tp-s sealed"></i>봉인 (9호차 9D)</span>' : ''}</div>`;
     $('#tpFind', B).onsubmit = e => {
       e.preventDefault(); const p = findNick($('#tpQ', B).value);
       if (!p) { toast('그 닉네임으로 산 승차권이 없어요.'); return; }
