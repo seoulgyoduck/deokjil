@@ -1417,3 +1417,4 @@ html.dark .cd-err { background: #3a1616; border-color: #6b2a2a; color: #ffc9c9; 
 .cd-ok { background: #ebfbee; border: 1px solid #b2f2bb; color: #2b8a3e; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
 html.dark .cd-ok { background: #13301a; border-color: #2b5a35; color: #b2f2bb; }
 .cd-sync { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 14px 0 4px; color: var(--ink2, #4e5968); }
+.cd-link { padding: 10px 14px 12px; border-top: 1px solid var(--line, #e5e8eb); } .cd-link label { display: block; font-size: 13px; margin-bottom: 6px; } .cd-link label small { color: var(--ink3, #8b95a1); margin-left: 4px; } .cd-link input { font-size: 15px; padding: 8px 10px; }

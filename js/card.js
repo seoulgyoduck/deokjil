@@ -14,7 +14,9 @@
   const syncOn = () => localStorage.getItem(SYNC) !== '0';
   const loadNos = () => { try { return JSON.parse(localStorage.getItem(NOS)) || []; } catch (e) { return []; } };
   const digits = v => String(v || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
-  const fmtNo = v => digits(v).replace(/(.{4})(?=.)/g, '$1-');
+  const fmtNo = v => { const d = digits(v); return /^[A-Z]{2}\d/.test(d) ? d.replace(/^([A-Z]{2}\d{2})/, '$1 ').replace(/(\d{4})(?=\d)/g, '$1 ').replace(/\s+/g, ' ').trim() : d.replace(/(.{4})(?=.)/g, '$1-'); };
+  // 일본 카드 뒷면 번호(JE·PB·HY… 2글자+숫자 14) — 칩에서 읽히는 IDm과 달라서 사람이 한 번 연결
+  const jpNoOk = v => /^[A-Z]{2}\d{12,14}$/.test(digits(v));
   const member = () => !!(window.API && API.isMember && API.isMember());
   const isApp = () => document.documentElement.classList.contains('app') || /android/.test(localStorage.getItem('deokjil_app') || '');
   const money = (c, n) => { const v = Math.abs(Number(n)).toLocaleString(), m = Number(n) < 0 ? '−' : ''; return c.k === 'jp' ? `${m}¥${v}` : `${m}${v}원`; };
@@ -46,19 +48,24 @@
       return `<tr><td>${esc(h.d)}</td><td>${esc(kind)}</td><td class="cd-amt ${amt > 0 ? 'plus' : ''}">${amt == null ? '' : (amt > 0 ? '+' : '') + money(c, amt)}</td><td>${money(c, h.bal)}</td></tr>`;
     }).join('');
     return `<section class="cd-card ${c.k}">
-      <div class="cd-face"><div class="cd-top"><b>${c.k === 'jp' ? '🇯🇵' : '🇰🇷'} ${esc(c.name || '교통카드')}</b><span>${esc(i != null ? fmtNo(c.id) : tail(c.id))}</span></div>
+      <div class="cd-face"><div class="cd-top"><b>${c.k === 'jp' ? '🇯🇵' : '🇰🇷'} ${esc(c.name || '교통카드')}</b><span>${esc(i != null ? (c.k === 'jp' ? (c.no ? fmtNo(c.no) : 'IDm ' + tail(c.id)) : fmtNo(c.id)) : (c.k === 'jp' && /^[A-Z]{2}/.test(c.id) ? fmtNo(c.id).slice(0, 2) + ' ····' + c.id.slice(-4) : tail(c.id)))}</span></div>
         <div class="cd-bal">${money(c, c.bal)}</div><div class="cd-at">${o.server ? `📱 ${ago(c.at)} 덕질역 앱으로 읽은 잔액` : `${ago(c.at)} 읽음`}${i != null ? ` · <button class="cd-del" data-del="${i}">지우기</button>` : ''}${o.server ? ` · <button class="cd-del" data-forget="${esc(c.id)}">서버에서 지우기</button>` : ''}</div></div>
       ${hist ? `<details class="cd-hist" ${i === 0 || o.server ? 'open' : ''}><summary>최근 이용 ${c.hist.length}건</summary><table><thead><tr><th>날짜</th><th>구분</th><th>금액</th><th>잔액</th></tr></thead><tbody>${hist}</tbody></table>
         ${c.k === 'jp' ? '<p class="cd-note">역 이름은 카드에 번호로만 들어 있어서 아직 안 보여요.</p>' : ''}</details>` : (c.k === 'kr' ? '<p class="cd-note">이 카드는 이용 기록을 읽지 못했어요 (잔액만).</p>' : '')}
+      ${i != null && c.k === 'jp' ? `<form class="cd-link" data-link="${i}"><label>🔗 카드 뒷면 번호 ${c.no ? '<b>연결됨</b>' : '연결'} <small>아이폰·웹에서 이 번호로 조회</small></label>
+        <div class="cd-lf"><input value="${esc(c.no ? fmtNo(c.no) : '')}" autocapitalize="characters" autocomplete="off" maxlength="22" placeholder="JE12 3456 7890 1234"><button class="btn">${c.no ? '바꾸기' : '연결'}</button></div></form>` : ''}
     </section>`;
   }
+
+  // 일본 카드: 뒷면 번호를 키로 서버에 한 번 더 저장
+  function saveJpAlias(c) { return c.k === 'jp' && c.no ? API.cardSave(Object.assign({}, c, { id: c.no })) : Promise.resolve(); }
 
   function lookHtml() {
     const nos = loadNos();
     return `<section class="cd-look"><h3>🔎 카드번호로 조회 <small>아이폰·PC에서도</small></h3>
-      <form class="cd-lf"><input id="cdNo" inputmode="numeric" autocomplete="off" maxlength="24" placeholder="카드 뒷면 번호 16자리" aria-label="카드 번호"><button class="btn primary">조회</button></form>
+      <form class="cd-lf"><input id="cdNo" autocapitalize="characters" autocomplete="off" maxlength="24" placeholder="티머니 16자리 · Suica JE12 3456 7890 1234" aria-label="카드 번호"><button class="btn primary">조회</button></form>
       ${nos.length ? `<div class="cd-nos">${nos.map(x => `<button type="button" data-no="${esc(x.no)}">${esc(x.name || '카드')} ····${esc(x.no.slice(-4))}</button>`).join('')}</div>` : ''}
-      <p class="cd-note">안드로이드 덕질역 앱으로 <b>한 번이라도 읽은 카드</b>만 나와요. 실시간이 아니라 <b>마지막으로 앱으로 읽었을 때의 잔액</b>이에요. ${member() ? '' : '<b>로그인한 회원만 조회할 수 있어요.</b>'}</p>
+      <p class="cd-note">안드로이드 덕질역 앱으로 <b>한 번이라도 읽은 카드</b>만 나와요. 🇯🇵 일본 카드(JE·PB·HY…로 시작)는 앱으로 읽은 뒤 <b>뒷면 번호를 연결</b>해 둔 경우만 돼요. 실시간이 아니라 <b>마지막으로 앱으로 읽었을 때의 잔액</b>이에요. ${member() ? '' : '<b>로그인한 회원만 조회할 수 있어요.</b>'}</p>
       <div id="cdLookRes"></div></section>`;
   }
 
@@ -88,6 +95,7 @@
         const c = decode(b);
         if (c.err) msg = `<div class="cd-err">⚠️ ${esc(c.err)}</div>`;
         else {
+          const old = list.find(x => x.k === c.k && x.id && x.id === c.id); if (old && old.no) c.no = old.no;
           list = list.filter(x => !(x.k === c.k && x.id && x.id === c.id) && x.at !== c.at);
           list.unshift(c); save(list); fresh = c;
         }
@@ -111,13 +119,25 @@
     content.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', () => { const l = load(); l.splice(+btn.dataset.del, 1); save(l); view(); }));
     content.querySelector('#cdSyncOn').addEventListener('change', e => { try { localStorage.setItem(SYNC, e.target.checked ? '1' : '0'); } catch (x) {} });
     const f = content.querySelector('.cd-lf'), inp = content.querySelector('#cdNo');
-    inp.addEventListener('input', () => { const d = digits(inp.value); if (/^\d+$/.test(d)) inp.value = fmtNo(d); });
+    inp.addEventListener('input', () => { if (/[^0-9A-Za-z\s-]/.test(inp.value)) return; const d = digits(inp.value); if (/^\d+$/.test(d) || /^[A-Z]{2}\d{3,}$/.test(d)) inp.value = fmtNo(d); });
+    content.querySelectorAll('[data-link]').forEach(fm => fm.addEventListener('submit', async e => {
+      e.preventDefault(); const l = load(), c = l[+fm.dataset.link], v = digits(fm.querySelector('input').value);
+      if (!c) return;
+      if (!jpNoOk(v)) { alert('카드 뒷면에 적힌 번호를 그대로 적어 주세요. (예: JE12 3456 7890 1234 — 영문 2글자 + 숫자)'); return; }
+      c.no = v; save(l);
+      if (member() && syncOn()) { try { await saveJpAlias(c); alert('연결했어요! 아이폰·웹에서 ' + fmtNo(v) + ' 로 조회할 수 있어요.'); } catch (x) { alert('서버 저장 실패: ' + x.message); } }
+      else alert('연결했어요. 로그인하고 ☁️ 서버 저장을 켜야 다른 기기에서 조회돼요.');
+      view();
+    }));
     f.addEventListener('submit', e => { e.preventDefault(); lookup(inp.value); });
     content.querySelectorAll('[data-no]').forEach(btn => btn.addEventListener('click', () => { inp.value = fmtNo(btn.dataset.no); lookup(btn.dataset.no); }));
     if (fresh && fresh.id && syncOn()) {
       const box = content.querySelector('#cdSync');
       if (!member()) box.innerHTML = '<div class="cd-ok">로그인하면 이 카드를 아이폰에서도 카드번호로 조회할 수 있어요.</div>';
-      else API.cardSave(fresh).then(() => { box.innerHTML = `<div class="cd-ok">☁️ 서버에도 저장했어요 — 아이폰에서 카드번호(····${esc(String(fresh.id).slice(-4))})로 조회할 수 있어요.</div>`; })
+      else API.cardSave(fresh).then(() => saveJpAlias(fresh)).then(() => {
+        box.innerHTML = fresh.k === 'jp' && !fresh.no
+          ? '<div class="cd-ok">☁️ 서버에 저장했어요. 일본 카드는 칩 번호가 뒷면 번호와 달라서, 아래 카드의 <b>🔗 뒷면 번호 연결</b>에 JE… 번호를 한 번 적어 주면 아이폰에서 그 번호로 조회돼요.</div>'
+          : `<div class="cd-ok">☁️ 서버에도 저장했어요 — 아이폰에서 카드번호(${esc(fresh.k === 'jp' ? fmtNo(fresh.no) : '····' + String(fresh.id).slice(-4))})로 조회할 수 있어요.</div>`; })
         .catch(e => { box.innerHTML = `<div class="cd-err">서버 저장 실패: ${esc(e.message)}</div>`; });
     }
   }
