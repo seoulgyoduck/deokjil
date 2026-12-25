@@ -1421,3 +1421,12 @@ html.dark .cd-ok { background: #13301a; border-color: #2b5a35; color: #b2f2bb; }
 .cd-rt { font-size: 12px; color: var(--ink2, #4e5968); margin-top: 2px; line-height: 1.35; } .cd-rt b { font-weight: 600; } .cd-rt small { color: var(--ink3, #8b95a1); margin-left: 3px; font-size: 11px; }
 .cd-hist td:nth-child(3), .cd-hist td:nth-child(4) { white-space: nowrap; }
 @media (max-width: 520px) { .cd-hist td:first-child { font-size: 12px; width: 4.6em; } .cd-hist table { font-size: 13px; } }
+/* 🇯🇵 일본 길찾기 — 버스·건물 */
+.jp-busck { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink2); cursor: pointer; white-space: nowrap; }
+.jp-busck input { accent-color: #2f9a48; }
+.jp-sug .jp-more { border-top: 1px solid var(--line, #e5e8eb); color: var(--acc, #0052a4); font-weight: 600; font-size: 14px; display: block; }
+.jp-sug .jp-more small { display: inline; margin-left: 6px; font-weight: 400; }
+.jp-blive { margin: 4px 0 2px 46px; padding: 6px 10px; border-radius: 8px; background: rgba(47,154,72,.09); color: var(--ink); font-size: 13px; line-height: 1.5; }
+.jp-blive b { color: #1f7a36; }
+html[data-theme=dark] .jp-blive { background: rgba(80,200,110,.12); } html[data-theme=dark] .jp-blive b { color: #7fdc95; }
+.jp-busleg .jp-lc { background: #2f9a48; }

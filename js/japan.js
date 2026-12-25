@@ -2,7 +2,8 @@
    japan.js — 🇯🇵 일본 길찾기 · 일본 전철 실시간 (#/jp, #/jp/live[/Toei.Oedo])
    · 길찾기: data/jp-rail.json (tools/jp_rail.py, 駅データ CC BY 4.0) 일본 전국 역 약 9천·노선 600개 그래프
      (역, 노선) 다익스트라 · 시간은 거리 어림(신칸센·일반·지하철·노면 따로) + 처음 기다림 4분 · 갈아타기 5분(최소 환승은 25분으로 골라요)
-     출발·도착: 역 이름(일본어·한글 읽기) · 장소(브라우저에서 OpenStreetMap Photon, 일본 안) · 📍 내 위치 → 2km 안 역까지 걷기
+     출발·도착: 역·🚏 버스 정류장 이름(일본어·한글 읽기) · 건물·장소(Photon 자동완성 → '더 찾기'·길찾기 누를 때 Nominatim, 한글 이름·주소도) · 📍 내 위치 → 2km 안 역·700m 안 정류장까지 걷기
+     🚌 버스: 서버 jp-rail /bus(도에이 버스 정류장·계통 순서)를 그래프에 붙임(한 방향, 정류장↔역 300m·정류장끼리 250m 걷기), /bus/live 로 '지금 오는 버스'
    · 실시간: 서버 함수 jp-rail (공공교통 오픈데이터센터 ODPT) — 키 없이 도에이 노선, 키(금고 odpt_key)를 넣으면 도쿄메트로·JR동일본 등
    · 지도: js/kmap.js OSM 모드 (카카오맵은 일본 지도가 없어서)
    저장: localStorage deokjil_jp {from, to, pref}
@@ -18,12 +19,50 @@
   const walkMin = m => Math.max(1, Math.round(m * DETOUR / WALK));
   const hm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   const mins = m => m >= 60 ? `${Math.floor(m / 60)}<small>시간</small> ${m % 60}<small>분</small>` : `${m}<small>분</small>`;
-  const KIND = ['일반', '신칸센', '지하철', '노면·신교통'];
-  const DEF_COLOR = ['#5b6b7f', '#1f4fa3', '#0b8a5f', '#c2721a'];
+  const KIND = ['일반', '신칸센', '지하철', '노면·신교통', '버스'];
+  const DEF_COLOR = ['#5b6b7f', '#1f4fa3', '#0b8a5f', '#c2721a', '#2f9a48'];
+  const BUS = 4, WAIT_BUS = 7;
   let tok = 0;
 
   /* ---------- 자료 ---------- */
   let G = null, gLoad = null;
+  // 🚌 버스(도에이 버스 등, 서버 jp-rail /bus) — 못 받으면 철도만
+  let busLoad = null;
+  function loadBus() {
+    if (!busLoad) busLoad = api('/bus').then(addBus).catch(e => { console.warn('jp bus', e); busLoad = null; return null; });
+    return busLoad;
+  }
+  function addBus(d) {
+    if (!G || G.bus || !d || !d.s) return G && G.bus;
+    const base = G.S.length, lbase = G.L.length;
+    d.s.forEach(([ja, ko, la, lo], j) => {
+      G.S.push({ i: base + j, n: ja, k: ko, base: ja, q: ja.normalize('NFKC'), lat: la / 1e5, lng: lo / 1e5, lines: [], bus: true });
+      G.adj.push([]); G.walk.push([]);
+    });
+    d.r.forEach(([name, dest, rid, opi, opName, st], j) => {
+      const li = lbase + j, ss = st.map(x => base + x);
+      G.L.push({ i: li, code: '', n: name, ko: `${opName} ${name}`, grp: 'bus:' + rid, color: DEF_COLOR[BUS], sym: name, kind: BUS, st: ss, ring: false, dest, rid, bus: true });
+      for (let k = 1; k < ss.length; k++) {
+        const a = ss[k - 1], b = ss[k]; if (a === b) continue;
+        G.adj[a].push([b, li, dist(G.S[a], G.S[b])]);          // 버스는 한 방향
+        if (!G.S[a].lines.includes(li)) G.S[a].lines.push(li);
+      }
+      const z = ss[ss.length - 1]; if (!G.S[z].lines.includes(li)) G.S[z].lines.push(li);
+    });
+    // 걸어서 잇기: 정류장 ↔ 역 300m · 정류장 ↔ 정류장 250m (격자로 가까운 것만)
+    const cell = p => Math.floor(p.lat / 0.004) + ':' + Math.floor(p.lng / 0.005), grid = new Map();
+    G.S.forEach(s => { const c = cell(s); if (!grid.has(c)) grid.set(c, []); grid.get(c).push(s.i); });
+    for (let i = base; i < G.S.length; i++) {
+      const a = G.S[i], cy = Math.floor(a.lat / 0.004), cx = Math.floor(a.lng / 0.005);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const j of grid.get((cy + dy) + ':' + (cx + dx)) || []) {
+        if (j === i || (j >= base && j < i)) continue;
+        const m = dist(a, G.S[j]);
+        if (m <= (j >= base ? 250 : 300)) { G.walk[i].push([j, m]); G.walk[j].push([i, m]); }
+      }
+    }
+    G.bus = { n: d.s.length, ops: d.ops, at: d.at, base, lbase };
+    return G.bus;
+  }
   function loadGraph() {
     if (G) return Promise.resolve(G);
     if (!gLoad) gLoad = fetch('data/jp-rail.json').then(r => { if (!r.ok) throw new Error('일본 철도 자료를 못 불러왔어요 (' + r.status + ')'); return r.json(); }).then(build).catch(e => { gLoad = null; throw e; });
@@ -51,6 +90,7 @@
     if (kind === 1) return 1 + km * 0.26;                         // 신칸센 (도쿄–신오사카 약 2시간 30분)
     if (kind === 2) return 0.5 + km * 1.5;                        // 지하철 40km/h
     if (kind === 3) return 0.5 + km * 2.2;                        // 노면·모노레일·신교통
+    if (kind === BUS) return 0.6 + km * 4;                        // 버스 (도심 15km/h, 정류장마다 섬)
     return 0.3 + km * (km <= 2 ? 1.3 : 1.0);                       // 일반 철도 (쾌속쯤, 60km/h)
   }
   const WAIT = 4, XFER = 5;
@@ -65,7 +105,7 @@
     };
   }
   // srcs: [{s, min}] (걸어서 그 역까지), dsts: Map(s → 걸어서 마지막 분)
-  function route(srcs, dsts, xferCost) {
+  function route(srcs, dsts, xferCost, o = {}) {
     const NL = G.L.length + 1, key = (s, li) => s * NL + (li + 1);
     const D = new Map(), P = new Map(), H = heap();
     for (const x of srcs) { const k = key(x.s, -1); if (!D.has(k) || D.get(k) > x.min) { D.set(k, x.min); P.set(k, null); H.push([x.min, x.s, -1]); } }
@@ -79,8 +119,10 @@
       if (++n > 400000) break;
       if (dsts.has(s)) { const t = d + dsts.get(s); if (t < best) { best = t; bestK = k; } }
       for (const [b, lj, m] of G.adj[s]) {
-        let c = rideMin(G.L[lj].kind, m);
-        if (lj !== li && !(li >= 0 && G.L[li].grp === G.L[lj].grp)) c += (li < 0 ? WAIT : xferCost) + (G.L[lj].kind === 1 ? 8 : 0);   // 신칸센은 표 사고 승강장까지 더 걸려요
+        const kd = G.L[lj].kind;
+        if (kd === BUS && o.noBus) continue;
+        let c = rideMin(kd, m) * (kd === BUS && o.busBias ? o.busBias : 1);
+        if (lj !== li && !(li >= 0 && G.L[li].grp === G.L[lj].grp)) c += (li < 0 ? WAIT : xferCost) + (kd === 1 ? 8 : 0) + (kd === BUS ? WAIT_BUS - WAIT : 0);   // 신칸센은 표 사고 승강장까지 더 걸려요 · 버스는 더 기다려요
         relax(d + c, b, lj, k, 'ride');
       }
       // 걸어서 다른 역으로 (내려서 걸어가 갈아타면 갈아타기 벌점도 같이 — 다음에 탈 때 기다림 WAIT 이 붙으니 그만큼 빼요)
@@ -120,12 +162,14 @@
     return stName(end) + ' 방면';
   }
   const stName = i => { const s = G.S[i]; return s.k ? s.k.replace(/[（(].*$/, '') : s.base; };
+  const stWord = i => G.S[i].bus ? '정류장' : '역';
   const stBoth = i => { const s = G.S[i]; return s.k ? `<b>${esc(stName(i))}</b> <small lang="ja">${esc(s.base)}</small>` : `<b lang="ja">${esc(s.base)}</b>`; };
 
   /* ---------- 장소 ---------- */
-  function nearStations(p, n = 5, maxM = 2000) {
+  function nearStations(p, n = 5, maxM = 2000, bus = false) {
     const out = [];
     for (const s of G.S) {
+      if (!!s.bus !== bus) continue;
       if (Math.abs(s.lat - p.lat) > 0.03 || Math.abs(s.lng - p.lng) > 0.04) continue;
       const d = dist(p, s); if (d <= maxM) out.push({ s: s.i, d });
     }
@@ -138,12 +182,15 @@
       const a = s.q, k = s.k || '';
       let sc = -1;
       if (a === q || k === q) sc = 100; else if (a.startsWith(q) || k.startsWith(q)) sc = 60; else if (a.includes(q) || k.includes(q)) sc = 30;
-      if (sc >= 0) res.push({ s, sc: sc + Math.min(s.lines.length, 8) * 2 });
+      if (sc >= 0) res.push({ s, sc: sc + Math.min(s.lines.length, 8) * 2 - (s.bus ? 12 : 0) });
     }
-    return res.sort((a, b) => b.sc - a.sc).slice(0, 8).map(({ s }) => ({
-      n: s.k ? `${s.k.replace(/[（(].*$/, '')} (${s.base})` : s.base, sub: s.lines.slice(0, 4).map(li => lineName(G.L[li])).join(' · ') + (s.lines.length > 4 ? ` 외 ${s.lines.length - 4}` : ''),
-      lat: s.lat, lng: s.lng, st: s.i, ic: '🚉',
-    }));
+    return res.sort((a, b) => b.sc - a.sc).slice(0, 8).map(({ s }) => {
+      const ls = s.bus ? [...new Set(s.lines.map(li => G.L[li].n))] : s.lines.map(li => lineName(G.L[li]));
+      return {
+        n: s.k ? `${s.k.replace(/[（(].*$/, '')} (${s.base})` : s.base, sub: (s.bus ? '🚌 ' : '') + ls.slice(0, 4).join(' · ') + (ls.length > 4 ? ` 외 ${ls.length - 4}` : ''),
+        lat: s.lat, lng: s.lng, st: s.i, ic: s.bus ? '🚏' : '🚉', bus: !!s.bus,
+      };
+    });
   }
   const inJP = p => p.lat > 24 && p.lat < 46 && p.lng > 122.9 && p.lng < 146;
   async function photon(q) {
@@ -152,7 +199,21 @@
     const d = await r.json();
     return (d.features || []).map(f => {
       const pr = f.properties || {}, c = (f.geometry || {}).coordinates || [];
-      return { n: pr.name || [pr.street, pr.housenumber].filter(Boolean).join(' '), sub: [pr.state, pr.city, pr.district || pr.locality].filter(Boolean).join(' '), lat: +c[1], lng: +c[0], ic: pr.osm_key === 'railway' ? '🚉' : '🏢' };
+      return { n: pr.name || [pr.street, pr.housenumber].filter(Boolean).join(' '), sub: [pr.state, pr.city, pr.district || pr.locality].filter(Boolean).join(' '), lat: +c[1], lng: +c[0], ic: pr.osm_key === 'railway' ? '🚉' : pr.name ? '🏢' : '🏠' };
+    }).filter(p => p.n && inJP(p));
+  }
+
+  // Nominatim: 한글 이름(name:ko)·주소까지 찾아요. 자동완성엔 안 쓰고 누를 때만(1초에 한 번 규칙)
+  let nomAt = 0;
+  async function nominatim(q) {
+    const wait = 1100 - (Date.now() - nomAt); if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    nomAt = Date.now();
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=jp&limit=8&addressdetails=1&accept-language=ko,ja&q=${encodeURIComponent(q)}`);
+    if (!r.ok) throw new Error('주소 찾기 ' + r.status);
+    const d = await r.json();
+    return d.map(x => {
+      const a = x.address || {}, isAddr = /^(house|building|residential|road|postcode)$/.test(x.addresstype || x.type) && !x.name;
+      return { n: x.name || String(x.display_name || '').split(',').slice(0, 2).join(' '), sub: [a.province || a.state, a.city || a.town || a.village, a.suburb || a.quarter || a.neighbourhood].filter(Boolean).join(' '), lat: +x.lat, lng: +x.lon, ic: x.category === 'railway' ? '🚉' : isAddr ? '🏠' : '🏢' };
     }).filter(p => p.n && inJP(p));
   }
 
@@ -163,7 +224,7 @@
       <div class="jp-head"><h2>🇯🇵 일본 전철</h2>
         <nav class="jp-tabs"><a href="#/jp" class="${tab === 'trip' ? 'on' : ''}">🧭 길찾기</a><a href="#/jp/live" class="${tab === 'live' ? 'on' : ''}">🛰 실시간</a></nav></div>
       ${inner}
-      <p class="jp-src">역·노선: <a href="https://github.com/Seo-4d696b75/station_database" target="_blank" rel="noopener">駅データ</a> (CC BY 4.0) · 실시간: <a href="https://www.odpt.org/" target="_blank" rel="noopener">公共交通オープンデータセンター</a>(ODPT) — 자료가 늦거나 틀릴 수 있어요 · 지도 © OpenStreetMap · 한글 이름은 가나를 덕질역이 읽은 것</p>
+      <p class="jp-src">역·노선: <a href="https://github.com/Seo-4d696b75/station_database" target="_blank" rel="noopener">駅データ</a> (CC BY 4.0) · 실시간·🚌 버스: <a href="https://www.odpt.org/" target="_blank" rel="noopener">公共交通オープンデータセンター</a>(ODPT, 都営バス) — 자료가 늦거나 틀릴 수 있어요 · 지도 © OpenStreetMap · 한글 이름은 가나를 덕질역이 읽은 것</p>
     </div>`;
   }
   async function viewTrip(content) {
@@ -175,14 +236,17 @@
         <button type="button" class="jp-swap" title="바꾸기">⇅</button>
         <div class="jp-in"><span class="jp-dot b">도</span><input class="input" name="to" placeholder="도착 — 역 이름(교토·京都)·장소" value="${esc(saved.to ? saved.to.n : '')}"><button type="button" class="jp-me" data-me="to" title="내 위치">📍</button><div class="jp-sug" hidden></div></div>
         <div class="jp-row"><div class="mm-opt"><label><input type="radio" name="pref" value="fast" ${saved.pref !== 'xfer' ? 'checked' : ''}><span>최단 시간</span></label><label><input type="radio" name="pref" value="xfer" ${saved.pref === 'xfer' ? 'checked' : ''}><span>최소 환승</span></label></div>
+        <label class="jp-busck"><input type="checkbox" name="bus" ${saved.bus !== false ? 'checked' : ''}><span>🚌 버스 포함</span></label>
         <button class="btn primary">길찾기</button></div>
-        <div class="jp-ex">예: <a href="#" data-ex="新宿|浅草">신주쿠 → 아사쿠사</a> · <a href="#" data-ex="東京|京都">도쿄 → 교토</a> · <a href="#" data-ex="関西空港|難波">간사이공항 → 난바</a> · <a href="#" data-ex="羽田空港第1・第2ターミナル|渋谷">하네다 → 시부야</a></div>
+        <div class="jp-ex">예: <a href="#" data-ex="新宿|浅草">신주쿠 → 아사쿠사</a> · <a href="#" data-ex="東京|京都">도쿄 → 교토</a> · <a href="#" data-ex="関西空港|難波">간사이공항 → 난바</a> · <a href="#" data-ex="羽田空港第1・第2ターミナル|渋谷">하네다 → 시부야</a> · <a href="#" data-ex="@35.6586,139.7454,도쿄타워 (東京タワー)|@35.6604,139.7292,롯폰기힐스 (六本木ヒルズ)">🚌 도쿄타워 → 롯폰기힐스</a></div>
       </form>
       <div class="jp-out"></div>`);
     const form = $('.jp-form', content), out = $('.jp-out', content);
     const pick = { from: saved.from || null, to: saved.to || null };
     try { await loadGraph(); } catch (e) { out.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     if (my !== tok) return;
+    const busReady = loadBus();
+    const withBus = async () => { if (!form.elements.bus.checked) return false; const b = await Promise.race([busReady, new Promise(r => setTimeout(() => r(null), 9000))]); return !!b; };
 
     ['from', 'to'].forEach(name => {
       const input = form.elements[name], box = input.parentNode.querySelector('.jp-sug');
@@ -198,14 +262,25 @@
         if (q.length >= 2) timer = setTimeout(async () => {
           try { const ps = await photon(q); if (input.value.trim() !== q) return; list = searchStations(q).concat(ps.slice(0, 6)); }
           catch (e) { /* 역만 */ }
-          if (!list.length) { box.innerHTML = '<div class="jp-none">못 찾았어요. 일본어(新宿)나 한글 읽기(신주쿠)로 찾아 보세요.</div>'; box.hidden = false; return; }
           show();
+          box.insertAdjacentHTML('beforeend', `<button type="button" class="jp-more" data-more>🔎 건물·주소 더 찾기 <small>OpenStreetMap · 한글 이름도</small></button>`);
+          if (!list.length) box.insertAdjacentHTML('afterbegin', '<div class="jp-none">못 찾았어요. 일본어(新宿)·한글 읽기(신주쿠)로 찾거나 아래 \'더 찾기\'를 눌러 보세요.</div>');
+          box.hidden = false;
         }, 450);
       });
       input.addEventListener('focus', () => { if (list.length) box.hidden = false; });
       input.addEventListener('blur', () => setTimeout(() => { box.hidden = true; }, 200));
       box.addEventListener('mousedown', e => e.preventDefault());
-      box.addEventListener('click', e => {
+      box.addEventListener('click', async e => {
+        if (e.target.closest('[data-more]')) {
+          const q = input.value.trim(); box.innerHTML = '<div class="jp-none">찾는 중…</div>';
+          let ns = []; try { ns = await nominatim(q); } catch (_) {}
+          if (input.value.trim() !== q) return;
+          const seen = new Set(list.map(x => x.n));
+          list = list.concat(ns.filter(x => !seen.has(x.n)));
+          show(); if (!ns.length) box.insertAdjacentHTML('afterbegin', '<div class="jp-none">더 찾지 못했어요. 일본어 이름이나 주소(東京都港区…)로 찾아 보세요.</div>');
+          return;
+        }
         const b = e.target.closest('[data-i]'); if (!b) return;
         pick[name] = list[+b.dataset.i]; input.value = pick[name].n; box.hidden = true;
       });
@@ -229,28 +304,43 @@
       if (ex) {
         e.preventDefault();
         const [a, b] = ex.dataset.ex.split('|');
-        pick.from = searchStations(a)[0] || null; pick.to = searchStations(b)[0] || null;
+        const at = q => { const m = q.match(/^@([\d.]+),([\d.]+),(.+)$/); return m ? { n: m[3], lat: +m[1], lng: +m[2], ic: '🏢' } : searchStations(q)[0] || null; };
+        pick.from = at(a); pick.to = at(b);
         form.elements.from.value = pick.from ? pick.from.n : a; form.elements.to.value = pick.to ? pick.to.n : b;
         form.requestSubmit();
       }
     });
-    form.addEventListener('submit', e => {
+    form.addEventListener('submit', async e => {
       e.preventDefault();
-      for (const name of ['from', 'to']) if (!pick[name]) { const q = form.elements[name].value.trim(); const r = q && searchStations(q)[0]; if (r) { pick[name] = r; form.elements[name].value = r.n; } }
-      if (!pick.from || !pick.to) { out.innerHTML = '<div class="empty">출발·도착을 목록에서 골라 주세요.</div>'; return; }
-      const pref = form.elements.pref.value;
-      store.set('deokjil_jp', { from: pick.from, to: pick.to, pref });
-      run(out, pick.from, pick.to, pref);
+      for (const name of ['from', 'to']) if (!pick[name]) {
+        const q = form.elements[name].value.trim(); if (!q) continue;
+        let r = searchStations(q).find(x => !x.bus && x.n.replace(/\s*\(.*$/, '') === q.replace(/역$|駅$/, '')) || null;
+        if (!r) {   // 건물·장소·주소 → Photon → Nominatim
+          out.innerHTML = `<div class="empty">'${esc(q)}' 찾는 중…</div>`;
+          try { r = (await photon(q))[0] || null; } catch (_) {}
+          if (!r) try { r = (await nominatim(q))[0] || null; } catch (_) {}
+          if (!r) r = searchStations(q)[0] || null;
+        }
+        if (r) { pick[name] = r; form.elements[name].value = r.n; }
+      }
+      if (!pick.from || !pick.to) { out.innerHTML = '<div class="empty">출발·도착을 못 찾았어요. 목록에서 골라 주세요. (일본어 이름·주소가 가장 잘 찾아져요)</div>'; return; }
+      const pref = form.elements.pref.value, bus = form.elements.bus.checked;
+      store.set('deokjil_jp', { from: pick.from, to: pick.to, pref, bus });
+      out.innerHTML = '<div class="empty">길 찾는 중…</div>';
+      run(out, pick.from, pick.to, pref, await withBus());
     });
-    if (pick.from && pick.to) run(out, pick.from, pick.to, saved.pref);
+    form.elements.bus.addEventListener('change', () => { if (pick.from && pick.to) form.requestSubmit(); });
+    if (pick.from && pick.to) withBus().then(b => { if (my === tok) run(out, pick.from, pick.to, saved.pref, b); });
   }
 
-  function endpoints(p) {
-    if (p.st != null) return [{ s: p.st, min: 0, m: 0 }];
-    return nearStations(p, 6, 2000).map(x => ({ s: x.s, min: walkMin(x.d), m: x.d }));
+  function endpoints(p, bus) {
+    if (p.st != null && G.S[p.st]) return [{ s: p.st, min: 0, m: 0 }];
+    const r = nearStations(p, 6, 2000), b = bus && G.bus ? nearStations(p, 4, 700, true) : [];
+    return r.concat(b).map(x => ({ s: x.s, min: walkMin(x.d), m: x.d }));
   }
-  function run(out, A, B, pref) {
-    const src = endpoints(A), dstL = endpoints(B);
+  function run(out, A, B, pref, bus) {
+    if (A.bus && !G.bus || B.bus && !G.bus) { out.innerHTML = '<div class="empty">버스 자료를 아직 못 받았어요. 잠시 뒤 다시 눌러 주세요.</div>'; return; }
+    const src = endpoints(A, bus), dstL = endpoints(B, bus);
     if (!src.length) { out.innerHTML = `<div class="empty">'${esc(A.n)}' 2km 안에 역이 없어요.</div>`; return; }
     if (!dstL.length) { out.innerHTML = `<div class="empty">'${esc(B.n)}' 2km 안에 역이 없어요.</div>`; return; }
     const direct = dist(A, B);
@@ -263,12 +353,18 @@
       const first = r.seq[0].s, last = r.seq[r.seq.length - 1].s;
       const w1 = (src.find(x => x.s === first) || { min: 0, m: 0 }), w2 = (dstL.find(x => x.s === last) || { min: 0, m: 0 });
       const rides = legs.filter(l => l.k === 'ride');
-      const total = Math.round(w1.min + legs.reduce((t, l) => t + l.min, 0) + w2.min + WAIT + Math.max(0, rides.length - 1) * XFER);
+      const total = Math.round(w1.min + legs.reduce((t, l) => t + l.min, 0) + w2.min + Math.max(0, rides.length - 1) * XFER + rides.reduce((t, l) => t + (G.L[l.li].bus ? WAIT_BUS - WAIT : 0), WAIT));
       opts.push({ tag, legs, sig, w1, w2, first, last, total, xfers: Math.max(0, rides.length - 1) });
     };
     const t0 = performance.now();
-    add(route(src, dsts, XFER), '최단 시간');
-    add(route(src, dsts, 25), '최소 환승');
+    const nb = { noBus: !bus };
+    add(route(src, dsts, XFER, nb), '최단 시간');
+    add(route(src, dsts, 25, nb), '최소 환승');
+    if (bus) {   // 버스를 조금 더 쳐 주는 길 (철도 갈아타기가 많을 때 버스 한 번이 나을 수도)
+      const n0 = opts.length; add(route(src, dsts, XFER, { busBias: 0.7 }), '버스 활용');
+      if (opts.length > n0 && !opts[n0].legs.some(l => l.k === 'ride' && G.L[l.li].bus)) opts.pop();
+      if (!opts.some(o => o.legs.some(l => l.k === 'ride' && G.L[l.li].bus))) { const n1 = opts.length; add(route(src, dsts, XFER, { busBias: 0.45 }), '버스 활용'); if (opts.length > n1 && (!opts[n1].legs.some(l => l.k === 'ride' && G.L[l.li].bus) || opts[n1].total > opts[0].total * 1.6 + 10)) opts.pop(); }
+    }
     if (direct < 2500 && A.st == null || direct < 1200) opts.push({ tag: '걷기', walkOnly: true, total: walkMin(direct), m: direct, legs: [], xfers: 0 });
     if (!opts.length) { out.innerHTML = '<div class="empty">이어지는 철도 길을 못 찾았어요. (섬·페리 구간은 없어요)</div>'; return; }
     if (pref === 'xfer') opts.sort((a, b) => a.xfers - b.xfers || a.total - b.total); else opts.sort((a, b) => a.total - b.total);
@@ -280,6 +376,7 @@
         <div class="jp-detail"><div class="jp-map" id="jpMap"></div>${detail(opts[sel], A, B, now)}</div></div>`;
       out.querySelectorAll('[data-opt]').forEach(b => b.addEventListener('click', () => { sel = +b.dataset.opt; paint(); }));
       drawMap(opts[sel], A, B);
+      busLiveFill(out);
     };
     paint();
   }
@@ -292,11 +389,12 @@
     return `<button type="button" class="jp-opt${on ? ' on' : ''}" data-opt="${i}">
       <div class="jp-ot"><span class="jp-tag">${esc(o.tag)}</span><b class="jp-tm">${mins(o.total)}</b><span class="jp-arr">${hm(arr)} 도착 · 환승 ${o.xfers}번</span></div>
       <div class="jp-bar">${bar}</div>
-      ${o.walkOnly ? `<div class="jp-sum">걸어서 ${Math.round(o.m * DETOUR).toLocaleString()}m</div>` : `<div class="jp-sum">${stBoth(o.first)} 에서 타기</div>`}
+      ${o.walkOnly ? `<div class="jp-sum">걸어서 ${Math.round(o.m * DETOUR).toLocaleString()}m</div>` : `<div class="jp-sum">${G.S[o.first].bus ? '🚏 ' : ''}${stBoth(o.first)} 에서 타기</div>`}
     </button>`;
   }
   const short = l => {
     const n = lineName(l).replace(/^(JR|도쿄메트로|도에이|오사카메트로) /, '').replace(/\(.*\)/, '');
+    if (l.bus) return '🚌' + l.sym;
     return l.sym ? l.sym : n.length > 6 ? n.slice(0, 6) + '…' : n;
   };
   function detail(o, A, B, now) {
@@ -305,22 +403,42 @@
     const clk = () => hm(new Date(now.getTime() + t * 60000));
     const rows = [];
     rows.push(`<div class="jp-pt"><span class="jp-clock">${clk()}</span><b>${esc(A.n)}</b> 출발</div>`);
-    if (o.w1.min) { rows.push(`<div class="jp-walk">🚶 ${stBoth(o.first)}역까지 걸어서 ${o.w1.min}분 <small>${Math.round(o.w1.m * DETOUR / 10) * 10}m</small></div>`); t += o.w1.min; }
+    if (o.w1.min) { rows.push(`<div class="jp-walk">🚶 ${stBoth(o.first)} ${stWord(o.first)}까지 걸어서 ${o.w1.min}분 <small>${Math.round(o.w1.m * DETOUR / 10) * 10}m</small></div>`); t += o.w1.min; }
     let first = true;
     o.legs.forEach(l => {
       if (l.k === 'walk') { rows.push(`<div class="jp-walk">🚶 ${stBoth(l.a)} → ${stBoth(l.b)} 걸어서 갈아타기 ${l.min}분</div>`); t += l.min; return; }
-      t += first ? WAIT : XFER; first = false;
       const ln = G.L[l.li], mid = l.st.slice(1, -1);
-      rows.push(`<div class="jp-leg" style="--lc:${esc(ln.color)}">
-        <div class="jp-lh"><span class="jp-lc">${esc(ln.sym || KIND[ln.kind][0])}</span><b>${esc(lineName(ln))}</b> <small lang="ja">${esc(ln.n)}</small></div>
-        <div class="jp-ls"><span class="jp-clock">${clk()}</span>${stBoth(l.st[0])} 타기 ${l.dir ? `<span class="jp-dir">${esc(l.dir)}</span>` : ''}</div>
-        <details class="jp-mid"><summary>${l.st.length - 1}개 역 · ${l.min}분 · ${(l.m / 1000).toFixed(1)}km</summary>${mid.length ? `<ol>${mid.map(s => `<li>${stBoth(s)}</li>`).join('')}</ol>` : '<p>바로 다음 역이에요</p>'}</details>
+      t += (first ? WAIT : XFER) + (ln.bus ? WAIT_BUS - WAIT : 0); first = false;
+      rows.push(`<div class="jp-leg${ln.bus ? ' jp-busleg' : ''}" style="--lc:${esc(ln.color)}">
+        <div class="jp-lh"><span class="jp-lc">${ln.bus ? '🚌' : esc(ln.sym || KIND[ln.kind][0])}</span><b>${esc(lineName(ln))}</b> ${ln.bus ? `<small lang="ja">${esc(ln.dest)}</small>` : `<small lang="ja">${esc(ln.n)}</small>`}</div>
+        <div class="jp-ls"><span class="jp-clock">${clk()}</span>${ln.bus ? '🚏 ' : ''}${stBoth(l.st[0])} 타기 ${l.dir ? `<span class="jp-dir">${esc(l.dir)}</span>` : ''}</div>
+        ${ln.bus && ln.rid ? `<div class="jp-blive" data-rid="${esc(ln.rid)}" data-li="${l.li}" data-st="${l.st[0]}">🚌 지금 오는 버스 불러오는 중…</div>` : ''}
+        <details class="jp-mid"><summary>${l.st.length - 1}개 ${ln.bus ? '정류장' : '역'} · ${l.min}분 · ${(l.m / 1000).toFixed(1)}km</summary>${mid.length ? `<ol>${mid.map(s => `<li>${stBoth(s)}</li>`).join('')}</ol>` : '<p>바로 다음 역이에요</p>'}</details>
         ${(t += l.min, `<div class="jp-ls"><span class="jp-clock">${clk()}</span>${stBoth(l.st[l.st.length - 1])} 내리기</div>`)}
       </div>`);
     });
     if (o.w2.min) { rows.push(`<div class="jp-walk">🚶 ${esc(B.n)}까지 걸어서 ${o.w2.min}분 <small>${Math.round(o.w2.m * DETOUR / 10) * 10}m</small></div>`); t += o.w2.min; }
     rows.push(`<div class="jp-pt"><span class="jp-clock">${clk()}</span><b>${esc(B.n)}</b> 도착</div>`);
-    return `<div class="jp-steps">${rows.join('')}<p class="jp-note">⏱ 시간은 거리로 어림한 값이에요(처음 기다림 ${WAIT}분·갈아타기 ${XFER}분 포함, 급행·특급·실제 시각표는 반영 안 됨). 신칸센·특급은 따로 표가 필요해요.</p></div>`;
+    return `<div class="jp-steps">${rows.join('')}<p class="jp-note">⏱ 시간은 거리로 어림한 값이에요(처음 기다림 ${WAIT}분·버스 ${WAIT_BUS}분·갈아타기 ${XFER}분 포함, 급행·특급·실제 시각표는 반영 안 됨). 신칸센·특급은 따로 표가 필요해요. 🚌 버스는 지금 도쿄 도에이 버스(都営バス)만 있어요.</p></div>`;
+  }
+  // 🚌 지금 오는 버스: 같은 계통(노선) 버스 중 타는 정류장 앞쪽에 있는 것 → 몇 정거장 전
+  async function busLiveFill(out) {
+    for (const el of out.querySelectorAll('.jp-blive')) {
+      const rid = el.dataset.rid, st = +el.dataset.st, base = G.bus ? G.bus.base : 0;
+      try {
+        const d = await api('/bus/live?r=' + encodeURIComponent(rid));
+        if (!el.isConnected) return;
+        const lb = G.bus ? G.bus.lbase : 0, away = [];
+        for (const b of d.buses || []) {
+          const ln = G.L[lb + b.p]; if (!ln || ln.rid !== rid) continue;
+          const at = ln.st.indexOf(base + b.from), me = ln.st.indexOf(st, Math.max(0, at));
+          if (at >= 0 && me >= 0 && me >= at) away.push({ n: me - at, dest: ln.dest });
+        }
+        away.sort((a, b) => a.n - b.n);
+        el.innerHTML = away.length ? '🚌 지금 오는 버스: ' + away.slice(0, 3).map(a => `<b>${a.n ? a.n + '정거장 전' : '곧 도착'}</b>${a.dest ? ` <small lang="ja">${esc(a.dest)}</small>` : ''}`).join(' · ')
+          : '🚌 지금 이 정류장으로 오는 버스 위치가 없어요 <small>(배차가 뜸하거나 운행이 끝났을 수 있어요)</small>';
+      } catch (e) { if (el.isConnected) el.textContent = '🚌 버스 위치를 못 받았어요'; }
+    }
   }
   function drawMap(o, A, B) {
     const box = $('#jpMap'); if (!box || !window.KMap) return;
