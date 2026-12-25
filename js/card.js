@@ -100,7 +100,7 @@
     box.innerHTML = '<div class="empty">조회 중…</div>';
     try {
       const c = await API.cardLookup(no);
-      if (!c) { box.innerHTML = `<div class="cd-err">이 카드(····${esc(no.slice(-4))})는 아직 덕질역 앱으로 읽은 기록이 없어요.<br>안드로이드 폰에서 덕질역 앱을 켜고 카드를 한 번 대면 여기서 보여요.</div>`; return; }
+      if (!c) { box.innerHTML = `<div class="cd-err">이 카드(····${esc(no.slice(-4))})는 아직 덕질역 앱으로 읽은 기록이 없어요.<br>안드로이드 폰에서 덕질역 앱을 켜고 카드를 한 번 대면 여기서 보여요.<br><small>티머니 카드는 티머니 고객센터 ARS <a href="tel:16440088">☎ 1644-0088</a>에서 카드번호로 잔액을 들을 수 있고, <a href="https://www.t-money.co.kr" target="_blank" rel="noopener">티머니 홈페이지</a>에 로그인해 카드를 등록하면 사용 내역도 볼 수 있어요.</small></div>`; return; }
       const nos = loadNos().filter(x => x.no !== no); nos.unshift({ no, name: c.name }); try { localStorage.setItem(NOS, JSON.stringify(nos.slice(0, 5))); } catch (e) {}
       if (c.k === 'jp' && !ST) await loadSt();
       box.innerHTML = cardHtml(c, null, { server: true });
