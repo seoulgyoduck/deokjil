@@ -642,7 +642,7 @@
     const M = await metro().catch(() => null); LINES = M ? M.lines : [];
     const last = store.get('deokjil_trip', {});
     X.content.innerHTML = `<div class="tp">
-      <div class="mm-top"><h2 class="page-title">길찾기 <small class="gb-sub">지하철 · 버스 · 기차 · 도보</small></h2><a class="btn sm" href="#/metro/map">전철 노선도 ›</a></div>
+      <div class="mm-top"><h2 class="page-title">길찾기 <small class="gb-sub">지하철 · 버스 · 기차 · 도보</small></h2><span><a class="btn sm" href="#/jp">🇯🇵 일본 ›</a> <a class="btn sm" href="#/metro/map">전철 노선도 ›</a></span></div>
       <form class="mm-route tp-form" id="tpForm" autocomplete="off">
         <div class="mm-od">
           <label class="mm-in a"><span>출발</span><input class="input" name="from" placeholder="출발지 (역·장소·주소)" maxlength="60" value="${esc(last.from ? last.from.n : '')}"><button type="button" class="tp-here" id="tpHere" title="내 위치에서 출발" aria-label="내 위치에서 출발">📍</button></label>
