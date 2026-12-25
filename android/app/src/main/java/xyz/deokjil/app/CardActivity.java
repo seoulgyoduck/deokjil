@@ -133,6 +133,12 @@ public class CardActivity extends Activity {
         f.setTimeout(1500);
         try {
             byte[] idm = f.getTag().getId();
+            // 교통계 공통 영역(시스템 코드 0x0003)을 콕 집어 부름 — はやかけん·nimoca 등 여러 시스템이 든 카드는
+            // 기본 IDm이 교통 영역이 아닐 수 있어서, 0x0003 시스템의 IDm으로 이력을 읽어요.
+            try {
+                byte[] poll = f.transceive(new byte[] { 6, 0x00, 0x00, 0x03, 0x01, 0x0F });
+                if (poll != null && poll.length >= 10 && poll[1] == 0x01) idm = Arrays.copyOfRange(poll, 2, 10);
+            } catch (Exception ignored) { /* 못 부르면 기본 IDm 그대로 */ }
             JSONArray hist = new JSONArray();
             long balance = -1;
             byte[] prev = null;
@@ -178,7 +184,7 @@ public class CardActivity extends Activity {
                 }
                 if (cnt < n) break;
             }
-            if (balance < 0) return err("일본 교통 IC 이력을 못 읽었어요. Suica·PASMO·ICOCA 같은 교통계 카드만 돼요 (모바일 Suica는 안 될 수 있어요).");
+            if (balance < 0) return err("일본 교통 IC 이력을 못 읽었어요. Suica·PASMO·ICOCA·はやかけん 같은 교통계 카드만 돼요 (모바일 Suica는 안 될 수 있어요).");
             JSONObject r = new JSONObject();
             r.put("k", "jp");
             r.put("name", "일본 교통 IC");

@@ -101,7 +101,7 @@
       <div class="cd-how">${app
         ? '<b>📱 폰 뒷면 가운데에 카드를 대세요.</b><br>NFC가 꺼져 있으면 설정 → 연결 → NFC를 켜 주세요. 2초쯤 떼지 말고 대고 있으면 잔액이 떠요.'
         : '<b>카드를 직접 읽는 건 덕질역 안드로이드 앱에서만 돼요.</b><br>아이폰·PC는 아래 <b>카드번호로 조회</b>를 쓰세요 — 앱으로 읽은 적 있는 카드의 마지막 잔액이 나와요. <a href="#/app">📲 앱 설치</a>'}
-        <div class="cd-kinds"><span>🇰🇷 티머니 · 캐시비 · 레일플러스</span><span>🇯🇵 Suica · PASMO · ICOCA 등</span></div></div>
+        <div class="cd-kinds"><span>🇰🇷 티머니 · 캐시비 · 레일플러스</span><span>🇯🇵 Suica · PASMO · ICOCA · はやかけん · nimoca · SUGOCA · manaca · Kitaca 등</span></div></div>
       ${app ? '' : lookHtml()}
       ${list.length ? list.map((c, i) => cardHtml(c, i)).join('') : (app ? '<div class="empty">아직 읽은 카드가 없어요.</div>' : '')}
       ${app ? lookHtml() : ''}

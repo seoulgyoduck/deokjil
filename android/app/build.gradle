@@ -1,8 +1,8 @@
 // 덕질역 안드로이드 앱: 웹사이트(https://deokjil.xyz)를 크롬 Trusted Web Activity로 띄움.
 // 버전 올릴 때 versionCode +1, versionName 바꾸기. 서명 정보는 환경 변수(저장소에 키 넣지 않음).
 plugins { id 'com.android.application' }
-def VC = 2          // 앱 껍데기 버전: 올리면 data/app.json android.code 도 같이
-def VN = '1.1.0'
+def VC = 3          // 앱 껍데기 버전: 올리면 data/app.json android.code 도 같이
+def VN = '1.1.1'
 android {
     namespace 'xyz.deokjil.app'
     compileSdk 35
