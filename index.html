@@ -188,6 +188,8 @@ footer { background: #e6eef8; }
 @media (max-width: 760px) { .nav .brand { font-size: 0; gap: 0; } .nav .brand img { width: 38px; height: 38px; } }
 </style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="images/logo-180.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="덕질역">
+<script src="js/i18n.js"></script>
+<link rel="alternate" hreflang="ko" href="https://deokjil.xyz/?lang=ko"><link rel="alternate" hreflang="en" href="https://deokjil.xyz/?lang=en"><link rel="alternate" hreflang="ja" href="https://deokjil.xyz/?lang=ja"><link rel="alternate" hreflang="zh" href="https://deokjil.xyz/?lang=zh"><link rel="alternate" hreflang="x-default" href="https://deokjil.xyz/">
 </head>
 <body>
 <div class="progress" id="bar"></div>
@@ -307,11 +309,12 @@ footer { background: #e6eef8; }
 (() => {
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   /* 히어로 제목: 글자가 하나씩 떠오름 */
-  const ht = $('#heroTitle'); const words = ht.dataset.text.split(' ');
+  const T = x => window.I18n ? I18n.t(x) : x;
+  const ht = $('#heroTitle'); ht.setAttribute('translate', 'no'); const words = T(ht.dataset.text).split(' ');
   let idx = 0; ht.innerHTML = words.map(w => `<span style="--i:${idx++}">${w}</span>`).join(' ');
   setTimeout(() => ht.classList.add('in'), 150);
   /* 한 줄 소개: 스크롤하면 글자가 하나씩 짙어짐 */
-  const st = $('#statement'), parts = st.dataset.text.split(/(\{[^}]+\})/);
+  const st = $('#statement'); st.setAttribute('translate', 'no'); const parts = T(st.dataset.text).split(/(\{[^}]+\})/);
   st.innerHTML = parts.map(p => p.startsWith('{') ? p.slice(1, -1).split(' ').map(w => `<span class="w hl">${w}</span>`).join(' ') : p.split(/(\s+)/).map(t => !t || /^\s+$/.test(t) ? t : `<span class="w">${t}</span>`).join('')).join('');
   const ws = $$('.w', st);
   /* 흐르는 띠 */

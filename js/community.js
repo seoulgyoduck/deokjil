@@ -43,7 +43,7 @@
     const color = p && /^#[0-9a-f]{6}$/i.test(p.nameColor) ? ` style="color:${p.nameColor}"` : '';
     const cert = (window.Exam ? window.Exam.badge(id || (p && p.id)) : '') + (window.Stamp ? window.Stamp.badge(id || (p && p.id)) : '');
     const inner = `${p ? gradeIcon(p.exp) : ''}${mark}<b class="cm-nick"${color}>${esc(nick)}</b>${cert}${p && p.title && !opt.noTitle ? ` <span class="cm-title">${esc(p.title)}</span>` : ''}`;
-    return opt.noLink || !p ? `<span class="cm-who">${inner}</span>` : `<a class="cm-who" href="#/user/${encodeURIComponent(nick)}">${inner}</a>`;
+    return opt.noLink || !p ? `<span class="cm-who" translate="no">${inner}</span>` : `<a class="cm-who" translate="no" href="#/user/${encodeURIComponent(nick)}">${inner}</a>`;
   }
 
   /* ---------- 로그인이 필요할 때 ---------- */
