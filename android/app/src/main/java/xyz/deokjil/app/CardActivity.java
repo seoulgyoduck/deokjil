@@ -177,6 +177,7 @@ public class CardActivity extends Activity {
                     h.put("proc", blk[1] & 0x7f);
                     h.put("in", hexStr(Arrays.copyOfRange(blk, 6, 8)));
                     h.put("out", hexStr(Arrays.copyOfRange(blk, 8, 10)));
+                    h.put("rg", blk[15] & 0xff); // 지역 코드(위 2비트 탄 역·다음 2비트 내린 역)
                     if (prevObj != null && prev != null) prevObj.put("amt", ((prev[10] & 0xff) | ((prev[11] & 0xff) << 8)) - bal);
                     hist.put(h);
                     prev = blk;

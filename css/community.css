@@ -1418,3 +1418,6 @@ html.dark .cd-err { background: #3a1616; border-color: #6b2a2a; color: #ffc9c9; 
 html.dark .cd-ok { background: #13301a; border-color: #2b5a35; color: #b2f2bb; }
 .cd-sync { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 14px 0 4px; color: var(--ink2, #4e5968); }
 .cd-link { padding: 10px 14px 12px; border-top: 1px solid var(--line, #e5e8eb); } .cd-link label { display: block; font-size: 13px; margin-bottom: 6px; } .cd-link label small { color: var(--ink3, #8b95a1); margin-left: 4px; } .cd-link input { font-size: 15px; padding: 8px 10px; }
+.cd-rt { font-size: 12px; color: var(--ink2, #4e5968); margin-top: 2px; line-height: 1.35; } .cd-rt b { font-weight: 600; } .cd-rt small { color: var(--ink3, #8b95a1); margin-left: 3px; font-size: 11px; }
+.cd-hist td:nth-child(3), .cd-hist td:nth-child(4) { white-space: nowrap; }
+@media (max-width: 520px) { .cd-hist td:first-child { font-size: 12px; width: 4.6em; } .cd-hist table { font-size: 13px; } }
