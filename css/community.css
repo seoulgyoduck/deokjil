@@ -1408,3 +1408,12 @@ html.dark .cd-err { background: #3a1616; border-color: #6b2a2a; color: #ffc9c9; 
 .cd-hist td { padding: 6px 4px; border-bottom: 1px solid var(--line2, #eef1f4); font-variant-numeric: tabular-nums; }
 .cd-amt { color: var(--ink2); } .cd-amt.plus { color: #1f8a4c; font-weight: 700; }
 .cd-note { font-size: 12px; color: var(--ink3); margin: 8px 0 0; }
+
+.cd-look { background: var(--face, #fff); border: 1px solid var(--line, #e5e8eb); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
+.cd-look h3 { margin: 0 0 10px; font-size: 16px; } .cd-look h3 small { font-weight: 400; color: var(--ink3, #8b95a1); font-size: 12px; margin-left: 4px; }
+.cd-lf { display: flex; gap: 8px; } .cd-lf input { flex: 1; min-width: 0; font-size: 17px; letter-spacing: 1px; padding: 10px 12px; border: 1px solid var(--line, #d1d6db); border-radius: 10px; background: var(--bg, #fff); color: inherit; font-variant-numeric: tabular-nums; }
+.cd-nos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .cd-nos button { border: 1px solid var(--line, #d1d6db); background: var(--soft, #f2f4f6); color: inherit; border-radius: 999px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
+#cdLookRes:not(:empty) { margin-top: 10px; } #cdLookRes .cd-card { margin: 0; }
+.cd-ok { background: #ebfbee; border: 1px solid #b2f2bb; color: #2b8a3e; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
+html.dark .cd-ok { background: #13301a; border-color: #2b5a35; color: #b2f2bb; }
+.cd-sync { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 14px 0 4px; color: var(--ink2, #4e5968); }

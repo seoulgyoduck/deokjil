@@ -11,6 +11,7 @@
   const needLogin = () => { const m = me(); if (!m || !A.isMember()) throw new Error('로그인한 회원만 할 수 있어요.'); return m; };
   const M = () => C.market || {};
   const LIVE = ['selling', 'reserved', 'sold'];
+  const cardNo = v => String(v || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
   const kstDay = d => new Date((d ? d.getTime() : Date.now()) + 9 * 36e5).toISOString().slice(0, 10);
   const fmOut = r => ({ id: r.id, line: r.line, trainNo: r.train_no ?? r.trainNo, formation: r.formation, carType: r.car_type ?? r.carType ?? '', station: r.station || '', note: r.note || '',
     reporterId: r.reporter_id ?? r.reporterId, reporter: r.reporter_nick ?? r.reporter ?? '', day: r.day, created: r.created_at ?? r.created });
@@ -152,6 +153,12 @@
       },
       async routeMarkDel(kind, key) { const m = needLogin(); X.db().routeMarks = db().routeMarks.filter(r => !(r.userId === m.id && r.kind === kind && r.key === String(key).toLowerCase())); X.save(); },
       async trips() { const m = needLogin(); return db().trips.filter(t => t.userId === m.id).sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created)); },
+      async cardSave(c) {
+        needLogin(); const d = db(); d.cardReads = d.cardReads || {}; const k = cardNo(c.id); if (k.length < 8) throw new Error('카드 번호가 이상해요.');
+        const o = d.cardReads[k]; if (!o || o.at <= c.at) d.cardReads[k] = { k: c.k, name: c.name || '', bal: c.bal, hist: c.hist || [], at: c.at || Date.now(), by: me().id }; X.save();
+      },
+      async cardLookup(no) { needLogin(); const k = cardNo(no); if (k.length < 8) throw new Error('카드 번호를 끝까지 적어 주세요.'); const o = (db().cardReads || {})[k]; return o ? Object.assign({}, o, { id: k, mine: o.by === me().id }) : null; },
+      async cardForget(no) { needLogin(); const d = db(); if (d.cardReads) delete d.cardReads[cardNo(no)]; X.save(); },
       async todoList() { const m = needLogin(); return (db().todos || []).filter(t => t.userId === m.id).sort((a, b) => new Date(b.created) - new Date(a.created)).map(todoOut); },
       async todoAdd(texts) {
         const m = needLogin(), rows = todoClean(texts); if (!rows.length) throw new Error('할 일을 적어 주세요.');
@@ -382,6 +389,14 @@
       },
       async trainRole(role) { needLogin(); if (!TRAIN_ROLES.includes(role || '')) throw new Error('고를 수 없는 역할이에요.'); await trainRpc('set_train_role', { p_role: role || '' }); },
       async formationDelete(id) { needLogin(); ok(await sb.from('formation_reports').delete().eq('id', id)); },
+      async cardSave(c) { needLogin(); ok(await sb.rpc('card_save', { p_no: cardNo(c.id), p_kind: c.k, p_name: c.name || '', p_bal: Math.round(c.bal), p_hist: (c.hist || []).slice(0, 20), p_at: new Date(c.at || Date.now()).toISOString() })); },
+      async cardLookup(no) {
+        needLogin(); const k = cardNo(no); if (k.length < 8) throw new Error('카드 번호를 끝까지 적어 주세요.');
+        const r = await sb.rpc('card_lookup', { p_no: k });
+        if (r.error) { if (/function .* does not exist|schema cache/i.test(r.error.message)) throw new Error('v58_card_balance.sql 을 먼저 실행해 주세요.'); throw err(r.error); }
+        const o = (r.data || [])[0]; return o ? { k: o.kind, name: o.name, bal: o.bal, hist: o.hist || [], at: new Date(o.read_at).getTime(), id: k, mine: !!o.mine } : null;
+      },
+      async cardForget(no) { needLogin(); ok(await sb.rpc('card_forget', { p_no: cardNo(no) })); },
       async todoList() { needLogin(); return ok(await sb.from('todos').select('*').order('created_at', { ascending: false }).limit(TODO_LIMIT)).map(todoOut); },
       async todoAdd(texts) {
         needLogin(); const rows = todoClean(texts); if (!rows.length) throw new Error('할 일을 적어 주세요.');
