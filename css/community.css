@@ -1387,3 +1387,24 @@ html.dark .jp-alert { background: #3a2a10; border-color: #6b4a14; color: #ffd8a8
 .jp-train.late { border-color: #e0393e; } .jp-train em { color: #e0393e; font-style: normal; font-weight: 700; }
 .jp-ty { font-style: normal; font-weight: 700; color: var(--ink2); } .jp-ty.t-Express, .jp-ty.t-Rapid, .jp-ty.t-AirportRapidLimitedExpress, .jp-ty.t-LimitedExpress { color: #e0393e; }
 @media (max-width: 560px) { .jp-gh, .jp-srow, .jp-grow { grid-template-columns: minmax(0, 1fr) 84px minmax(0, 1fr); gap: 4px; } .jp-train { font-size: 11px; padding: 1px 5px; white-space: normal; word-break: keep-all; line-height: 1.35; } .jp-grid { padding: 8px 4px; } }
+
+/* ===== 💳 교통카드 잔액 (js/card.js) ===== */
+.cd-wrap { max-width: 640px; margin: 0 auto; }
+.cd-how { background: var(--face, #fff); border: 1px solid var(--line, #e5e8eb); border-radius: 14px; padding: 14px 16px; font-size: 14px; line-height: 1.6; margin-bottom: 14px; }
+.cd-how a { color: var(--blue, #0052a4); font-weight: 700; }
+.cd-kinds { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; } .cd-kinds span { font-size: 12px; background: var(--soft, #f2f4f6); padding: 3px 8px; border-radius: 6px; }
+.cd-err { background: #fff0f0; border: 1px solid #ffc9c9; color: #a61e1e; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
+html.dark .cd-err { background: #3a1616; border-color: #6b2a2a; color: #ffc9c9; }
+.cd-card { margin-bottom: 14px; }
+.cd-face { border-radius: 18px; padding: 18px 20px; color: #fff; background: linear-gradient(135deg, #0052a4, #3a8dde); box-shadow: 0 6px 18px rgba(0,82,164,.25); }
+.cd-card.jp .cd-face { background: linear-gradient(135deg, #1f8a4c, #5cc27f); box-shadow: 0 6px 18px rgba(31,138,76,.25); }
+.cd-top { display: flex; justify-content: space-between; font-size: 14px; opacity: .95; } .cd-top span { font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+.cd-bal { font-size: 34px; font-weight: 800; margin: 14px 0 6px; font-variant-numeric: tabular-nums; }
+.cd-at { font-size: 12px; opacity: .85; } .cd-del { background: none; border: 0; color: #fff; text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0; }
+.cd-hist { background: var(--face, #fff); border: 1px solid var(--line, #e5e8eb); border-radius: 14px; margin-top: 8px; padding: 10px 12px; }
+.cd-hist summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+.cd-hist table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+.cd-hist th { text-align: left; color: var(--ink3); font-weight: 600; padding: 4px; border-bottom: 1px solid var(--line2, #eef1f4); }
+.cd-hist td { padding: 6px 4px; border-bottom: 1px solid var(--line2, #eef1f4); font-variant-numeric: tabular-nums; }
+.cd-amt { color: var(--ink2); } .cd-amt.plus { color: #1f8a4c; font-weight: 700; }
+.cd-note { font-size: 12px; color: var(--ink3); margin: 8px 0 0; }
