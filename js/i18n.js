@@ -73,7 +73,7 @@
       'Deokjil Station is where {transit lovers} gather to share {ride reports, photos and stories.} Anyone can read; members can post, comment, like, message and trade.',
       'トクチル駅は{交通好き}が集まって{乗車記や写真、話}を残す場所です。誰でも読めて、会員になると投稿・コメント・いいね・メッセージ・マーケットまで楽しめます。',
       '德吉站是{交通爱好者}聚在一起分享{乘车记、照片和故事}的地方。任何人都可以阅读，成为会员后还能发帖、评论、点赞、私信和交易。'],
-    '이렇게 써요': ['How it works', '使い方', '使用方法'], '기능': ['Features', '機能', '功能'], '운영진': ['Team', '運営', '运营团队'], '시작하기': ['Get started', 'はじめる', '开始使用'],
+    '← 뒤로가기': ['← Back', '← 戻る', '← 返回'], '이렇게 써요': ['How it works', '使い方', '使用方法'], '기능': ['Features', '機能', '功能'], '운영진': ['Team', '運営', '运营团队'], '시작하기': ['Get started', 'はじめる', '开始使用'],
   };
   const idx = { en: 0, ja: 1, zh: 2 }[lang];
   function t(s) { if (lang === 'ko' || s == null) return s; const v = D[String(s).trim()]; return v ? v[idx] : s; }
