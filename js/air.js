@@ -261,6 +261,8 @@
     document.title = `${apName(p)} (${p.iata}) · 항공 · 덕질역`;
     const body = shell(c, 'apt', `<div class="ar-apthead"><div><span class="ar-code">${esc(p.iata)}</span><span class="ar-code s">${esc(p.icao)}</span></div><h3>${esc(apName(p))}</h3><small>${esc(p.ko ? p.en : '')} · ${esc(p.city)} · ${esc(ccName(p.cc))}</small></div>
       <div class="ar-live"><div class="ar-mapwrap"><div class="ar-map sm"></div><div class="ar-stat"></div></div><div class="ar-side"><div class="ar-sel"></div></div></div>
+      <div class="ar-sch"></div>
+      <h3 class="ar-h3">🛰 지금 레이더에 잡힌 비행기</h3>
       <div class="ar-boards"></div>
       <p class="ar-hint">공항 60해리(약 110km) 안에서 지금 레이더(ADS-B)에 잡힌 비행기를 등록 노선·고도·상승/강하로 나눴어요. 운항 시간표가 아니라서 아직 안 뜬 비행기·트랜스폰더 꺼진 비행기는 안 보여요.</p>`);
     const h = await mountMap($('.ar-map', body), { center: [p.lat, p.lon], zoom: 9 });
@@ -304,8 +306,63 @@
         boards.querySelectorAll('tr[data-h]').forEach(tr => tr.onclick = e => { if (e.target.closest('a')) return; const a = acs.find(x => x.h === tr.dataset.h); if (a) { infoCard(side, a); M.map.panTo([a.la, a.lo]); } });
       } catch (e) { stat.textContent = '⚠️ ' + e.message; }
     };
+    const sch = schedBox($('.ar-sch', body), p, my);
     await load();
-    timer = setInterval(load, 20000);
+    timer = setInterval(() => { load(); sch(); }, 20000);
+  }
+
+  /* ---------- 📋 출발·도착 예정 시간표 (인천=인천국제공항공사, 김포·제주 등 14곳=한국공항공사) ---------- */
+  const SCH_AP = new Set(['ICN', 'GMP', 'CJU', 'PUS', 'TAE', 'CJJ', 'KWJ', 'MWX', 'RSU', 'USN', 'KPO', 'YNY', 'WJU', 'HIN', 'KUV']);
+  const hm = t => { t = String(t || ''); const x = t.length >= 12 ? t.slice(8, 12) : t.length === 4 ? t : ''; return x ? x.slice(0, 2) + ':' + x.slice(2) : ''; };
+  const tmin = t => { t = String(t || ''); const x = t.length >= 12 ? t.slice(8, 12) : t; return x.length === 4 ? +x.slice(0, 2) * 60 + +x.slice(2) : null; };
+  const stCls = st => /결항|취소|회항/.test(st) ? 'bad' : /지연/.test(st) ? 'late' : /탑승|마감|게이트|수속/.test(st) ? 'board' : /출발|도착|착륙|이륙/.test(st) ? 'done' : '';
+  function schedBox(box, p, my) {
+    if (!SCH_AP.has(p.iata)) { box.innerHTML = `<p class="ar-hint">📋 출발·도착 예정 시간표는 한국 공항(인천·김포·제주·김해 등 15곳)만 있어요 — 공항공사가 공개한 자료라서요.</p>`; return () => {}; }
+    let io = 'd', past = false, q = '', data = { d: null, a: null }, last = 0;
+    box.innerHTML = `<section class="ar-board ar-schb"><div class="ar-schh"><h3>📋 오늘 운항 시간표</h3><div class="ar-seg"><button type="button" data-io="d" class="on">🛫 출발</button><button type="button" data-io="a">🛬 도착</button></div>
+      <input class="input ar-schq" placeholder="편명·도시 거르기" maxlength="20"><label class="ar-chk"><input type="checkbox" data-past> 지난 편도</label></div><div class="ar-schl"><div class="loading">불러오는 중…</div></div></section>`;
+    const list = $('.ar-schl', box);
+    const draw = () => {
+      const j = data[io];
+      if (!j) { list.innerHTML = '<div class="loading">불러오는 중…</div>'; return; }
+      if (j.err) {
+        list.innerHTML = j.err === 'key' ? `<div class="empty">시간표 자료를 아직 못 받아요 — 운영진 공공데이터포털 키에 <b>${p.iata === 'ICN' ? '인천국제공항공사_항공기 운항 현황 상세 조회' : '한국공항공사_실시간 항공기 운항정보 조회_GW'}</b> 활용신청이 필요해요.</div>` : `<div class="empty">⚠️ ${esc(j.err)}</div>`;
+        return;
+      }
+      const now = (() => { const d = new Date(Date.now() + 9 * 36e5); return d.getUTCHours() * 60 + d.getUTCMinutes(); })();
+      // 공동운항(코드셰어) 편은 실제 운항편 아래로 묶음
+      const rows = j.rows || [], main = rows.filter(r => !r.cs), byM = new Map();
+      rows.filter(r => r.cs).forEach(r => { if (!byM.has(r.cs)) byM.set(r.cs, []); byM.get(r.cs).push(r.f); });
+      const f = q.trim().toUpperCase();
+      let L = main.map(r => Object.assign({}, r, { sub: byM.get(r.f) || [], m: tmin(r.e) ?? tmin(r.t) }))
+        .filter(r => !f || [r.f, r.al, r.on, r.oc, ...r.sub].some(x => String(x || '').toUpperCase().includes(f)))
+        .sort((a, b) => (tmin(a.t) ?? 0) - (tmin(b.t) ?? 0));
+      const hidden = past || f ? 0 : L.filter(r => r.m != null && r.m < now - 20 && /출발|도착|착륙|결항|취소|회항/.test(r.st)).length;
+      if (!past && !f) L = L.filter(r => !(r.m != null && r.m < now - 20 && /출발|도착|착륙|결항|취소|회항/.test(r.st)));
+      const icn = j.src === 'icn';
+      list.innerHTML = L.length ? `<table class="ar-tbl ar-stbl"><thead><tr><th>예정</th><th>변경</th><th>편명</th><th>${io === 'd' ? '목적지' : '출발지'}</th>${icn ? `<th>${io === 'd' ? '탑승구' : '게이트·수취대'}</th>` : ''}<th>상태</th></tr></thead><tbody>${L.slice(0, 300).map(r => {
+        const al = (r.f && AL && AL.iata.get(r.f.slice(0, 2))) || null, ch = r.e && r.e !== r.t;
+        const ap = apOf(r.oc);
+        return `<tr class="${r.m != null && r.m < now - 20 ? 'past' : ''}"><td><b>${hm(r.t)}</b></td><td class="${ch ? 'chg' : ''}">${ch ? hm(r.e) : ''}</td>
+          <td><a href="#/air/flt/${esc(r.f)}"><b>${esc(r.f)}</b></a><br><small>${esc(al ? alName(al) : r.al)}</small>${r.sub.length ? `<br><small class="ar-dim">공동운항 ${esc(r.sub.slice(0, 4).join(' '))}${r.sub.length > 4 ? ' 외' : ''}</small>` : ''}</td>
+          <td>${ap ? `<a href="#/air/apt/${esc(ap.iata)}">${esc(apName(ap))}</a>` : esc(r.on)} <small class="ar-dim">${esc(r.oc)}</small>${icn && r.ty ? `<br><small class="ar-dim">${esc(r.ty)}${r.rg ? ' · ' + esc(r.rg) : ''}</small>` : ''}</td>
+          ${icn ? `<td>${esc(r.tm || '')} ${esc(r.g || '')}${io === 'a' && r.bl ? `<br><small>수취대 ${esc(r.bl)}</small>` : ''}${io === 'd' && r.ck ? `<br><small>카운터 ${esc(r.ck)}</small>` : ''}</td>` : ''}
+          <td><span class="ar-st ${stCls(r.st)}">${esc(r.st || '예정')}</span></td></tr>`;
+      }).join('')}</tbody></table>` : '<div class="empty">조건에 맞는 편이 없어요</div>';
+      list.insertAdjacentHTML('beforeend', `<p class="ar-src">${hidden ? `이미 떠난·도착한 ${hidden}편은 숨겼어요 · ` : ''}${icn ? '인천국제공항공사' : '한국공항공사'} 운항 정보(공공데이터포털), 3분마다 갱신 · 시각은 한국 시간</p>`);
+    };
+    const load = async (force) => {
+      if (my !== tok) return;
+      if (!force && Date.now() - last < 120e3 && data[io]) return draw();
+      last = Date.now();
+      try { data[io] = await api(`/sched?ap=${p.iata}&io=${io}`); } catch (e) { data[io] = { err: e.message }; }
+      if (my === tok) draw();
+    };
+    box.querySelectorAll('[data-io]').forEach(b => b.onclick = () => { io = b.dataset.io; box.querySelectorAll('[data-io]').forEach(x => x.classList.toggle('on', x === b)); data[io] ? draw() : (draw(), load(true)); });
+    $('[data-past]', box).onchange = e => { past = e.target.checked; draw(); };
+    $('.ar-schq', box).oninput = e => { q = e.target.value; draw(); };
+    load(true);
+    return () => load(false);
   }
 
   /* ---------- 🔎 편명 ---------- */

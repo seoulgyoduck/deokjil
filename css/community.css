@@ -1522,3 +1522,17 @@ html.dark .ar-emg { background: #4a1d1d; color: #ffa8a8; } html.dark .ar-badge.o
 @media (max-width: 560px) { .ar-form { grid-template-columns: 1fr 1fr; } .ar-map { height: 52vh; } .ar-log { grid-template-columns: 1fr auto; } .ar-ld { grid-column: 1; } .ar-lm { grid-column: 1; } .ar-del { grid-row: 1 / 4; grid-column: 2; } .ar-qo { grid-template-columns: 1fr; } }
 .ar-live:has(> .ar-side > .ar-sel:only-child:empty) { grid-template-columns: 1fr; }
 .ar-side:has(> .ar-sel:only-child:empty) { display: none; }
+.ar-schb { margin: 4px 0 12px; }
+.ar-schh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 8px; }
+.ar-schh h3 { margin: 0; }
+.ar-seg { display: inline-flex; border: 1px solid var(--line, #e5e8eb); border-radius: 999px; overflow: hidden; }
+.ar-seg button { border: 0; background: var(--face, #fff); color: var(--ink2, #4e5968); padding: 6px 12px; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.ar-seg button.on { background: var(--blue, #0052a4); color: #fff; }
+.ar-schq { flex: 1 1 140px; max-width: 220px; padding: 6px 10px; }
+.ar-chk { font-size: 13px; color: var(--ink2, #4e5968); display: inline-flex; gap: 4px; align-items: center; }
+.ar-schl { max-height: 70vh; overflow: auto; }
+.ar-stbl td { white-space: nowrap; } .ar-stbl td:nth-child(3), .ar-stbl td:nth-child(4) { white-space: normal; }
+.ar-stbl tr.past { opacity: .5; } .ar-stbl td.chg { color: #e8590c; font-weight: 700; }
+.ar-st { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--soft, #f2f4f6); color: var(--ink2, #4e5968); }
+.ar-st.board { background: #d0ebff; color: #1864ab; } .ar-st.late { background: #fff3bf; color: #e67700; } .ar-st.bad { background: #ffe3e3; color: #c92a2a; } .ar-st.done { background: #e9ecef; color: #868e96; }
+html.dark .ar-st.board { background: #16324a; color: #74c0fc; } html.dark .ar-st.late { background: #3d3108; color: #ffd43b; } html.dark .ar-st.bad { background: #4a1d1d; color: #ffa8a8; } html.dark .ar-st.done { background: #2b2f36; color: #adb5bd; }

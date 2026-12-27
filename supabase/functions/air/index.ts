@@ -1,6 +1,8 @@
 // 덕질역 ✈️ 항공 — 실시간 비행기 위치 · 편명 노선 · 기체 정보
 // · 위치: adsb.lol (키 없음, ODbL) https://api.adsb.lol/v2/…  (airplanes.live 는 키가 필요해서 안 씀)
 // · 편명 → 출발·도착 공항: vrs-standing-data.adsb.lol 먼저, 없으면 adsbdb / 기체(등록번호·사진): adsbdb.com (키 없음)
+// · 운항 예정 시간표 /sched?ap=ICN&io=d|a — 인천은 인천국제공항공사 statusOfAllFltDeOdp, 김포·제주·김해 등 14곳은 한국공항공사 flight-status(/depart·/arrival),
+//   키 BUS_DATA_KEY(공공데이터포털, 두 API 활용신청 필요), rail_cache 'air:s:' 3분
 // · 주소: /near?lat&lon&r(해리, 250까지)   /flight?q=KE645|KAL645   /routes?c=KAL645,AAR102   /ac?h=71c011   /hex?h=71c011
 // · rail_cache 에 위치 10초 · 노선 1일 · 기체 30일 저장해 모두가 같이 봐요.
 const LOL = "https://api.adsb.lol/v2/";
@@ -78,6 +80,43 @@ async function pool<T, U>(xs: T[], n: number, f: (x: T) => Promise<U>): Promise<
   return out;
 }
 
+// ---------- 운항 예정 시간표 (한국 공항만) ----------
+const rawKey = () => (Deno.env.get("BUS_DATA_KEY") || "").trim();
+const svcKey = () => { const k = rawKey(); try { return k.includes("%") ? decodeURIComponent(k) : k; } catch { return k; } };
+const KAC = new Set(["GMP", "CJU", "PUS", "TAE", "CJJ", "KWJ", "MWX", "RSU", "USN", "KPO", "YNY", "WJU", "HIN", "KUV"]);
+const kst = () => new Date(Date.now() + 9 * 36e5);
+const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
+class KeyErr extends Error {}
+async function gov(url: string) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+  const t = await r.text();
+  if (/SERVICE_KEY_IS_NOT_REGISTERED|SERVICE_ACCESS_DENIED|등록되지 않은 서비스키|SERVICE_KEY_IS_NULL/.test(t)) throw new KeyErr("key");
+  if (!r.ok) throw new Error(`공공데이터포털 ${r.status}`);
+  let j: Row; try { j = JSON.parse(t); } catch { throw new Error("공공데이터포털 응답을 못 읽었어요"); }
+  const body = ((j.response as Row)?.body ?? j.body ?? {}) as Row;
+  let it = (body.items as Row)?.item ?? body.items ?? [];
+  if (!Array.isArray(it)) it = it ? [it] : [];
+  return it as Row[];
+}
+const S = (v: unknown) => v == null ? "" : String(v).trim();
+async function schedule(ap: string, io: "d" | "a") {
+  const k = encodeURIComponent(svcKey()), day = ymd(kst());
+  if (ap === "ICN") {
+    const op = io === "d" ? "getFltDeparturesDeOdp" : "getFltArrivalsDeOdp";
+    const it = await gov(`https://apis.data.go.kr/B551177/statusOfAllFltDeOdp/${op}?serviceKey=${k}&type=json&numOfRows=2000&pageNo=1&searchDate=${day}&searchFrom=0000&searchTo=2400&passengerOrCargo=P`);
+    return it.map((x) => ({ f: S(x.flightId), al: S(x.airline), cs: S(x.codeshare) === "Slave" ? S(x.masterFlightId) : "", oc: S(x.airportCode), on: S(x.airport),
+      t: S(x.scheduleDatetime), e: S(x.estimatedDatetime), st: S(x.remark), g: S(x.gateNumber), tm: ({ P01: "T1", P02: "탑승동", P03: "T2" } as Record<string, string>)[S(x.terminalId)] ?? S(x.terminalId),
+      ck: S(x.chkinRange), bl: S(x.carousel), ty: S(x.aircraftSubtype), rg: S(x.aircraftRegNo) }));
+  }
+  const op = io === "d" ? "depart" : "arrival";
+  const it = await gov(`https://apis.data.go.kr/B551178/flight-status/${op}?serviceKey=${k}&type=json&numOfRows=1000&pageNo=1&searchday=${day}&from_time=0000&to_time=2359&airport_code=${ap}`);
+  return it.map((x) => {
+    const d = io === "d";
+    return { f: S(x.flightid), al: S(x.airline), cs: S(x.codeshare) === "Y" && S(x.masterflightid) && S(x.masterflightid) !== S(x.flightid) ? S(x.masterflightid) : "",
+      oc: S(d ? (x.arrvAirportCode ?? x.arrAirportCode) : x.depAirportCode), on: S(d ? x.arrAirport : x.depAirport), t: S(x.scheduledatetime), e: S(x.estimateddatetime), st: S(x.rmkKor), line: S(x.line) };
+  });
+}
+
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, OPTIONS" };
 const json = (b: unknown, status = 200, maxAge = 0) => new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": maxAge ? `public, max-age=${maxAge}` : "no-store" } });
 const CS = /^[A-Z0-9]{2,8}$/;
@@ -99,6 +138,13 @@ Deno.serve(async (req) => {
       const icao = String(rt?.icao ?? s);
       const live = await cached(`air:c:${icao}`, 10e3, () => lol(`callsign/${icao}`)).catch(() => ({ at: Date.now(), ac: [] }));
       return json({ q: s, icao, route: rt, ...live }, 200, 5);
+    }
+    if (path === "/sched") {
+      const ap = String(q.get("ap") ?? "").toUpperCase(), io = q.get("io") === "a" ? "a" : "d";
+      if (ap !== "ICN" && !KAC.has(ap)) return json({ ap, io, rows: null, err: "none" }, 200, 3600);
+      if (!rawKey()) return json({ ap, io, rows: null, err: "key" });
+      try { return json({ ap, io, src: ap === "ICN" ? "icn" : "kac", day: ymd(kst()), rows: await cached(`air:s:${ap}:${io}:${ymd(kst())}`, 180e3, () => schedule(ap, io)) }, 200, 60); }
+      catch (e) { return json({ ap, io, rows: null, err: e instanceof KeyErr ? "key" : String((e as Error).message) }); }
     }
     if (path === "/routes") {
       const cs = [...new Set(String(q.get("c") ?? "").toUpperCase().split(",").map((x) => x.trim()).filter((x) => CS.test(x)))].slice(0, 40);
