@@ -82,7 +82,7 @@
   /* ---------- 검색 시트 ---------- */
   const REC = 'deokjil_search_recent';
   const QUICK = [
-    ['🚌', '버스 노선·정류장', '#/bus'], ['🗺', '전철 노선도', '#/metro/map'], ['🚇', '지하철 실시간', '#/metro'], ['📸', '사진 갤러리', '#/showcase'],
+    ['🚌', '버스 노선·정류장', '#/bus'], ['🗺', '전철 노선도', '#/metro/map'], ['🚇', '지하철 실시간', '#/metro'], ['📸', '사진 갤러리', '#/showcase'], ['✈️', '항공·비행기', '#/air'],
   ];
   let sheet;
   function openSearch() {
