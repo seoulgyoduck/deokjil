@@ -109,7 +109,7 @@
         <form class="ar-q" autocomplete="off"><input class="input" name="q" placeholder="공항 이름·코드 또는 편명 (예: 인천, NRT, KE703)" maxlength="40"><button class="btn primary">찾기</button><div class="ar-sug" hidden></div></form></div>
       <nav class="ar-tabs">${TABS.map(([k, i, n]) => `<a href="#/air${k ? '/' + k : ''}" class="${k === cur ? 'on' : ''}">${i} ${n}</a>`).join('')}</nav>
       <div class="ar-body">${inner}</div>
-      <p class="ar-src">비행기 위치: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ADS-B, ODbL) · 노선·기체: <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb</a> · 공항: OurAirports · 항공사: OpenFlights. 수신기가 없는 곳·트랜스폰더를 끈 비행기는 안 보이고, 노선은 등록 정보라 실제와 다를 수 있어요.</p>
+      <p class="ar-src">비행기 위치: <a href="https://adsb.lol" target="_blank" rel="noopener">adsb.lol</a> (ADS-B, ODbL) · 노선: <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">VRS standing data</a>·adsbdb · 기체: <a href="https://www.adsbdb.com" target="_blank" rel="noopener">adsbdb</a> · 공항: OurAirports · 항공사: OpenFlights. 수신기가 없는 곳·트랜스폰더를 끈 비행기는 안 보이고, 노선은 등록 정보라 실제와 다를 수 있어요.</p>
     </div>`;
     bindSearch(c);
     return $('.ar-body', c);
@@ -164,7 +164,8 @@
       }
     }
     const ap = p => `<a class="ar-ap" href="#/air/apt/${esc(p.iata || p.icao)}"><b>${esc(p.iata || p.icao)}</b><span>${esc(p.name)}</span><small>${esc(p.city)}${p.cc ? ' · ' + esc(ccName(p.cc)) : ''}</small></a>`;
-    return `<div class="ar-rt">${ap(o)}<span class="ar-arrow">✈</span>${ap(d)}</div>${prog}${warn}`;
+    const via = (rt.via || []).map(rApt).filter(Boolean);
+    return `<div class="ar-rt">${ap(o)}<span class="ar-arrow">✈</span>${ap(d)}</div>${via.length ? `<div class="ar-progt">경유 ${via.map(v => `<a href="#/air/apt/${esc(v.iata || v.icao)}">${esc(v.iata || v.icao)} ${esc(v.name)}</a>`).join(' · ')}</div>` : ''}${prog}${warn}`;
   }
   async function infoCard(box, a, opt = {}) {
     const al = alOfCs(a.f);

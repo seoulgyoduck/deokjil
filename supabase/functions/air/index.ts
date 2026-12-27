@@ -1,6 +1,6 @@
 // 덕질역 ✈️ 항공 — 실시간 비행기 위치 · 편명 노선 · 기체 정보
 // · 위치: adsb.lol (키 없음, ODbL) https://api.adsb.lol/v2/…  (airplanes.live 는 키가 필요해서 안 씀)
-// · 편명 → 출발·도착 공항 / 기체(등록번호·사진): adsbdb.com (키 없음) https://api.adsbdb.com/v0/…
+// · 편명 → 출발·도착 공항: vrs-standing-data.adsb.lol 먼저, 없으면 adsbdb / 기체(등록번호·사진): adsbdb.com (키 없음)
 // · 주소: /near?lat&lon&r(해리, 250까지)   /flight?q=KE645|KAL645   /routes?c=KAL645,AAR102   /ac?h=71c011   /hex?h=71c011
 // · rail_cache 에 위치 10초 · 노선 1일 · 기체 30일 저장해 모두가 같이 봐요.
 const LOL = "https://api.adsb.lol/v2/";
@@ -42,13 +42,26 @@ const ac = (a: Row) => ({
 const lol = async (path: string) => { const j = await getJson(LOL + path); return { at: Number(j?.now ?? Date.now()), ac: ((j?.ac ?? []) as Row[]).filter((a) => a.lat != null).map(ac) }; };
 
 const apt = (o: Row | undefined) => o ? [o.iata_code ?? "", o.icao_code ?? "", o.name ?? "", o.municipality ?? "", o.country_iso_name ?? "", o.latitude ?? null, o.longitude ?? null] : null;
+// 노선은 vrs-standing-data(adsb.lol 이 쓰는 공동체 노선 자료, 자주 고쳐짐)가 먼저 — adsbdb 노선은 오래된 게 많아요(JNA462 를 제주→여수로 줌, 실제 후쿠오카→인천)
+const VRS = "https://vrs-standing-data.adsb.lol/routes/";
+const vApt = (o: Row | undefined) => o ? [o.iata ?? "", o.icao ?? "", o.name ?? "", o.location ?? "", o.countryiso2 ?? "", o.lat ?? null, o.lon ?? null] : null;
+async function vrs(icao: string) {
+  if (!/^[A-Z]{3}\d/.test(icao)) return null;
+  const j = await getJson(VRS + icao.slice(0, 2) + "/" + icao + ".json", 8000).catch(() => null);
+  const ap = (j?._airports ?? []) as Row[];
+  if (ap.length < 2) return null;
+  return { o: vApt(ap[0]), d: vApt(ap[ap.length - 1]), via: ap.slice(1, -1).map(vApt) };
+}
 async function route(cs: string) {
-  return await cached(`air:r:${cs}`, 864e5, async () => {
-    const j = await getJson(DB + "callsign/" + encodeURIComponent(cs));
+  return await cached(`air:r2:${cs}`, 864e5, async () => {
+    const j = await getJson(DB + "callsign/" + encodeURIComponent(cs)).catch(() => null);
     const fr = ((j?.response ?? {}) as Row).flightroute as Row | undefined;
-    if (!fr) return null;
-    const al = (fr.airline ?? {}) as Row;
-    return { icao: fr.callsign_icao ?? cs, iata: fr.callsign_iata ?? "", al: al.name ? [al.name, al.icao ?? "", al.iata ?? "", al.country_iso ?? ""] : null, o: apt(fr.origin as Row), d: apt(fr.destination as Row) };
+    const icao = String(fr?.callsign_icao ?? cs);
+    const v = await vrs(icao);
+    if (!fr && !v) return null;
+    const al = (fr?.airline ?? {}) as Row;
+    return { icao, iata: fr?.callsign_iata ?? "", al: al.name ? [al.name, al.icao ?? "", al.iata ?? "", al.country_iso ?? ""] : null,
+      o: v ? v.o : apt(fr!.origin as Row), d: v ? v.d : apt(fr!.destination as Row), via: v ? v.via : [], src: v ? "vrs" : "adsbdb" };
   });
 }
 async function aircraft(hex: string) {
