@@ -525,6 +525,12 @@
       await A.init(); me = A.me();
       settings = await A.getSettings();
       C.boards = settings.boards; C.categories = settings.categories;
+      // 🌐 한국어가 아니면 운영진 센터에서 정한 언어별 게시판·카테고리 이름 (settings.boardI18n)
+      const LG = window.I18n && window.I18n.lang, T = settings.boardI18n;
+      if (LG && LG !== 'ko' && T) {
+        C.boards = C.boards.map(b => { const t = (T.b || {})[b.id] || {}; return t[LG] || t[LG + '_d'] ? { ...b, name: t[LG] || b.name, desc: t[LG + '_d'] || b.desc, nameKo: b.name } : b; });
+        C.categories = (C.categories || []).map(c => { const t = (T.c || {})[c.id] || {}; return t[LG] ? { ...c, name: t[LG], nameKo: c.name } : c; });
+      }
       if (window.Ads) window.Ads.setup(settings);
       if (settings.customCss) { const st = document.createElement('style'); st.id = 'customCss'; st.textContent = String(settings.customCss).replace(/<\/style/gi, ''); document.head.appendChild(st); }
       visit = await A.hitVisit();

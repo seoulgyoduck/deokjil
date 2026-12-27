@@ -419,7 +419,7 @@
     });
     if (o.w2.min) { rows.push(`<div class="jp-walk">🚶 ${esc(B.n)}까지 걸어서 ${o.w2.min}분 <small>${Math.round(o.w2.m * DETOUR / 10) * 10}m</small></div>`); t += o.w2.min; }
     rows.push(`<div class="jp-pt"><span class="jp-clock">${clk()}</span><b>${esc(B.n)}</b> 도착</div>`);
-    return `<div class="jp-steps">${rows.join('')}<p class="jp-note">⏱ 시간은 거리로 어림한 값이에요(처음 기다림 ${WAIT}분·버스 ${WAIT_BUS}분·갈아타기 ${XFER}분 포함, 급행·특급·실제 시각표는 반영 안 됨). 신칸센·특급은 따로 표가 필요해요. 🚌 버스는 지금 도쿄 도에이 버스(都営バス)만 있어요.</p></div>`;
+    return `<div class="jp-steps">${rows.join('')}<p class="jp-note">⏱ 시간은 거리로 어림한 값이에요(처음 기다림 ${WAIT}분·버스 ${WAIT_BUS}분·갈아타기 ${XFER}분 포함, 급행·특급·실제 시각표는 반영 안 됨). 신칸센·특급은 따로 표가 필요해요. 🚌 버스는 도쿄·가나가와권(도에이·세이부·도큐·게이오·오다큐·니시도쿄·요코하마시영·소테쓰)만 있어요 — 니시테쓰 등 다른 지역 버스는 공개 자료가 없어요.</p></div>`;
   }
   // 🚌 지금 오는 버스: 같은 계통(노선) 버스 중 타는 정류장 앞쪽에 있는 것 → 몇 정거장 전
   async function busLiveFill(out) {

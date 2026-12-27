@@ -523,6 +523,10 @@
     const idx = boards.map((b, i) => ({ b, i }));
     const groups = [{ cat: null, items: idx.filter(x => !cats.some(c => c.id === x.b.cat)) }, ...cats.map(c => ({ cat: c, items: idx.filter(x => x.b.cat === c.id) }))].filter(g => g.cat || g.items.length);
     const persist = async () => { try { await saveBoardSettings(boards, cats); } catch (e) { await alertBox(e.message, '오류', '⚠️'); } route(); };
+    // 🌐 다국어 이름: settings.boardI18n = { b: { 게시판id: { en, ja, zh, en_d, ja_d, zh_d } }, c: { 카테고리id: { en, ja, zh } } }
+    const I18 = s.boardI18n || {}, LG = ['en', 'ja', 'zh'];
+    const i18Row = (k, id, label, desc) => { const v = ((I18[k] || {})[id]) || {};
+      return `<tr data-k="${k}" data-id="${esc(id)}"><td><b>${esc(label)}</b>${desc ? `<small>${esc(desc)}</small>` : ''}</td>${LG.map(l => `<td><input class="input" data-l="${l}" maxlength="30" value="${esc(v[l] || '')}" placeholder="${l === 'en' ? 'Name' : l === 'ja' ? '名前' : '名称'}">${k === 'b' ? `<input class="input i18-d" data-l="${l}_d" maxlength="80" value="${esc(v[l + '_d'] || '')}" placeholder="${l === 'en' ? 'Description' : l === 'ja' ? '説明' : '说明'}">` : ''}</td>`).join('')}</tr>`; };
     main.innerHTML = `<h2 class="page-title">🗂️ 게시판 · 카테고리</h2>
       <p class="hint">게시판을 추가·수정·삭제하고 카테고리로 묶을 수 있어요. 사이트 왼쪽 목록과 홈 화면에 바로 반영돼요.</p>
       <div class="sub-title"><span>🌳 카테고리 · 게시판</span><span><button class="btn sm" type="button" id="catAdd">+ 카테고리 추가</button> <button class="btn sm primary" type="button" id="bdAdd">+ 게시판 추가</button></span></div>
@@ -535,6 +539,12 @@
             <span class="bt-name"><b>${esc(b.icon)} ${esc(b.name)}${b.staff ? ' 🔒' : ''}</b><small>${esc(b.desc)}</small></span><span class="bt-n">글 ${cnt[b.id] || 0}</span>
             <span class="bt-btn"><button class="btn sm" type="button" data-bed="${i}">수정</button> <button class="btn sm danger" type="button" data-bdel="${i}">삭제</button></span></div>`).join('') : '<div class="bt-row bt-empty">게시판이 없어요</div>'}
         </div>`).join('')}</div>
+      <div class="sub-title"><span>🌐 다국어 이름</span><span><button class="btn sm primary" type="button" id="i18Save">💾 다국어 이름 저장</button></span></div>
+      <div class="hint">사이트를 <b>English · 日本語 · 中文</b>으로 볼 때 보일 게시판·카테고리 이름이에요. 비워 두면 한국어 이름을 자동 번역해서 보여 줘요. 설명은 게시판만 있어요.</div>
+      <div class="i18-wrap"><table class="i18-tbl"><thead><tr><th>한국어</th><th>English</th><th>日本語</th><th>中文</th></tr></thead><tbody>
+        ${cats.map(c => i18Row('c', c.id, '📁 ' + c.name, '')).join('')}
+        ${boards.map(b => i18Row('b', b.id, b.icon + ' ' + b.name, b.desc)).join('')}
+      </tbody></table></div>
       <div class="sub-title"><span>⌨️ 텍스트로 한 번에 바꾸기</span></div>
       <div class="hint">아래 글자를 고치고 <b>미리보기</b> → <b>적용</b>을 누르면 카테고리·게시판을 한 번에 만들고 고쳐요.<br>
         <code>📁 카테고리 이름</code> 아래에 <code>id 아이콘 이름 : 설명</code>을 한 줄씩 적어요. 적은 순서가 사이트 순서예요. id는 영어 소문자·숫자로 쓰고, 이미 있는 id를 쓰면 그 게시판이 고쳐져요(글은 그대로).<br>
@@ -543,6 +553,15 @@
       <textarea class="input" id="bdText" spellcheck="false" style="min-height:300px;font-family:monospace;white-space:pre">${esc(boardsToText(boards, cats))}</textarea>
       <div class="row" style="margin-top:8px"><button class="btn" type="button" id="bdPrev">👁 미리보기</button><button class="btn primary" type="button" id="bdApply" disabled>✅ 적용</button><button class="btn" type="button" id="bdReset">되돌리기</button></div>
       <div id="bdOut" style="margin-top:8px"></div>`;
+    $('#i18Save').onclick = async () => {
+      const out = { b: {}, c: {} };
+      main.querySelectorAll('.i18-tbl tr[data-k]').forEach(tr => {
+        const v = {}; tr.querySelectorAll('input[data-l]').forEach(i => { const x = i.value.trim(); if (x) v[i.dataset.l] = x; });
+        if (Object.keys(v).length) out[tr.dataset.k][tr.dataset.id] = v;
+      });
+      try { const cur = await A.getSettings(); await A.saveSettings({ ...cur, boardI18n: out }); await alertBox('다국어 이름을 저장했어요. 사이트를 다시 열면 바뀌어요.', '완료', '✅'); }
+      catch (e) { await alertBox(e.message, '오류', '⚠️'); }
+    };
     const ta = $('#bdText'), out = $('#bdOut'), apply = $('#bdApply');
     let plan = null;
     const preview = () => {
