@@ -2,7 +2,7 @@
 // · 키 없이: 공개 API(api-public.odpt.org) — 도에이(都営) 지하철 4개 노선 · 도덴 아라카와선 · 닛포리-도네리 라이너
 // · ODPT 개발자 키가 있으면(함수 비밀값 ODPT_KEY → 없으면 DB 금고 'odpt_key', v57 odpt_key()) 도쿄메트로·JR동일본 등도
 // · 주소: /functions/v1/jp-rail/lines   /trains?r=odpt.Railway:Toei.Asakusa   /info   /status
-// · 버스: /bus (도에이 버스 + 키가 있으면 세이부·도큐·요코하마시영·소테쓰·게이오·오다큐·니시도쿄, 정류장·노선 순서, 회사마다 7일 저장)   /bus/live?r=odpt.Busroute:Toei.To01 (버스 위치 20초)
+// · 버스: /bus (도에이 버스 + 키가 있으면 세이부·도큐·요코하마시영·소테쓰, 정류장·노선 순서, 회사마다 7일 저장)   /bus/live?r=odpt.Busroute:Toei.To01 (버스 위치 20초)
 // · 결과는 rail_cache 에 노선 1일 · 열차 20초 · 운행정보 60초 저장해 모두가 같이 봐요.
 const PUB = "https://api-public.odpt.org/api/v4/";
 const KEYED = "https://api.odpt.org/api/v4/";
@@ -151,8 +151,8 @@ function kanaKo(src: string): string {
 }
 
 // ---------- 버스 (노선 모양·정류장 순서) ----------
-// 키 없이: 도에이 버스(都営バス) · 키가 있으면 BUS_KEY_OPS 도 (2026-12 ODPT에 버스 자료가 있는 회사 = 도에이·세이부·도큐·요코하마시영·소테쓰·게이오·오다큐·니시도쿄 — 니시테쓰 등 도쿄권 밖은 ODPT에 없음)
-const BUS_KEY_OPS = ["SeibuBus", "TokyuBus", "YokohamaMunicipal", "SotetsuBus", "KeioBus", "OdakyuBus", "NishiTokyoBus"];
+// 키 없이: 도에이 버스(都営バス) · 키가 있으면 BUS_KEY_OPS 도 (2026-12 ODPT에 버스 자료가 있는 회사 = 도에이·세이부·도큐·요코하마시영·소테쓰 — 니시테쓰 등 도쿄권 밖은 ODPT에 없음)
+const BUS_KEY_OPS = ["SeibuBus", "TokyuBus", "YokohamaMunicipal", "SotetsuBus"];   // KeioBus·OdakyuBus·NishiTokyoBus 는 회사 목록엔 있지만 정류장·계통 자료가 0개 (2026-12)
 const BUS_NAME: Record<string, string> = { Toei: "도에이버스", SeibuBus: "세이부버스", TokyuBus: "도큐버스", YokohamaMunicipal: "요코하마시영버스", SotetsuBus: "소테쓰버스", KeioBus: "게이오버스", OdakyuBus: "오다큐버스", NishiTokyoBus: "니시도쿄버스" };
 type BusOp = { op: string; s: [string, string, number, number][]; r: [string, string, string, string, number[]][]; poles: Record<string, number> };
 type BusData = { at: string; ops: string[]; s: [string, string, number, number][]; r: [string, string, string, number, string, number[]][]; poles: Record<string, number>; pats: Record<string, number> };
@@ -162,62 +162,82 @@ async function pool<T, U>(xs: T[], n: number, f: (x: T) => Promise<U>): Promise<
   return out;
 }
 // 회사 하나 = 7일 저장 (한 번에 다 받다 함수 시간이 넘지 않게 회사마다 따로)
-async function busOp(op: string, pub: boolean): Promise<BusOp> {
-  return await cached(`jp:busop:v4:${op}`, 7 * 864e5, async () => {
+// 키 API는 결과가 1000개에서 잘림 → 정류장 기둥에 적힌 계통 패턴 중 빠진 것(left)을 10개씩(ODPT 한도) owl:sameAs 로 더 받음.
+// 함수 시간(150초) 안에 다 못 받으면 받은 데까지 저장하고 다음 요청이 이어 받음.
+type BusOpC = BusOp & { left: string[] };
+async function busOp(op: string, pub: boolean, until: number): Promise<BusOpC> {
+  const k = `jp:busop:v5:${op}`, c = await cacheGet(k);
+  let d = c && Date.now() - c.at < 7 * 864e5 ? c.data as BusOpC : null;
+  if (d && !d.left?.length) return d;
+  if (!d) {
     const q = { "odpt:operator": `odpt.Operator:${op}` };
     const [P, R0] = await Promise.all([odpt("odpt:BusstopPole", q, pub, 60000), odpt("odpt:BusroutePattern", q, pub, 60000)]);
-    let R = R0;
-    if (R.length >= 1000) {   // 키 API는 1000개에서 잘림 → 정류장에 적힌 계통 패턴 중 빠진 것을 10개씩(ODPT 한도) owl:sameAs 로
-      const have = new Set(R0.map((x) => String(x["owl:sameAs"]))), miss = new Set<string>();
-      for (const p of P) for (const id of (p["odpt:busroutePattern"] ?? []) as string[]) if (!have.has(String(id))) miss.add(String(id));
-      const ids = [...miss], chunks: string[][] = [];
-      for (let i = 0; i < ids.length; i += 10) chunks.push(ids.slice(i, i + 10));
-      const got = await pool(chunks, 8, async (c) => { try { return await odpt("odpt:BusroutePattern", { "owl:sameAs": c.join(",") }, pub, 30000); } catch { return [] as Row[]; } });
-      R = [...R0, ...got.flat()];
-    }
-    const s: BusOp["s"] = [], r: BusOp["r"] = [], poles: Record<string, number> = {}, grp = new Map<string, number>(), acc: [number, number, number][] = [];
+    d = { op, s: [], r: [], poles: {}, left: [] };
+    const grp = new Map<string, number>(), acc: [number, number, number][] = [];
     for (const p of P) {
       const id = String(p["owl:sameAs"] ?? ""), lat = Number(p["geo:lat"]), lng = Number(p["geo:long"]);
       if (!id || !isFinite(lat) || !isFinite(lng)) continue;
       const t = (p.title ?? {}) as Record<string, string>, ja = String(t.ja ?? p["dc:title"] ?? "").normalize("NFKC");
       const parts = id.split(":")[1]?.split(".") ?? [], g = parts.length >= 4 ? parts[parts.length - 2] : ja;
       let i = grp.get(g);
-      if (i == null) { i = s.length; grp.set(g, i); s.push([ja, kanaKo(String(t["ja-Hrkt"] ?? p["odpt:kana"] ?? "")) || ja, 0, 0]); acc.push([0, 0, 0]); }
+      if (i == null) { i = d.s.length; grp.set(g, i); d.s.push([ja, kanaKo(String(t["ja-Hrkt"] ?? p["odpt:kana"] ?? "")) || ja, 0, 0]); acc.push([0, 0, 0]); }
       acc[i][0] += lat; acc[i][1] += lng; acc[i][2]++;
-      poles[id] = i;
+      d.poles[id] = i;
     }
-    acc.forEach(([la, lo, n], i) => { s[i][2] = Math.round(la / n * 1e5); s[i][3] = Math.round(lo / n * 1e5); });
-    for (const p of R) {
-      const order = ((p["odpt:busstopPoleOrder"] ?? []) as Row[]).sort((a, b) => Number(a["odpt:index"]) - Number(b["odpt:index"]));
-      const st: number[] = [];
-      for (const o of order) { const i = poles[String(o["odpt:busstopPole"])]; if (i != null && st[st.length - 1] !== i) st.push(i); }
-      if (st.length < 2) continue;
-      const title = String(p["dc:title"] ?? "").normalize("NFKC"), sp = title.indexOf(" ");
-      const name = sp > 0 ? title.slice(0, sp) : title || (String(p["odpt:busroute"] ?? "").split(".").pop() ?? "");
-      r.push([name, sp > 0 ? title.slice(sp + 1) : "", String(p["odpt:busroute"] ?? ""), String(p["owl:sameAs"] ?? ""), st]);
+    acc.forEach(([la, lo, n], i) => { d!.s[i][2] = Math.round(la / n * 1e5); d!.s[i][3] = Math.round(lo / n * 1e5); });
+    addPats(d, R0);
+    if (R0.length >= 1000) {
+      const have = new Set(R0.map((x) => String(x["owl:sameAs"]))), miss = new Set<string>();
+      for (const p of P) for (const id of (p["odpt:busroutePattern"] ?? []) as string[]) if (!have.has(String(id))) miss.add(String(id));
+      d.left = [...miss];
     }
-    if (!r.length) throw new Error(`${op} 버스 자료가 비었어요`);
-    return { op, s, r, poles };
-  });
+  }
+  if (d.left.length) {
+    const chunks: string[][] = [];
+    for (let i = 0; i < d.left.length; i += 10) chunks.push(d.left.slice(i, i + 10));
+    const done = new Set<string>();
+    await pool(chunks, 8, async (ch) => {
+      if (Date.now() > until) return;
+      try { addPats(d!, await odpt("odpt:BusroutePattern", { "owl:sameAs": ch.join(",") }, pub, 20000)); ch.forEach((x) => done.add(x)); } catch { /* 다음에 다시 */ }
+    });
+    d.left = d.left.filter((x) => !done.has(x));
+  }
+  if (!d.r.length) throw new Error(`${op} 버스 자료가 비었어요`);
+  await cacheSet(k, d);
+  return d;
+}
+function addPats(d: BusOp, R: Row[]) {
+  for (const p of R) {
+    const order = ((p["odpt:busstopPoleOrder"] ?? []) as Row[]).sort((a, b) => Number(a["odpt:index"]) - Number(b["odpt:index"]));
+    const st: number[] = [];
+    for (const o of order) { const i = d.poles[String(o["odpt:busstopPole"])]; if (i != null && st[st.length - 1] !== i) st.push(i); }
+    if (st.length < 2) continue;
+    const title = String(p["dc:title"] ?? "").normalize("NFKC"), sp = title.indexOf(" ");
+    const name = sp > 0 ? title.slice(0, sp) : title || (String(p["odpt:busroute"] ?? "").split(".").pop() ?? "");
+    d.r.push([name, sp > 0 ? title.slice(sp + 1) : "", String(p["odpt:busroute"] ?? ""), String(p["owl:sameAs"] ?? ""), st]);
+  }
 }
 async function busData(): Promise<BusData> {
   const key = await odptKey();
-  const ck = `jp:bus:v6:${key ? 1 : 0}`, c = await cacheGet(ck);
-  if (c) { const d = c.data as BusData, age = Date.now() - c.at; if (age < 864e5 && (d.at || age < 6e5)) return d; }   // 덜 모은 것은 10분만
+  const ck = `jp:bus:v7:${key ? 1 : 0}`, c = await cacheGet(ck);
+  if (c) { const d = c.data as BusData, age = Date.now() - c.at; if (age < 864e5 && (d.at || age < 6e4)) return d; }   // 덜 모은 것은 1분만 (다음 요청이 이어 받음)
   try { const d = await build(); await cacheSet(ck, d); return d; } catch (e) { if (c) return c.data as BusData; throw e; }
   async function build(): Promise<BusData> {
     const ops: [string, boolean][] = [["Toei", true], ...(key ? BUS_KEY_OPS.map((o) => [o, false] as [string, boolean]) : [])];
-    const got = await Promise.all(ops.map(async ([op, pub]) => { try { return await busOp(op, pub); } catch (e) { console.warn("bus", op, String(e)); return null; } }));
+    const until = Date.now() + 90e3;
+    const got = await Promise.all(ops.map(async ([op, pub]) => { try { return await busOp(op, pub, until); } catch (e) { console.warn("bus", op, String(e)); return null; } }));
     const D: BusData = { at: new Date().toISOString(), ops: [], s: [], r: [], poles: {}, pats: {} };
+    let part = false;
     for (const o of got) {
       if (!o) continue;
+      if (o.left?.length) part = true;
       const base = D.s.length, opi = D.ops.push(o.op) - 1;
       D.s.push(...o.s);
       for (const [id, i] of Object.entries(o.poles)) D.poles[id] = base + i;
       for (const [name, dest, rid, pid, st] of o.r) { D.pats[pid] = D.r.length; D.r.push([name, dest, rid, opi, BUS_NAME[o.op] ?? o.op, st.map((x) => base + x)]); }
     }
     if (!D.r.length) throw new Error("버스 자료가 비었어요");
-    if (D.ops.length < ops.length) D.at = "";   // 덜 받았으면 다음에 다시 모음
+    if (part || D.ops.length < ops.length) D.at = "";   // 덜 받았으면 다음에 다시 모음
     return D;
   }
 }
@@ -251,7 +271,7 @@ Deno.serve(async (req) => {
       return json(await trains(r), 200, 10);
     }
     if (path === "/info") return json({ info: await info() }, 200, 30);
-    if (path === "/bus") { const { at, ops, s: st, r } = await busData(); return json({ at, ops, s: st, r }, 200, 3600); }
+    if (path === "/bus") { const { at, ops, s: st, r } = await busData(); return json({ at, ops, s: st, r }, 200, at ? 3600 : 60); }
     if (path === "/bus/live") {
       const r = u.searchParams.get("r") ?? "";
       if (!/^odpt\.Busroute:[\w-]+\.[\w.-]+$/.test(r)) return json({ error: "r 이 이상해요" }, 400);
