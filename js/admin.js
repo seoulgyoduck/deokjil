@@ -681,7 +681,7 @@
     const cnt = {}; cms.forEach(c => { cnt[c.userId] = (cnt[c.userId] || 0) + 1; });
     const state = u => u.role === 'admin' ? '👑 운영진' : u.role === 'author' ? '✍ 글쓴이' : !u.nick ? '✋ 가입 진행 중' : u.verified ? '회원' : '📮 인증 대기';
     const done = users.filter(u => u.nick && (u.verified || u.role !== 'user')).length;
-    const PN = { email: '이메일', google: 'Google', github: 'GitHub' };
+    const PN = { email: '이메일', google: 'Google', github: 'GitHub', discord: 'Discord' };
     // 가입 이메일 + Google·GitHub가 알려 준 이메일(가입 이메일과 다를 때만)
     const mails = u => {
       const rows = u.email ? [`<div>${esc(u.email)}</div>`] : [];

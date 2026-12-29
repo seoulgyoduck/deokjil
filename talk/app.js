@@ -64,6 +64,7 @@
   function chPerms(cid, uid = S.uid) {
     const c = S.ch.get(cid); if (!c) return 0;
     if (!c.server) return DM_PERMS;
+    if (c.kind === 'post') { let b = c.parent ? chPerms(c.parent, uid) : 0; if (c.closed && !(b & 4)) b &= ~2; return b; }
     let base = srvPerms(c.server, uid); if (!base || base === ALL) return base;
     const own = S.ow.get(cid), src = own && own.length ? own : (c.parent ? S.ow.get(c.parent) || [] : []);
     const rs = (memberOf(c.server, uid) || {}).roles || new Set();
@@ -74,6 +75,8 @@
     const m = memberOf(c.server, uid); if (m && m.timeout_until && new Date(m.timeout_until) > new Date()) base &= ~(2 | 4096 | 8192 | 16384 | 262144);
     return base;
   }
+  const chIc = c => ({ voice: '🔊', announce: '📢', forum: '🗂️', post: '💬', category: '' })[c.kind] ?? '#';
+  TK.chIc = chIc;
   const can = (cid, p) => (chPerms(cid) & p) === p, scan = (sid, p) => (srvPerms(sid) & p) === p;
   const topPos = (sid, uid) => { const s = S.servers.get(sid); if (s && s.owner === uid) return 1e6; return Math.max(0, ...memberRoles(sid, uid).map(r => r.pos)); };
   const status = uid => { if (uid === S.uid) return S.me.status === 'invisible' ? 'invisible' : (S.idle && S.me.status === 'online' ? 'idle' : S.me.status); const p = S.pres.get(uid); return p ? (p.s || 'online') : 'offline'; };
@@ -130,8 +133,10 @@
       <a class="b dj" href="../auth/?client=talk&next=${next}"><img src="../images/logo.png" alt="">덕질역 계정으로 로그인</a>
       <button class="b google" data-p="google"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google로 로그인</button>
       <button class="b github" data-p="github"><svg width="18" height="18" viewBox="0 0 16 16" fill="#fff"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub로 로그인</button>
+      <button class="b discord" data-p="discord"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.74 19.74 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.058a.082.082 0 0 0 .031.056 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .078-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.1.246.198.373.292a.077.077 0 0 1-.007.128 12.3 12.3 0 0 1-1.873.891.077.077 0 0 0-.041.107c.36.698.772 1.363 1.225 1.993a.076.076 0 0 0 .084.029 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.946 2.418-2.157 2.418z"/></svg>Discord로 로그인</button>
       <div class="err" id="gErr"></div>
       <div class="gate-foot">덕질역에 이미 로그인돼 있으면 바로 들어와요 · <a href="../main.html">덕질역 가기</a></div>`);
+    fetch(C.supabaseUrl.replace(/\/$/, '') + '/auth/v1/settings', { headers: { apikey: C.supabaseAnonKey } }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.external) $$('[data-p]').forEach(b => { if (j.external[b.dataset.p] === false) b.remove(); }); }).catch(() => { });
     $$('[data-p]').forEach(b => b.onclick = async () => {
       try { localStorage.setItem('tk_oauth', Date.now()); const { error } = await sb.auth.signInWithOAuth({ provider: b.dataset.p, options: { redirectTo: location.origin + '/talk/' } }); if (error) throw error; }
       catch (e) { $('#gErr').textContent = '⚠ ' + cleanErr(e.message); }
@@ -289,7 +294,7 @@
     if (c.server === null && S.dm.has(c.id)) { const me = S.dm.get(c.id).get(S.uid); if (me) me.hidden = false; }
     const mine = m.author === S.uid;
     const viewing = m.channel === S.cur.c && !document.hidden && atBottom();
-    if (!mine && !viewing) {
+    if (!mine && !viewing && !(c.kind === 'post' && c.owner !== S.uid && !mentionsMe(m, c))) {
       const u = S.unread.get(m.channel) || { n: 0, m: 0 }; u.n++;
       const ment = mentionsMe(m, c); if (ment) u.m++;
       S.unread.set(m.channel, u);
@@ -320,10 +325,11 @@
     if (m.channel === S.cur.c) patchMsg(m);
   }
   function onChannel(p) {
-    if (p.eventType === 'DELETE') { const c = S.ch.get(p.old.id); S.ch.delete(p.old.id); if (c && c.server) reloadServer(c.server); if (S.cur.c === p.old.id) route(); else renderSide(); return; }
+    if (p.eventType === 'DELETE') { const c = S.ch.get(p.old.id); S.ch.delete(p.old.id); if (c && c.kind === 'post') { if (TK.forumChanged) TK.forumChanged(c.parent); if (S.cur.c === p.old.id) TK.go(`#/s/${c.server}/${c.parent}`); return; } if (c && c.server) reloadServer(c.server); if (S.cur.c === p.old.id) route(); else renderSide(); return; }
     const c = p.new, old = S.ch.get(c.id);
     if (!old && !c.server && !S.dm.has(c.id)) return loadDmChannel(c.id);
     S.ch.set(c.id, Object.assign(old || {}, c));
+    if (c.kind === 'post') { if (TK.forumChanged) TK.forumChanged(c.parent); if (c.id === S.cur.c) { renderHeader(); renderComposer(); } return; }
     if (c.server && (!old || old.parent !== c.parent)) reloadServer(c.server);
     renderSide(); if (c.id === S.cur.c) renderHeader();
   }
@@ -419,7 +425,7 @@
 
   /* ---------- 길 (주소) ---------- */
   function sortedChannels(sid) {
-    const all = [...S.ch.values()].filter(c => c.server === sid);
+    const all = [...S.ch.values()].filter(c => c.server === sid && c.kind !== 'post');
     const cats = all.filter(c => c.kind === 'category').sort((a, b) => a.pos - b.pos);
     const ord = c => (c.kind === 'voice' ? 1 : 0);
     const kids = p => all.filter(c => c.kind !== 'category' && (c.parent || null) === p && (p === null || cats.some(k => k.id === p))).sort((a, b) => ord(a) - ord(b) || a.pos - b.pos);
@@ -430,7 +436,9 @@
   function firstText(sid) {
     const { top, cats } = sortedChannels(sid);
     const last = localStorage.getItem('tk_last_' + sid); if (last && S.ch.has(last) && can(last, P.VIEW)) return last;
-    for (const c of [...top, ...cats.flatMap(x => x.list)]) if (c.kind !== 'voice' && can(c.id, P.VIEW)) return c.id;
+    const all = [...top, ...cats.flatMap(x => x.list)];
+    for (const c of all) if (c.kind !== 'voice' && c.kind !== 'forum' && can(c.id, P.VIEW)) return c.id;
+    for (const c of all) if (c.kind === 'forum' && can(c.id, P.VIEW)) return c.id;
     return null;
   }
   function route() {
@@ -438,6 +446,10 @@
     document.body.classList.remove('nav-open', 'mem-open');
     if (h[0] === 'invite' && h[1]) return TK.invitePage(h[1]);
     let sid = '@me', cid = null;
+    if (h[0] === 's' && S.servers.has(h[1]) && h[2] && !S.ch.has(h[2]) && !S.postTried?.has(h[2])) {
+      (S.postTried = S.postTried || new Set()).add(h[2]);
+      sel(sb.from('tk_channels').select('*').eq('id', h[2])).then(([c]) => { if (c) S.ch.set(c.id, c); route(); }).catch(() => route()); return;
+    }
     if (h[0] === 's' && S.servers.has(h[1])) {
       sid = h[1]; cid = h[2] && S.ch.has(h[2]) && S.ch.get(h[2]).server === sid && can(h[2], P.VIEW) ? h[2] : firstText(sid);
       if (cid && h[2] !== cid) { history.replaceState(null, '', `#/s/${sid}/${cid}`); }
@@ -448,9 +460,10 @@
     else if (h[0] && h[0] !== '@me') { history.replaceState(null, '', '#/@me'); }
     const changed = S.cur.c !== cid || S.cur.s !== sid;
     S.cur = { s: sid, c: cid };
-    if (changed) { S.reply = null; S.labels = new Map(); joinChat(cid && S.ch.get(cid).kind !== 'voice' ? cid : null); }
+    const chatty = cid && !['voice', 'forum'].includes(S.ch.get(cid).kind);
+    if (changed) { S.reply = null; S.labels = new Map(); joinChat(chatty ? cid : null); }
     renderAll();
-    if (cid && S.ch.get(cid).kind !== 'voice') { if (changed) openChannel(cid); else if (S.jumpTo) { const j = S.jumpTo; S.jumpTo = null; jumpTo(j); } }
+    if (chatty) { if (changed) openChannel(cid); else if (S.jumpTo) { const j = S.jumpTo; S.jumpTo = null; jumpTo(j); } }
   }
   TK.route = route;
   TK.go = h => { if (location.hash === h) route(); else location.hash = h; };
@@ -458,6 +471,7 @@
   /* ---------- 그리기 ---------- */
   function renderAll(keepMain) { renderRail(); renderSide(); if (!keepMain) renderMain(); else renderHeader(); renderMembers(); renderUserBar(); updateTitle(); }
   TK.renderAll = renderAll;
+  function forumUnread(fid) { let n = 0, m = 0; for (const [cid, u] of S.unread) { const c = S.ch.get(cid); if (c && c.parent === fid && c.kind === 'post') { n += u.n; m += u.m; } } return n ? { n, m } : null; }
   function chUnread(cid) { const u = S.unread.get(cid); if (!u || !can(cid, P.VIEW)) return null; return u; }
   function srvUnread(sid) { let n = 0, m = 0; for (const [cid, u] of S.unread) { const c = S.ch.get(cid); if (c && c.server === sid && can(cid, P.VIEW)) { n += u.n; m += u.m; } } return { n, m }; }
   function renderRail() {
@@ -504,8 +518,8 @@
       const { top, cats } = sortedChannels(s.id), canManage = scan(s.id, P.MANAGE_CH);
       const item = c => {
         if (!can(c.id, P.VIEW)) return '';
-        const u = chUnread(c.id), ic = c.kind === 'voice' ? '🔊' : c.kind === 'announce' ? '📢' : '#', priv = isPrivate(c);
-        let h = `<div class="chi${S.cur.c === c.id ? ' on' : ''}${u && c.kind !== 'voice' ? ' unread' : ''}" data-ch="${c.id}"><span class="ic">${ic}${priv ? '<sup style="font-size:9px">🔒</sup>' : ''}</span><span class="nm">${esc(c.name)}</span>${u && u.m ? `<span class="badge">${u.m}</span>` : ''}<span class="tools">${can(c.id, P.INVITE) || scan(s.id, P.INVITE) ? `<button data-inv="${c.id}" title="초대하기">👤</button>` : ''}${canManage ? `<button data-set="${c.id}" title="채널 설정">⚙</button>` : ''}</span></div>`;
+        const u = c.kind === 'forum' ? forumUnread(c.id) : chUnread(c.id), ic = chIc(c), priv = isPrivate(c), curC = S.ch.get(S.cur.c);
+        let h = `<div class="chi${S.cur.c === c.id || (curC && curC.kind === 'post' && curC.parent === c.id) ? ' on' : ''}${u && c.kind !== 'voice' ? ' unread' : ''}" data-ch="${c.id}"><span class="ic">${ic}${priv ? '<sup style="font-size:9px">🔒</sup>' : ''}</span><span class="nm">${esc(c.name)}</span>${u && u.m ? `<span class="badge">${u.m}</span>` : ''}<span class="tools">${can(c.id, P.INVITE) || scan(s.id, P.INVITE) ? `<button data-inv="${c.id}" title="초대하기">👤</button>` : ''}${canManage ? `<button data-set="${c.id}" title="채널 설정">⚙</button>` : ''}</span></div>`;
         if (c.kind === 'voice') h += voiceUsers(c.id);
         return h;
       };
@@ -580,13 +594,15 @@
     const c = S.ch.get(S.cur.c);
     if (!c) return;
     let ic, nm, tp = '';
-    if (c.server) { ic = c.kind === 'voice' ? '🔊' : c.kind === 'announce' ? '📢' : '#'; nm = c.name; tp = c.topic || ''; }
+    if (c.server) { ic = chIc(c); nm = c.name; tp = c.kind === 'forum' ? '' : c.topic || ''; }
     else if (c.kind === 'group') { ic = '👥'; nm = dmTitle(c); }
     else { const o = dmOther(c); ic = av(o, { dot: true, size: 26 }); nm = dmTitle(c); tp = customStatus(o); }
-    h.innerHTML = `<button class="menu-btn" id="navBtn" aria-label="메뉴">☰</button><span class="ic">${ic}</span><span class="nm">${esc(nm)}</span><span class="tp" id="topic">${MD.render(tp, mdCtx(c.server)).replace(/<br>/g, ' ')}</span>
-      <div class="acts">${c.kind !== 'voice' ? `${c.server ? '' : `<button id="hCall" title="음성 통화">📞</button><button id="hVid" title="영상 통화">📹</button>`}<button id="hPins" title="고정된 메시지">📌</button>${c.server || c.kind === 'group' ? `<button id="hMem" class="${S.showMembers ? 'on' : ''}" title="멤버 목록">👥</button>` : ''}<input class="srch" id="hSearch" placeholder="🔍 검색" maxlength="100">` : ''}</div>`;
+    const fo = c.kind === 'post' && S.ch.get(c.parent);
+    h.innerHTML = `<button class="menu-btn" id="navBtn" aria-label="메뉴">☰</button>${fo ? `<a class="pback" href="#/s/${c.server}/${fo.id}" title="포럼으로">🗂️ ${esc(fo.name)} ›</a>` : ''}<span class="ic">${ic}</span><span class="nm">${esc(nm)}</span>${c.kind === 'post' && TK.postTags ? TK.postTags(c) : ''}<span class="tp" id="topic">${MD.render(tp, mdCtx(c.server)).replace(/<br>/g, ' ')}</span>
+      <div class="acts">${c.kind === 'post' ? '<button id="hPost" title="글 관리">⋯</button>' : ''}${c.kind === 'forum' ? `${c.server ? `<button id="hMem" class="${S.showMembers ? 'on' : ''}" title="멤버 목록">👥</button>` : ''}` : c.kind !== 'voice' ? `${c.server ? '' : `<button id="hCall" title="음성 통화">📞</button><button id="hVid" title="영상 통화">📹</button>`}<button id="hPins" title="고정된 메시지">📌</button>${c.server || c.kind === 'group' ? `<button id="hMem" class="${S.showMembers ? 'on' : ''}" title="멤버 목록">👥</button>` : ''}<input class="srch" id="hSearch" placeholder="🔍 검색" maxlength="100">` : ''}</div>`;
     $('#navBtn').onclick = () => document.body.classList.toggle('nav-open');
     const t = $('#topic'); if (t && tp) t.onclick = () => TK.alertBox(nm, `<div style="white-space:normal">${MD.render(tp, mdCtx(c.server))}</div>`);
+    if ($('#hPost')) $('#hPost').onclick = e => TK.postMenu && TK.postMenu(c.id, e);
     if ($('#hPins')) $('#hPins').onclick = e => TK.pins(c.id, e.currentTarget);
     if ($('#hMem')) $('#hMem').onclick = () => { if (innerWidth <= 860) { document.body.classList.toggle('mem-open'); renderMembers(); return; } S.showMembers = !S.showMembers; localStorage.setItem('tk_members', S.showMembers ? '1' : '0'); renderHeader(); renderMembers(); };
     if ($('#hCall')) $('#hCall').onclick = () => TK.voice && TK.voice.join(c.id);
@@ -603,6 +619,7 @@
       el.innerHTML = `<div class="mh" id="mhead"><button class="menu-btn" onclick="document.body.classList.toggle('nav-open')">☰</button></div><div class="empty"><div class="e">🫥</div><b>볼 수 있는 텍스트 채널이 없어요</b><p>서버 운영진에게 권한을 물어보세요.</p></div>`;
       $('.menu-btn', el).style.display = ''; return;
     }
+    if (c.kind === 'forum' && TK.renderForum) { el.innerHTML = `<div class="mh" id="mhead"></div><div class="forum" id="forum"></div>`; renderHeader(); TK.renderForum($('#forum'), c); return; }
     if (c.kind === 'voice') { el.innerHTML = `<div class="mh" id="mhead"></div><div class="voice" id="voiceView"></div>`; renderHeader(); if (TK.voice) TK.voice.renderView(); return; }
     el.innerHTML = `<div class="mh" id="mhead"></div><div class="chat" id="chat"><div class="msgs" id="msgs"><div class="msgs-in" id="msgsIn"><div class="loadmore">불러오는 중…</div></div></div>${c.server === null && c.kind === 'dm' && TK.voice && TK.voice.cid === c.id ? '' : ''}<div class="typing" id="typing"></div><div class="composer" id="composer"></div></div>`;
     renderHeader(); renderComposer(); renderTyping();
@@ -730,7 +747,8 @@
       const o = dmOther(c), u = user(o) || {};
       return `<div class="welcome"><div style="margin-bottom:10px">${av(o, { size: 80 })}</div><h2>${esc(u.name || '')}</h2><p style="font-size:18px;margin-bottom:6px">${esc(u.handle || '')}</p><p><b>${esc(u.name || '')}</b>님과 나눈 개인 메시지의 시작이에요.</p></div>`;
     }
-    return `<div class="welcome"><div class="big">${c.kind === 'announce' ? '📢' : '#'}</div><h2>#${esc(c.name)}에 오신 걸 환영합니다!</h2><p>#${esc(c.name)} 채널의 시작이에요.${c.topic ? ' ' + MD.render(c.topic, mdCtx(c.server)) : ''}</p></div>`;
+    if (c.kind === 'post') { const fo = S.ch.get(c.parent) || {}; return `<div class="welcome post"><div class="pmeta">🗂️ #${esc(fo.name || '')}${c.sticky ? ' · 📌 고정' : ''}${c.closed ? ' · 🔒 닫힘' : ''}</div><h2>${esc(c.name)}</h2>${TK.postTags ? TK.postTags(c) : ''}</div>`; }
+    return `<div class="welcome"><div class="big">${chIc(c)}</div><h2>#${esc(c.name)}에 오신 걸 환영합니다!</h2><p>#${esc(c.name)} 채널의 시작이에요.${c.topic ? ' ' + MD.render(c.topic, mdCtx(c.server)) : ''}</p></div>`;
   }
   function rerenderMsgs(toBottom, keepFromBottom) {
     const box = $('#msgs'), inner = $('#msgsIn'), c = S.ch.get(S.cur.c); if (!box || !inner || !c) return;
@@ -894,9 +912,9 @@
     const tout = mem && mem.timeout_until && new Date(mem.timeout_until) > new Date();
     const blockedDm = c.kind === 'dm' && S.blocks.has(dmOther(c));
     if (tout || blockedDm || !can(c.id, P.SEND) || (c.kind === 'announce' && !can(c.id, P.MANAGE_MSG))) {
-      el.innerHTML = `<div class="cdis">${tout ? `⏳ 타임아웃 중이에요. ${fmtWhen(mem.timeout_until)}까지 메시지를 보낼 수 없어요.` : blockedDm ? '🚫 차단한 사람에게는 메시지를 보낼 수 없어요.' : c.kind === 'announce' ? '📢 공지 채널은 운영진만 쓸 수 있어요.' : '🔒 이 채널에서는 메시지를 보낼 권한이 없어요.'}</div>`; return;
+      el.innerHTML = `<div class="cdis">${tout ? `⏳ 타임아웃 중이에요. ${fmtWhen(mem.timeout_until)}까지 메시지를 보낼 수 없어요.` : blockedDm ? '🚫 차단한 사람에게는 메시지를 보낼 수 없어요.' : c.kind === 'announce' ? '📢 공지 채널은 운영진만 쓸 수 있어요.' : c.kind === 'post' && c.closed ? '🔒 닫힌 글이에요. 더는 댓글을 달 수 없어요.' : '🔒 이 채널에서는 메시지를 보낼 권한이 없어요.'}</div>`; return;
     }
-    const ph = c.server ? `#${c.name}에 메시지 보내기` : c.kind === 'group' ? `${dmTitle(c)}에 메시지 보내기` : `@${dmTitle(c)}에 메시지 보내기`;
+    const ph = c.kind === 'post' ? '💬 댓글 달기' : c.server ? `#${c.name}에 메시지 보내기` : c.kind === 'group' ? `${dmTitle(c)}에 메시지 보내기` : `@${dmTitle(c)}에 메시지 보내기`;
     const r = S.reply;
     el.innerHTML = `<div class="cbox">${r ? `<div class="cbar"><span><b>${esc(dn(r.author, c.server))}</b>님에게 답장하는 중</span><button class="x" id="rpX" title="답장 취소">✕</button></div>` : ''}
       ${S.files.length ? `<div class="cfiles">${S.files.map((f, i) => `<div class="cfile">${f.preview ? `<img src="${f.preview}" alt="">` : `<div class="fi">📄</div>`}<div>${esc(f.file.name)}</div>${f.pct != null ? `<div class="pg">${f.pct}%</div>` : ''}<button class="x" data-rm="${i}" title="빼기">✕</button></div>`).join('')}</div>` : ''}
@@ -997,8 +1015,8 @@
       }
     } else if (m[1] === '#') {
       if (!sid) return closeAc();
-      items = [...S.ch.values()].filter(x => x.server === sid && x.kind !== 'category' && can(x.id, P.VIEW) && x.name.toLowerCase().includes(q)).slice(0, 10)
-        .map(x => ({ html: `<span class="em">${x.kind === 'voice' ? '🔊' : '#'}</span><span>${esc(x.name)}</span><small>${esc((S.ch.get(x.parent) || {}).name || '')}</small>`, label: '#' + x.name, token: '<#' + x.id + '>' }));
+      items = [...S.ch.values()].filter(x => x.server === sid && x.kind !== 'category' && x.kind !== 'post' && can(x.id, P.VIEW) && x.name.toLowerCase().includes(q)).slice(0, 10)
+        .map(x => ({ html: `<span class="em">${chIc(x)}</span><span>${esc(x.name)}</span><small>${esc((S.ch.get(x.parent) || {}).name || '')}</small>`, label: '#' + x.name, token: '<#' + x.id + '>' }));
     } else {
       items = Object.entries(MD.EMOJI).filter(([k]) => k.includes(q)).slice(0, 10).map(([k, v]) => ({ html: `<span class="em">${v}</span><span>:${esc(k)}:</span>`, label: v, raw: true }));
     }

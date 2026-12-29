@@ -47,7 +47,7 @@ textarea.in { resize: vertical; min-height: 70px; }
 .gate-card { width: 100%; max-width: 440px; background: var(--bg2); border-radius: 16px; padding: 32px 28px; box-shadow: var(--shadow); text-align: center; }
 .gate-card h1 { margin: 14px 0 6px; font-size: 24px; } .gate-card p { color: var(--ink2); margin: 0 0 22px; }
 .gate-card .b { width: 100%; padding: 12px; margin-top: 10px; font-size: 15px; }
-.gate-card .b.google { background: #fff; color: #1f1f1f; border: 1px solid #dadce0; } .gate-card .b.github { background: #24292f; }
+.gate-card .b.google { background: #fff; color: #1f1f1f; border: 1px solid #dadce0; } .gate-card .b.github { background: #24292f; } .gate-card .b.discord { background: #5865f2; }
 .gate-card .b.dj { background: #0052a4; } .gate-card .b.dj img { width: 22px; height: 22px; border-radius: 6px; }
 .gate-card form { text-align: left; }
 .gate-foot { margin-top: 18px; font-size: 13px; color: var(--ink3); }
@@ -356,3 +356,38 @@ button.side-h:hover { background: var(--bg3); }
 .imp-tree .ch { padding: 2px 0 2px 8px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .imp-tree .ch .i { display: inline-block; width: 20px; color: var(--ink3); }
 .imp-roles { display: flex; flex-wrap: wrap; gap: 5px; align-content: flex-start; } .imp-r { display: inline-flex; align-items: center; gap: 5px; background: var(--bg2); border-radius: 6px; padding: 3px 8px; } .imp-r i { width: 10px; height: 10px; border-radius: 50%; }
 @media (max-width: 720px) { .imp-cols { grid-template-columns: 1fr; } .imp-gl { grid-template-columns: 1fr; } }
+
+/* 포럼 */
+.forum { flex: 1; overflow-y: auto; min-height: 0; }
+.fm-in { max-width: 980px; margin: 0 auto; padding: 16px; }
+.fm-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.fm-bar #fmQ { flex: 1; min-width: 0; } .fm-bar select { width: auto; flex: none; }
+.fm-tags, .ftags { display: flex; flex-wrap: wrap; gap: 6px; }
+.fm-tags { margin-bottom: 12px; } .ftags { margin: 4px 0; }
+.mh .ftags { margin: 0 0 0 8px; flex-wrap: nowrap; overflow: hidden; flex: none; max-width: 40%; }
+.ftag { display: inline-flex; align-items: center; gap: 2px; padding: 2px 10px; border-radius: 99px; background: var(--bg4); color: var(--ink2); font-size: 12.5px; white-space: nowrap; cursor: default; }
+.fm-tags .ftag { cursor: pointer; font-size: 13.5px; padding: 4px 12px; } .fm-tags .ftag:hover { color: var(--ink); }
+.ftag.on { background: var(--acc); color: #fff; }
+.fm-guide { background: var(--bg1); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; color: var(--ink2); }
+.fm-guide summary { cursor: pointer; font-weight: 600; color: var(--ink); } .fm-guide > div { margin-top: 8px; }
+.fm-list { display: flex; flex-direction: column; gap: 8px; }
+.fm-empty { padding: 20px; }
+.fpost { display: flex; gap: 12px; background: var(--bg1); border-radius: 12px; padding: 12px 14px; cursor: pointer; border: 1px solid transparent; }
+.fpost:hover { border-color: var(--bg4); background: var(--bg3); }
+.fpost.unread .fp-t { color: var(--ink); } .newb { color: var(--acc); }
+.fp-b { flex: 1; min-width: 0; }
+.fp-t { font-weight: 700; font-size: 16px; color: var(--ink); overflow-wrap: anywhere; }
+.fp-p { color: var(--ink2); font-size: 14px; margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.fp-p b { color: var(--ink); font-weight: 600; }
+.fp-m { color: var(--ink3, var(--ink2)); font-size: 12.5px; margin-top: 6px; }
+.fp-img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; flex: none; }
+.fm-more { align-self: center; margin-top: 6px; }
+.pback { color: var(--ink2); text-decoration: none; font-size: 14px; margin-right: 8px; white-space: nowrap; flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
+.pback:hover { color: var(--ink); }
+.welcome.post .pmeta { color: var(--ink2); font-size: 13px; margin-bottom: 4px; }
+.welcome.post h2 { font-size: 24px; overflow-wrap: anywhere; }
+.mdl.np { width: min(640px, 96vw); }
+@media (max-width: 720px) {
+  .fm-in { padding: 10px; } .fp-img { width: 64px; height: 64px; }
+  .mh .ftags { display: none; } .pback { max-width: 34%; font-size: 13px; }
+}

@@ -50,6 +50,7 @@ function dump(d: any) {
     channels: (d.channels ?? []).filter((c: any) => ![1, 3, 10, 11, 12].includes(Number(c.type))).map((c: any) => ({
       id: String(c.id), type: Number(c.type), name: String(c.name ?? ""), topic: c.topic ?? null, position: Number(c.position ?? 0), parent_id: str(c.parent_id),
       nsfw: !!c.nsfw, slowmode: Number(c.rate_limit_per_user ?? 0),
+      tags: (c.available_tags ?? []).slice(0, 20).map((t: any) => ({ id: String(t.id ?? t.name ?? "").slice(0, 24), name: String(t.name ?? "").slice(0, 20), emoji: t.emoji_name ? String(t.emoji_name).slice(0, 8) : "" })),
       ow: (c.permission_overwrites ?? []).filter((o: any) => Number(o.type) === 0).map((o: any) => ({ id: String(o.id), allow: String(o.allow ?? "0"), deny: String(o.deny ?? "0") })),
     })),
   };

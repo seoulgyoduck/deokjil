@@ -491,6 +491,7 @@ img.emo, .post-body img.emo, .cmt-b img.emo, .preview img.emo { display: inline 
 .mb-oauth { display: grid; gap: 8px; }
 .mb-oauth .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 42px; border: 1px solid var(--line); background: var(--face, #fff); color: var(--ink); font-weight: 700; }
 .mb-oauth .mb-github { background: #24292f; border-color: #24292f; color: #fff; }
+.mb-oauth .mb-discord { background: #5865f2; border-color: #5865f2; color: #fff; }
 .mb-oauth .btn:hover { filter: brightness(.96); }
 .mb-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--ink2); font-size: 12px; }
 .mb-or::before, .mb-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }

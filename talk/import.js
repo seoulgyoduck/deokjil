@@ -20,8 +20,8 @@
     return p;
   }
   // 디스코드 채널 종류 → 덕톡 (스테이지=음성, 포럼·미디어=글 채널)
-  const KIND = { 0: 'text', 2: 'voice', 4: 'category', 5: 'announce', 13: 'voice', 15: 'text', 16: 'text' };
-  const ICON = { text: '#', voice: '🔊', announce: '📢', category: '📁' };
+  const KIND = { 0: 'text', 2: 'voice', 4: 'category', 5: 'announce', 13: 'voice', 15: 'forum', 16: 'forum' };
+  const ICON = { text: '#', voice: '🔊', announce: '📢', category: '📁', forum: '🗂️' };
   const isVoice = t => t === 2 || t === 13;
   const hex = n => n ? '#' + Number(n).toString(16).padStart(6, '0').slice(-6) : null;
 
@@ -56,7 +56,7 @@
       name: opt.name || d.name, description: d.description, icon: opt.icon || null,
       everyone: ev ? perms(ev.permissions) : undefined,
       roles: roles.map(r => ({ k: r.id, name: r.name, color: hex(r.color), perms: perms(r.permissions), hoist: r.hoist, mentionable: r.mentionable })),
-      channels: list.slice(0, 500).map(c => ({ k: c.id, kind: KIND[c.type], name: c.name, topic: c.topic, parent: c.type === 4 ? null : c.parent_id, slowmode: c.slowmode, nsfw: c.nsfw, ow: ow(c), forum: c.type === 15 || c.type === 16 })),
+      channels: list.slice(0, 500).map(c => ({ k: c.id, kind: KIND[c.type], name: c.name, topic: c.topic, parent: c.type === 4 ? null : c.parent_id, slowmode: c.slowmode, nsfw: c.nsfw, ow: ow(c), tags: c.tags || [] })),
       system: d.system_channel_id
     };
   }
@@ -125,7 +125,7 @@
         <div class="imp-st"><span>👑 역할 <b>${roles.length}</b></span><span>📁 카테고리 <b>${cats}</b></span><span># 채널 <b>${chs}</b></span>${priv ? `<span>🔒 비공개 <b>${priv}</b></span>` : ''}</div>
         <label class="ck-row"><input type="checkbox" id="impRoles" checked> 역할 가져오기 <small class="muted">(이름·색·권한·따로 보이기)</small></label>
         <label class="ck-row"><input type="checkbox" id="impPerms" checked> 채널 권한 가져오기 <small class="muted">(비공개 채널·역할별 허용/거부)</small></label>
-        <div class="imp-cols"><div><div class="lbl">채널</div><div class="imp-tree">${conv.channels.map(c => `<div class="${c.kind === 'category' ? 'cat' : 'ch'}">${c.kind === 'category' ? esc(c.name) : `<span class="i">${ICON[c.kind]}</span>${esc(c.name)}${c.ow.some(o => o.r === '@e' && (o.d & 1)) ? ' 🔒' : ''}${c.forum ? ' <small class="muted">(포럼 → 글 채널)</small>' : ''}`}</div>`).join('')}</div></div>
+        <div class="imp-cols"><div><div class="lbl">채널</div><div class="imp-tree">${conv.channels.map(c => `<div class="${c.kind === 'category' ? 'cat' : 'ch'}">${c.kind === 'category' ? esc(c.name) : `<span class="i">${ICON[c.kind]}</span>${esc(c.name)}${c.ow.some(o => o.r === '@e' && (o.d & 1)) ? ' 🔒' : ''}`}</div>`).join('')}</div></div>
           <div><div class="lbl">역할</div><div class="imp-roles">${roles.slice(0, 80).map(r => `<span class="imp-r"><i style="background:${hex(r.color) || 'var(--ink3)'}"></i>${esc(r.name)}</span>`).join('') || '<span class="muted">없음</span>'}${roles.length > 80 ? `<span class="muted">외 ${roles.length - 80}개</span>` : ''}</div></div></div>
         ${skipped ? `<div class="hint">덕톡에 없는 채널 종류 ${skipped}개는 빼고 가져와요.</div>` : ''}
         <div class="hint">서버 주인은 내가 돼요. 다 만든 뒤 초대 링크로 사람들을 불러 주세요!</div><div class="err" id="impErr"></div>`;

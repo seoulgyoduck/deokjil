@@ -336,7 +336,7 @@
   TK.createChannel = (sid, parent, kind) => {
     const cats = [...S.ch.values()].filter(x => x.server === sid && x.kind === 'category').sort((a, b) => a.pos - b.pos);
     const isCat = kind === 'category';
-    const m = modal({ title: isCat ? '카테고리 만들기' : '채널 만들기', html: `${isCat ? '' : `<label class="lbl">채널 유형</label><div class="opts">${[['text', '#', '텍스트', '메시지·사진·이모지·의견을 나눠요'], ['voice', '🔊', '음성', '음성·영상·화면 공유로 함께 어울려요'], ['announce', '📢', '공지', '운영진만 글을 쓸 수 있는 채널']].map(([k, ic, t, d], i) => `<div class="opt${i === 0 ? ' on' : ''}" data-k="${k}"><span class="ic">${ic}</span><div><b>${t}</b><small>${d}</small></div></div>`).join('')}</div>`}
+    const m = modal({ title: isCat ? '카테고리 만들기' : '채널 만들기', html: `${isCat ? '' : `<label class="lbl">채널 유형</label><div class="opts">${[['text', '#', '텍스트', '메시지·사진·이모지·의견을 나눠요'], ['voice', '🔊', '음성', '음성·영상·화면 공유로 함께 어울려요'], ['forum', '🗂️', '포럼', '주제별로 글을 올리고 댓글로 이야기해요'], ['announce', '📢', '공지', '운영진만 글을 쓸 수 있는 채널']].map(([k, ic, t, d], i) => `<div class="opt${i === 0 ? ' on' : ''}" data-k="${k}"><span class="ic">${ic}</span><div><b>${t}</b><small>${d}</small></div></div>`).join('')}</div>`}
       <label class="lbl">${isCat ? '카테고리 이름' : '채널 이름'}</label><input class="in" id="ccName" maxlength="100" placeholder="${isCat ? '새 카테고리' : '새-채널'}">
       ${isCat ? '' : `<label class="lbl">카테고리</label><select class="in" id="ccPar"><option value="">(없음)</option>${cats.map(k => `<option value="${k.id}"${k.id === parent ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select>`}
       <label class="row" style="margin-top:16px;justify-content:space-between"><span><b>🔒 비공개 ${isCat ? '카테고리' : '채널'}</b><br><small class="muted">고른 역할과 운영진만 볼 수 있어요. 만든 뒤 권한에서 역할을 넣어 주세요.</small></span><span class="sw"><input type="checkbox" id="ccPriv"><span></span></span></label>`,
@@ -489,14 +489,16 @@
   TK.channelSettings = cid => {
     const c = S.ch.get(cid); if (!c) return;
     const isCat = c.kind === 'category';
-    settingsShell(`<div class="h">${isCat ? '' : c.kind === 'voice' ? '🔊 ' : '# '}${esc(c.name)}</div><button data-tab="ov">개요</button><button data-tab="perm">권한</button><hr><button data-act="del" class="red">${isCat ? '카테고리' : '채널'} 삭제하기</button>`, (t, body, close) => {
+    settingsShell(`<div class="h">${isCat ? '' : TK.chIc(c) + ' '}${esc(c.name)}</div><button data-tab="ov">개요</button><button data-tab="perm">권한</button><hr><button data-act="del" class="red">${isCat ? '카테고리' : '채널'} 삭제하기</button>`, (t, body, close) => {
       if (t === 'del') return (async () => { close(); deleteChannel(cid); })();
       if (t === 'ov') {
         body.innerHTML = `<h2>개요</h2><label class="lbl">${isCat ? '카테고리' : '채널'} 이름</label><input class="in" id="coName" maxlength="100" value="${esc(c.name)}">
-          ${isCat || c.kind === 'voice' ? '' : `<label class="lbl">채널 주제</label><textarea class="in" id="coTopic" maxlength="1024" placeholder="이 채널에서 뭘 이야기하는지 알려 주세요">${esc(c.topic || '')}</textarea>
+          ${isCat || c.kind === 'voice' ? '' : `<label class="lbl">${c.kind === 'forum' ? '글쓰기 안내' : '채널 주제'}</label><textarea class="in" id="coTopic" maxlength="1024" placeholder="${c.kind === 'forum' ? '글 목록 위와 새 글 창에 보여요. 예: 제목에 노선 이름을 넣어 주세요.' : '이 채널에서 뭘 이야기하는지 알려 주세요'}">${esc(c.topic || '')}</textarea>
+          ${c.kind === 'forum' ? '<label class="lbl">태그 <small class="muted">(20개까지, 글쓴이가 5개까지 골라 붙여요)</small></label><div id="coTags"></div>' : ''}
           <label class="lbl">슬로우 모드</label><select class="in" id="coSlow">${[[0, '끄기'], [5, '5초'], [10, '10초'], [15, '15초'], [30, '30초'], [60, '1분'], [120, '2분'], [300, '5분'], [600, '10분'], [900, '15분'], [1800, '30분'], [3600, '1시간'], [7200, '2시간'], [21600, '6시간']].map(([v, tt]) => `<option value="${v}"${c.slowmode === v ? ' selected' : ''}>${tt}</option>`).join('')}</select><div class="hint">메시지를 보낸 뒤 이 시간만큼 기다려야 다음 메시지를 보낼 수 있어요. 메시지 관리 권한이 있으면 상관없어요.</div>`}
           <div class="save-bar"><span>바꾼 내용은 저장해야 적용돼요.</span><button class="b" id="coSave">저장하기</button></div>`;
-        $('#coSave').onclick = async () => { const p = { name: $('#coName').value.trim() }; if ($('#coTopic')) Object.assign(p, { topic: $('#coTopic').value, slowmode: +$('#coSlow').value }); try { await rpc('tk_channel_save', { p_server: c.server, p_id: cid, p }); toast('저장했어요.'); } catch (e) { fail(e); } };
+        const getTags = $('#coTags') && TK.tagEditor($('#coTags'), c.tags);
+        $('#coSave').onclick = async () => { const p = { name: $('#coName').value.trim() }; if ($('#coTopic')) Object.assign(p, { topic: $('#coTopic').value, slowmode: +$('#coSlow').value }); if (getTags) p.tags = getTags(); try { await rpc('tk_channel_save', { p_server: c.server, p_id: cid, p }); toast('저장했어요.'); } catch (e) { fail(e); } };
         return;
       }
       permTab(c, body);
@@ -560,7 +562,7 @@
   function usAccount(body) {
     const u = S.session.user, prov = (u.app_metadata || {}).provider || 'email';
     body.innerHTML = `<h2>내 계정</h2><div style="background:var(--bg1);border-radius:10px;padding:16px"><div class="row">${TK.av(S.uid, { dot: true })}<div><b>${esc(S.me.name)}</b><br><small class="muted">${esc(S.me.handle)}</small></div></div>
-      <label class="lbl" style="margin-top:16px">로그인 방법</label><p style="margin:0">${prov === 'google' ? 'Google' : prov === 'github' ? 'GitHub' : '덕질역 계정'} 로그인</p>
+      <label class="lbl" style="margin-top:16px">로그인 방법</label><p style="margin:0">${prov === 'google' ? 'Google' : prov === 'github' ? 'GitHub' : prov === 'discord' ? 'Discord' : '덕질역 계정'} 로그인</p>
       <label class="lbl">이메일</label><p style="margin:0">${esc((u.email || '').replace(/^(.{2}).*(@.*)$/, '$1•••$2'))}</p></div>
       <p class="muted" style="margin-top:20px">덕톡은 덕질역 계정을 같이 써요. 비밀번호·이메일 바꾸기와 회원 탈퇴는 <a href="../main.html#/me" target="_blank" rel="noopener">덕질역 내 정보</a>에서 할 수 있어요.</p>`;
   }

@@ -619,7 +619,7 @@
         return { needOld: old };
       },
       async oauth(provider) {
-        if (!['google', 'github'].includes(provider)) throw new Error('지원하지 않는 로그인이에요.');
+        if (!['google', 'github', 'discord'].includes(provider)) throw new Error('지원하지 않는 로그인이에요.');
         remember();
         fail(await sb.auth.signInWithOAuth({ provider, options: { redirectTo: backTo() } }));
       },
