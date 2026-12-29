@@ -420,7 +420,7 @@
   function updateTitle() {
     let n = 0; for (const [cid, u] of S.unread) { const c = S.ch.get(cid); if (c && (u.m || !c.server)) n += c.server ? u.m : u.n; }
     const fr = [...S.friends.values()].filter(f => f.status === 'pending' && f.requester !== S.uid).length;
-    n += fr; document.title = (n ? `(${n}) ` : '') + '덕톡 beta';
+    n += fr; document.title = (n ? `(${n}) ` : '') + (S.cur.s === 'wiki' && S.wikiTitle ? S.wikiTitle + ' · 위키백과 · ' : '') + '덕톡 beta';
   }
 
   /* ---------- 길 (주소) ---------- */
@@ -445,6 +445,11 @@
     const h = location.hash.replace(/^#\/?/, '').split('/');
     document.body.classList.remove('nav-open', 'mem-open');
     if (h[0] === 'invite' && h[1]) return TK.invitePage(h[1]);
+    if (h[0] === 'wiki' && TK.renderWiki) {
+      if (S.cur.s !== 'wiki' || S.cur.c) joinChat(null);
+      S.cur = { s: 'wiki', c: null }; S.wikiPath = h.slice(1).join('/');
+      renderAll(); return;
+    }
     let sid = '@me', cid = null;
     if (h[0] === 's' && S.servers.has(h[1]) && h[2] && !S.ch.has(h[2]) && !S.postTried?.has(h[2])) {
       (S.postTried = S.postTried || new Set()).add(h[2]);
@@ -486,6 +491,7 @@
       ${ids.map(id => { const s = S.servers.get(id), u = srvUnread(id); return `<div class="ri${S.cur.s === id ? ' on' : ''}${u.n ? ' unread' : ''}" data-sid="${id}"><button title="${esc(s.name)}" data-go="#/s/${id}">${srvIcon(s)}</button>${u.m ? `<span class="badge">${u.m}</span>` : ''}</div>`; }).join('')}
       <div class="ri add"><button title="서버 추가" id="addSrv">＋</button></div>
       <div class="ri add"><button title="서버 참여" id="joinSrv" style="font-size:20px">🧭</button></div>
+      <div class="ri${S.cur.s === 'wiki' ? ' on' : ''}"><button title="위키백과 읽기" data-go="#/wiki" style="font-size:20px">📖</button></div>
       <div class="rail-sep"></div>
       <div class="ri add"><button title="덕질역으로" onclick="location.href='../main.html'" style="font-size:20px">🚉</button></div>`;
     $$('[data-go]', el).forEach(b => b.onclick = () => TK.go(b.dataset.go));
@@ -500,6 +506,7 @@
   Object.assign(TK, { dmOther, dmTitle });
   function renderSide() {
     const head = $('#sideHead'), list = $('#sideList'); if (!head) return;
+    if (S.cur.s === 'wiki') return TK.renderWikiSide(head, list);
     if (S.cur.s === '@me') {
       head.innerHTML = `<div class="side-h"><button class="side-search" id="dmFind">대화 찾기 또는 시작하기</button></div>`;
       const dms = [...S.ch.values()].filter(c => !c.server && S.dm.has(c.id) && !((S.dm.get(c.id).get(S.uid) || {}).hidden)).sort((a, b) => (+b.last_msg || 0) - (+a.last_msg || 0) || b.created_at.localeCompare(a.created_at));
@@ -614,6 +621,7 @@
   function renderMain() {
     const el = $('#main'); if (!el) return;
     const c = S.ch.get(S.cur.c);
+    if (S.cur.s === 'wiki') return TK.renderWiki(el, S.wikiPath);
     if (!c) {
       if (S.cur.s === '@me') return renderFriends(el);
       el.innerHTML = `<div class="mh" id="mhead"><button class="menu-btn" onclick="document.body.classList.toggle('nav-open')">☰</button></div><div class="empty"><div class="e">🫥</div><b>볼 수 있는 텍스트 채널이 없어요</b><p>서버 운영진에게 권한을 물어보세요.</p></div>`;
@@ -795,7 +803,7 @@
       return `<div class="att-file"><span class="fi">${/^audio\//.test(f.type || '') ? '🎵' : /pdf/.test(f.type || '') ? '📕' : /zip|rar|7z/.test(f.type || '') ? '🗜️' : '📄'}</span><div class="tx"><a href="${url}" target="_blank" rel="noopener" download="${nm}">${nm}</a><small>${fmtSize(f.size || 0)}</small>${/^audio\//.test(f.type || '') ? `<audio src="${url}" controls preload="none"></audio>` : ''}</div></div>`;
     }).join('')}</div>`;
   }
-  function embedHtml(m) { const y = MD.youtube(m.content); return y ? `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${y}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>` : ''; }
+  function embedHtml(m) { const w = TK.wikiCards ? TK.wikiCards(m.content) : ''; if (w) return w; const y = MD.youtube(m.content); return y ? `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${y}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>` : ''; }
   function rxHtml(m) {
     if (!m.rx || !m.rx.size) return '';
     return `<div class="rxs">${[...m.rx].map(([e, set]) => `<button class="rx${set.has(S.uid) ? ' me' : ''}" data-rx="${esc(e)}" title="${esc([...set].slice(0, 15).map(u => dn(u, (S.ch.get(m.channel) || {}).server)).join(', '))}">${esc(e)}<b>${set.size}</b></button>`).join('')}<button class="rx add" data-rxadd="1" title="반응 추가">😀<b>＋</b></button></div>`;
