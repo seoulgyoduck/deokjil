@@ -261,7 +261,7 @@
     const m = modal({ title: '서버 참여하기', html: `<p class="muted" style="margin-top:0">받은 초대 링크나 코드를 넣어 주세요.</p><label class="lbl">초대 링크</label><input class="in" id="jsCode" placeholder="https://deokjil.xyz/talk/#/invite/AbCd2345 또는 AbCd2345"><div class="err" id="jsErr"></div>`, foot: '<button class="b ghost" data-n>취소</button><button class="b" data-y>참여하기</button>' });
     $('[data-n]', m.el).onclick = m.close;
     const go = async () => { const v = $('#jsCode').value.trim(), code = (v.match(/invite\/([\w-]+)/) || [, v])[1]; if (!code) return; try { const sid = await rpc('tk_join', { p_code: code }); if (!S.servers.has(sid)) await TK.addServer(sid); m.close(); TK.go('#/s/' + sid); } catch (x) { $('#jsErr').textContent = '⚠ ' + x.message; } };
-    $('[data-y]', m.el).onclick = go; $('#jsCode').onkeydown = e => e.key === 'Enter' && go();
+    $('[data-y]', m.el).onclick = go; $('#jsCode').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) go(); };
   };
   const inviteUrl = code => `${location.origin}/talk/#/invite/${code}`;
   TK.invite = async (sid, cid) => {
@@ -349,7 +349,7 @@
       try { const id = await rpc('tk_channel_save', { p_server: sid, p_id: null, p: { kind: k, name, parent: $('#ccPar') ? $('#ccPar').value : '', private: $('#ccPriv').checked } }); m.close(); TK.reloadServer(sid); if (k !== 'category') setTimeout(() => TK.go(`#/s/${sid}/${id}`), 400); }
       catch (x) { fail(x); }
     };
-    $('[data-y]', m.el).onclick = go; $('#ccName').onkeydown = e => e.key === 'Enter' && !e.isComposing && go();
+    $('[data-y]', m.el).onclick = go; $('#ccName').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) go(); };
   };
 
   /* ---------- 전체 화면 설정 틀 ---------- */

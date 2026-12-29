@@ -87,7 +87,7 @@
         <div class="hint">템플릿은 그 서버에서 '서버 관리' 권한이 있는 사람이 만들 수 있어요.</div>`;
       const go = async () => { const v = $('#impCode').value.trim(); if (!v) return; const btn = $('#impGo'); btn.disabled = true; $('#impErr').textContent = '';
         try { preview(await call('template', { code: v })); } catch (e) { $('#impErr').textContent = '⚠ ' + e.message; } finally { if (btn.isConnected) btn.disabled = false; } };
-      $('#impGo').onclick = go; $('#impCode').onkeydown = e => e.key === 'Enter' && go();
+      $('#impGo').onclick = go; $('#impCode').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) go(); };
     }
 
     async function botView() {
@@ -101,7 +101,7 @@
         <div class="hint">'서버 관리' 권한이 있는 서버만 보여요. 덕질역 디스코드 관리 패널과 같은 로그인이에요(24시간).</div>`;
       const go = async () => { const code = $('#impOtp').value.replace(/\D/g, ''); if (code.length !== 6) return $('#impErr').textContent = '⚠ 6자리를 넣어 주세요.';
         try { const r = await call('login', { code }); localStorage.setItem(PKEY, JSON.stringify({ token: r.token, user: r.user, guilds: r.guilds })); guildList(r); } catch (e) { $('#impErr').textContent = '⚠ ' + e.message; } };
-      $('#impLogin').onclick = go; $('#impOtp').onkeydown = e => e.key === 'Enter' && go();
+      $('#impLogin').onclick = go; $('#impOtp').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) go(); };
     }
 
     function guildList(r) {
