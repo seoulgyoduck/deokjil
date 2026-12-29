@@ -235,12 +235,14 @@
       <div class="hint">만들면 커뮤니티 이용 규칙에 동의한 걸로 봐요.</div>
       <label class="lbl" style="margin-top:16px">어떤 덕질을 하나요? <span class="muted" style="font-weight:400">여러 개 골라도 돼요</span></label>
       <div class="opts tpl-opts">${TPL_KEYS.map(k => `<div class="opt" data-tpl="${k}"><span class="ic">${TPL[k].ic}</span><div><b>${TPL[k].name}</b><small>${TPL[k].desc}</small></div><span class="ck">✓</span></div>`).join('')}</div>
-      <div class="hint" id="csTplHint">아무것도 안 고르면 일반 채팅·음성 채널만 만들어요.</div>`,
+      <div class="hint" id="csTplHint">아무것도 안 고르면 일반 채팅·음성 채널만 만들어요.</div>
+      <button class="imp-link" id="csImp"><span>📥</span><div><b>디스코드 서버 가져오기</b><small>쓰던 디스코드 서버의 역할·채널·권한을 그대로 복제해요</small></div><span class="ar">›</span></button>`,
       foot: '<button class="b ghost" data-n>취소</button><button class="b" data-y>만들기</button>' });
     const tpl = new Set();
     const hint = () => { $('#csTplHint').textContent = !tpl.size ? '아무것도 안 고르면 일반 채팅·음성 채널만 만들어요.' : tpl.size > 1 ? `${[...tpl].map(k => TPL[k].short).join('·')} 채널에 '🧳 같이 덕질' 채널도 함께 만들어요.` : `${TPL[[...tpl][0]].name} 채널을 미리 만들어요.`; };
     $$('[data-tpl]', m.el).forEach(o => o.onclick = () => { const k = o.dataset.tpl; tpl.has(k) ? tpl.delete(k) : tpl.add(k); o.classList.toggle('on', tpl.has(k)); hint(); });
     $('#csIc').onclick = () => pickImage(u => { icon = u; $('#csIc').innerHTML = `<span class="av"><img src="${esc(u)}" alt=""></span>`; });
+    $('#csImp').onclick = () => { m.close(); TK.importDiscord(); };
     $('[data-n]', m.el).onclick = m.close;
     $('[data-y]', m.el).onclick = async e => {
       e.target.disabled = true;
@@ -535,7 +537,7 @@
   };
   function usProfile(body) {
     const me = S.me; let avatar = me.avatar || '', banner = me.banner || '';
-    body.innerHTML = `<h2>내 프로필</h2><div class="split" style="grid-template-columns:1fr 320px"><div>
+    body.innerHTML = `<h2>내 프로필</h2><div class="split prof"><div>
       <label class="lbl">표시 이름</label><input class="in" id="upName" maxlength="32" value="${esc(me.name)}">
       <label class="lbl">사용자명</label><input class="in" id="upHandle" maxlength="32" value="${esc(me.handle)}" autocapitalize="off" spellcheck="false"><div class="hint">영어 소문자·숫자·_·. 2~32글자 · 친구 추가에 쓰여요.</div>
       <label class="lbl">프로필 사진</label><div class="row"><button class="b gray sm" id="upAv">사진 올리기</button>${avatar ? '<button class="b ghost sm" id="upAvRm">사진 지우기</button>' : ''}</div>
