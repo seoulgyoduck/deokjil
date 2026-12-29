@@ -219,16 +219,27 @@
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
     const blob = await new Promise(r => cv.toBlob(r, 'image/webp', .9)); return new File([blob], file.name.replace(/\.\w+$/, '') + '.webp', { type: 'image/webp' });
   }
+  /* 서버 틀: 철도·버스·항공 아무거나 섞어 고름 (여러 개면 '같이 덕질' 채널도) */
+  const TPL = {
+    rail: { ic: '🚆', name: '철도', short: '철도', desc: '탑승기·출사·편성 제보·운행 소식', cat: '🚆 철도', ch: [['탑승기', 'text', '타 본 열차·노선 후기'], ['출사-사진', 'text', '열차 사진 올리는 곳'], ['편성-제보', 'text', '오늘 본 편성 번호·운용'], ['운행-소식', 'announce', '개통·개편·시각표 변경'], ['열차-이야기', 'voice']] },
+    bus: { ic: '🚌', name: '버스', short: '버스', desc: '노선·차량 사진·정류장·개편 소식', cat: '🚌 버스', ch: [['노선-이야기', 'text', '노선·배차·경로 이야기'], ['차량-사진', 'text', '버스 사진·차종'], ['정류장-제보', 'text', '정류장·도착 정보 제보'], ['개편-소식', 'announce', '노선 신설·폐선·개편'], ['버스-이야기', 'voice']] },
+    air: { ic: '✈️', name: '항공', short: '항공', desc: '비행 후기·스포팅·기체·운항 소식', cat: '✈️ 항공', ch: [['비행-후기', 'text', '탑승한 편명·좌석·기내식 후기'], ['스포팅-사진', 'text', '공항·비행기 사진'], ['기체-정보', 'text', '기종·등록번호·도색 이야기'], ['운항-소식', 'announce', '신규 취항·노선·항공사 소식'], ['항공-이야기', 'voice']] }
+  };
+  const TPL_KEYS = ['rail', 'bus', 'air'];
+  const TPL_MIX = ['🧳 같이 덕질', [['덕질-여행-계획', 'text', '철도·버스·비행기 다 엮은 여행 계획'], ['환승-연계', 'text', '공항철도·공항버스·환승 꿀팁'], ['카메라-장비', 'text', '출사·스포팅 장비 이야기'], ['다같이-수다', 'voice']]];
   TK.createServer = () => {
     let icon = '';
     const m = modal({ title: '서버 만들기', html: `<p class="muted" style="margin-top:0;text-align:center">서버는 친구들과 어울리는 공간이에요. 직접 만들고 이야기를 시작해 보세요.</p>
       <div style="display:flex;justify-content:center;margin:14px 0"><div class="big-av sq" id="csIc"><span class="av" style="background:var(--bg4);color:var(--ink2);font-size:28px"><span class="ini">📷</span></span></div></div>
       <label class="lbl">서버 이름</label><input class="in" id="csName" maxlength="100" value="${esc(S.me.name)}님의 서버">
       <div class="hint">만들면 커뮤니티 이용 규칙에 동의한 걸로 봐요.</div>
-      <div class="opts" style="margin-top:16px"><div class="opt" data-tpl="rail"><span class="ic">🚆</span><div><b>철도 덕질 서버</b><small>탑승기·출사·편성 채널이 미리 만들어져요</small></div></div><div class="opt" data-tpl="bus"><span class="ic">🚌</span><div><b>버스 덕질 서버</b><small>노선·차량·정류장 채널</small></div></div><div class="opt on" data-tpl=""><span class="ic">✨</span><div><b>직접 만들기</b><small>일반 채팅·음성 채널만</small></div></div></div>`,
+      <label class="lbl" style="margin-top:16px">어떤 덕질을 하나요? <span class="muted" style="font-weight:400">여러 개 골라도 돼요</span></label>
+      <div class="opts tpl-opts">${TPL_KEYS.map(k => `<div class="opt" data-tpl="${k}"><span class="ic">${TPL[k].ic}</span><div><b>${TPL[k].name}</b><small>${TPL[k].desc}</small></div><span class="ck">✓</span></div>`).join('')}</div>
+      <div class="hint" id="csTplHint">아무것도 안 고르면 일반 채팅·음성 채널만 만들어요.</div>`,
       foot: '<button class="b ghost" data-n>취소</button><button class="b" data-y>만들기</button>' });
-    let tpl = '';
-    $$('[data-tpl]', m.el).forEach(o => o.onclick = () => { tpl = o.dataset.tpl; $$('[data-tpl]', m.el).forEach(x => x.classList.toggle('on', x === o)); });
+    const tpl = new Set();
+    const hint = () => { $('#csTplHint').textContent = !tpl.size ? '아무것도 안 고르면 일반 채팅·음성 채널만 만들어요.' : tpl.size > 1 ? `${[...tpl].map(k => TPL[k].short).join('·')} 채널에 '🧳 같이 덕질' 채널도 함께 만들어요.` : `${TPL[[...tpl][0]].name} 채널을 미리 만들어요.`; };
+    $$('[data-tpl]', m.el).forEach(o => o.onclick = () => { const k = o.dataset.tpl; tpl.has(k) ? tpl.delete(k) : tpl.add(k); o.classList.toggle('on', tpl.has(k)); hint(); });
     $('#csIc').onclick = () => pickImage(u => { icon = u; $('#csIc').innerHTML = `<span class="av"><img src="${esc(u)}" alt=""></span>`; });
     $('[data-n]', m.el).onclick = m.close;
     $('[data-y]', m.el).onclick = async e => {
@@ -236,9 +247,10 @@
       try {
         const sid = await rpc('tk_server_create', { p_name: $('#csName').value.trim() || '새 서버', p_icon: icon || null });
         await TK.addServer(sid);
-        const T = { rail: [['🚆 철도', [['탑승기', 'text'], ['출사-사진', 'text'], ['편성-제보', 'text'], ['열차-이야기', 'voice']]]], bus: [['🚌 버스', [['노선-이야기', 'text'], ['차량-사진', 'text'], ['정류장-제보', 'text']]]] }[tpl];
-        if (T) for (const [cat, list] of T) { const cid = await rpc('tk_channel_save', { p_server: sid, p_id: null, p: { kind: 'category', name: cat } }); for (const [n, k] of list) await rpc('tk_channel_save', { p_server: sid, p_id: null, p: { kind: k, name: n, parent: cid } }); }
-        if (T) TK.reloadServer(sid);
+        const T = TPL_KEYS.filter(k => tpl.has(k)).map(k => [TPL[k].cat, TPL[k].ch]);
+        if (T.length > 1) T.push(TPL_MIX);
+        for (const [cat, list] of T) { const cid = await rpc('tk_channel_save', { p_server: sid, p_id: null, p: { kind: 'category', name: cat } }); for (const [n, k, topic] of list) await rpc('tk_channel_save', { p_server: sid, p_id: null, p: { kind: k, name: n, parent: cid, topic: topic || null } }); }
+        if (T.length) TK.reloadServer(sid);
         m.close(); TK.go('#/s/' + sid);
       } catch (x) { fail(x); e.target.disabled = false; }
     };

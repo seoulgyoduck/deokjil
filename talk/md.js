@@ -9,7 +9,7 @@
     sleepy: '😪', sleeping: '😴', mask: '😷', sunglasses: '😎', nerd: '🤓', clown: '🤡', ghost: '👻', skull: '💀', poop: '💩', robot: '🤖', alien: '👽', fire: '🔥', sparkles: '✨',
     star: '⭐', heart: '❤️', orange_heart: '🧡', yellow_heart: '💛', green_heart: '💚', blue_heart: '💙', purple_heart: '💜', broken_heart: '💔', '100': '💯', ok: '👌', thumbsup: '👍',
     '+1': '👍', thumbsdown: '👎', '-1': '👎', clap: '👏', wave: '👋', pray: '🙏', muscle: '💪', eyes: '👀', point_up: '☝️', raised_hands: '🙌', v: '✌️', tada: '🎉', party: '🥳',
-    train: '🚆', metro: '🚇', bus: '🚌', tram: '🚊', bullettrain: '🚄', station: '🚉', ticket: '🎫', rail: '🛤️', light_rail: '🚈', monorail: '🚝', airplane: '✈️', car: '🚗',
+    train: '🚆', metro: '🚇', bus: '🚌', tram: '🚊', bullettrain: '🚄', station: '🚉', ticket: '🎫', rail: '🛤️', light_rail: '🚈', monorail: '🚝', airplane: '✈️', plane: '✈️', takeoff: '🛫', landing: '🛬', ship: '🚢', car: '🚗',
     check: '✅', x: '❌', warning: '⚠️', question: '❓', exclamation: '❗', zzz: '💤', coffee: '☕', pizza: '🍕', chicken: '🍗', beer: '🍺', cake: '🍰', gift: '🎁', bell: '🔔', pin: '📌', camera: '📷'
   };
   const EMOJI_CATS = [
