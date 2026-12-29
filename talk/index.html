@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>덕톡 0.1 beta</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="덕톡 — 덕질역의 채팅·음성 커뮤니티. 서버를 만들고 채널에서 이야기하고, 음성·영상·화면 공유까지 모두 무료.">
+<meta name="theme-color" content="#14171c">
+<meta property="og:title" content="덕톡 — 덕질역 채팅·음성 커뮤니티"><meta property="og:description" content="서버·채널·음성 통화·화면 공유까지 모두 무료. 덕질역 계정으로 바로 들어와요."><meta property="og:image" content="https://deokjil.xyz/images/logo-180.png"><meta property="og:url" content="https://deokjil.xyz/talk/">
+<link rel="icon" href="../images/logo.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="talk.css">
+<script>try{var t=localStorage.getItem('tk_theme');if(t)document.documentElement.dataset.theme=t;else if(matchMedia('(prefers-color-scheme: light)').matches)document.documentElement.dataset.theme='light'}catch(e){}</script>
+</head>
+<body>
+<div id="app"><div class="loading"><svg class="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="#3d84ff"/><path d="M16 22c0-4 3-7 7-7h18c4 0 7 3 7 7v13c0 4-3 7-7 7H30l-9 7v-7h0c-3 0-5-3-5-7z" fill="#fff"/><text x="32" y="35" text-anchor="middle" font-size="15" font-weight="900" fill="#3d84ff" font-family="sans-serif">덕</text></svg></div></div>
+<div id="scrim"></div>
+<script src="../js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="md.js"></script>
+<script src="app.js"></script>
+<script src="dialogs.js"></script>
+<script src="voice.js"></script>
+<script>TK.boot();</script>
+</body>
+</html>

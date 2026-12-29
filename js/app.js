@@ -381,6 +381,7 @@
         else content.innerHTML = `<h2 class="page-title">🎮 미니게임</h2><p class="hint">덕질역 승강장에서 잠깐 쉬어 가요. 누구나 플레이할 수 있고, <b>로그인한 회원</b>의 기록은 가입한 닉네임으로 랭킹에 올라가요.</p>
           <div class="gm-cards"><a class="gm-card" href="#/games/subway"><span class="gm-ic">🚇</span><b>지하철 운전 시뮬레이터</b><small>3호선 양재→수서 · ATC·DSD·PSD까지 실제처럼! 일시정지(P)·랭킹 지원</small></a><a class="gm-card" href="games/metro3d.html"><span class="gm-ic">🎥</span><b>지하철 운전 3D</b><small>Three.js 실사풍 — 실시간 그림자·PBR 재질·안개·반사광, 운전실/옆/앞/승강장 시점</small></a>${window.MetroGame ? window.MetroGame.cards() : ''}</div>`;
       }
+      else if (p === 'signup') { location.hash = '#/'; if (!isMember()) window.Member.open('signup'); return; }
       else if (p === 'me') { buildTree(''); setAddr('', '내 정보'); window.Member.page(content); }
       else if (window.Community && window.Community.handles(p)) { if (!['user', 'write', 'edit'].includes(p)) buildTree(p); await window.Community.route(p, a, b); }
       else if (p === 'market' && window.Market) { buildTree('market'); await window.Market.route(a, b); }
