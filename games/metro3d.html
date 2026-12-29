@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>덕질역 · 지하철 운전 3D</title>
+<meta name="description" content="Three.js로 만든 덕질역 지하철 운전 시뮬레이터 — 3호선 양재→수서, ATC·DSD·스크린도어·정위치 정차">
+<link rel="icon" href="../images/icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<!--
+  덕질역 지하철 운전 3D — 파일 하나로 돌아가요 (Three.js만 CDN에서 불러옴).
+  그래픽: PBR 재질(MeshStandardMaterial) · 실시간 그림자(PCFSoftShadowMap) · 안개(Fog) ·
+          환경광(HemisphereLight·AmbientLight) + 반사광(PMREM 환경 맵·전조등 SpotLight·터널 조명 PointLight) · 블룸
+  운전 규칙은 덕질역 '지하철 운전 시뮬레이터'(js/admin_games.js)와 같아요.
+-->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<style>
+  :root { --acc: #ef7c1c; --ink: #e9edf3; --dim: #93a0b4; --bad: #ff453a; --ok: #4cd964; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #05070a; color: var(--ink); font-family: Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hud { position: fixed; pointer-events: none; z-index: 5; }
+  #msg { top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: min(760px, 92vw); padding: 9px 16px; border-radius: 10px; background: rgba(8, 12, 18, .72); backdrop-filter: blur(6px); font-size: 15px; line-height: 1.45; text-align: center; border: 1px solid rgba(255, 255, 255, .08); transition: opacity .4s; }
+  #msg.bad { border-color: rgba(255, 69, 58, .6); color: #ffd6d3; }
+  #msg:empty { opacity: 0; }
+  #stat { top: max(12px, env(safe-area-inset-top)); right: 12px; font-size: 13px; text-align: right; line-height: 1.5; color: var(--dim); text-shadow: 0 1px 2px #000; }
+  #stat b { color: #ffd400; font-size: 16px; }
+  #ebBanner { top: 64px; left: 50%; transform: translateX(-50%); padding: 6px 18px; border-radius: 8px; background: rgba(229, 72, 77, .9); font-weight: 800; display: none; }
+  #topbar { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; z-index: 6; display: flex; gap: 6px; flex-wrap: wrap; }
+  .tb { pointer-events: auto; border: 1px solid rgba(255, 255, 255, .14); background: rgba(10, 14, 20, .7); color: var(--ink); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); text-decoration: none; }
+  .tb:hover { background: rgba(40, 50, 66, .85); }
+  .tb.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+  #pad { position: fixed; left: 0; right: 0; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 6; display: none; justify-content: space-between; padding: 0 8px; gap: 8px; pointer-events: none; }
+  #pad .grp { display: grid; gap: 6px; pointer-events: auto; }
+  #pad .l { grid-template-columns: repeat(2, 58px); }
+  #pad .r { grid-template-columns: repeat(3, 58px); }
+  #pad button { height: 46px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(14, 18, 26, .78); color: #fff; font: inherit; font-size: 12px; font-weight: 700; touch-action: manipulation; }
+  #pad button:active { background: #2a3446; }
+  #pad .pw { background: rgba(20, 90, 200, .75); } #pad .bk { background: rgba(160, 80, 10, .8); } #pad .eb { background: rgba(200, 40, 40, .85); }
+  body.touch #pad { display: flex; }
+  .ov { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(8, 12, 20, .6), rgba(2, 3, 6, .92)); padding: 16px; overflow: auto; }
+  .ov[hidden] { display: none; }
+  .card { width: min(720px, 100%); max-height: 100%; overflow: auto; background: rgba(16, 20, 28, .94); border: 1px solid rgba(255, 255, 255, .08); border-radius: 16px; padding: 22px 22px 18px; box-shadow: 0 24px 60px rgba(0, 0, 0, .5); }
+  .card h1 { margin: 0 0 4px; font-size: 24px; display: flex; align-items: center; gap: 10px; }
+  .card h1 .ln { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--acc); color: #fff; font-size: 17px; }
+  .card h3 { margin: 18px 0 8px; font-size: 15px; color: #cfd6e2; }
+  .card p, .card li { color: var(--dim); font-size: 14px; line-height: 1.6; }
+  .card ul { margin: 6px 0; padding-left: 18px; }
+  .card kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 5px; background: #273041; border: 1px solid #3a465c; color: #fff; font: 600 12px/1.5 inherit; text-align: center; }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .opt { position: relative; }
+  .opt input { position: absolute; opacity: 0; pointer-events: none; }
+  .opt span { display: block; padding: 9px 14px; border-radius: 10px; border: 1px solid #333d50; background: #151b26; cursor: pointer; font-size: 14px; }
+  .opt input:checked + span { border-color: var(--acc); background: rgba(239, 124, 28, .16); color: #fff; }
+  .go { margin-top: 18px; width: 100%; padding: 14px; border: 0; border-radius: 12px; background: var(--acc); color: #fff; font: 800 17px inherit; cursor: pointer; }
+  .go:disabled { opacity: .5; cursor: wait; }
+  .sub { display: flex; gap: 8px; margin-top: 10px; }
+  .sub a, .sub button { flex: 1; text-align: center; padding: 10px; border-radius: 10px; border: 1px solid #333d50; background: #151b26; color: var(--ink); text-decoration: none; font: inherit; font-size: 14px; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  td, th { padding: 6px 8px; border-bottom: 1px solid #262e3c; text-align: left; color: #c9d1dd; }
+  td.c, th.c { text-align: center; } small { color: var(--dim); }
+  .big { font-size: 30px; font-weight: 800; color: #ffd400; }
+  #err { color: #ffb4ad; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; z-index: 20; background: #05070a; font-size: 15px; color: var(--dim); }
+  @media (max-width: 600px) { #stat { font-size: 11px; top: 52px; } #msg { font-size: 13px; top: 96px; } .card { padding: 16px; } }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="loading">🚇 3D 노선을 까는 중…</div>
+<div id="topbar">
+  <a class="tb" href="../main.html#/games" title="덕질역 미니게임으로">← 덕질역</a>
+  <button class="tb" id="bView" title="시점 바꾸기 (1~4 / V)">🎥 운전실</button>
+  <button class="tb" id="bAuto" title="자동운전 (T)">🤖 자동</button>
+  <button class="tb" id="bPause" title="일시정지 (P)">⏸</button>
+  <button class="tb" id="bMute" title="소리 (M)">🔊</button>
+  <button class="tb" id="bFs" title="전체 화면 (F)">⛶</button>
+</div>
+<div id="msg" class="hud"></div>
+<div id="stat" class="hud"></div>
+<div id="ebBanner" class="hud">🛑 비상제동 (EB)</div>
+<div id="pad">
+  <div class="grp l">
+    <button data-k="ArrowLeft" data-hold="l">◀ 시선</button><button data-k="ArrowRight" data-hold="r">시선 ▶</button>
+    <button data-k="ArrowUp">↑ 전진</button><button data-k=" ">DSD</button>
+    <button data-k="o">🚪 문</button><button class="eb" data-k="Backspace">EB</button>
+  </div>
+  <div class="grp r" id="padR"></div>
+</div>
+
+<div class="ov" id="menu" hidden>
+  <div class="card">
+    <h1><span class="ln">3</span>지하철 운전 3D</h1>
+    <p>3호선 열차의 운전대를 잡아 봐요. ATC 속도 신호를 지키고, 승강장 <b>정위치</b>에 부드럽게 세운 뒤 문을 열고 닫고 출발하는 전 과정을 그대로! — 실시간 그림자·PBR 재질·안개·반사광으로 그린 3D 터널이에요.</p>
+    <h3>코스</h3>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="course" value="practice" checked><span>연습 · 도곡→대치→학여울</span></label>
+      <label class="opt"><input type="radio" name="course" value="full"><span>전체 · 양재→수서 (7구간)</span></label>
+    </div>
+    <h3>핸들</h3>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="type" value="one" checked><span>원핸들 (Q·A·Z)</span></label>
+      <label class="opt"><input type="radio" name="type" value="two"><span>투핸들 (A·Z / , .)</span></label>
+    </div>
+    <h3>그래픽</h3>
+    <div class="opts">
+      <label class="opt"><input type="radio" name="q" value="high"><span>고급 (그림자 2048 · 블룸)</span></label>
+      <label class="opt"><input type="radio" name="q" value="mid"><span>보통</span></label>
+      <label class="opt"><input type="radio" name="q" value="low"><span>가볍게 (휴대폰)</span></label>
+    </div>
+    <button class="go" id="goBtn">▶ 운전 시작</button>
+    <h3>조작</h3>
+    <ul>
+      <li><kbd>Space</kbd> DSD — 주행 중 20초 안에 한 번씩 눌러 줘요. 안 누르면 경보 뒤 비상제동</li>
+      <li><b>원핸들</b> <kbd>Q</kbd> 한 단계 올림(가속) · <kbd>A</kbd> 중립 쪽으로 · <kbd>Z</kbd> 한 칸 내림(제동 B1~B7)</li>
+      <li><b>투핸들</b> <kbd>A</kbd>/<kbd>Z</kbd> 역행 P 올림/내림 · <kbd>.</kbd>/<kbd>,</kbd> 제동 B 올림/내림</li>
+      <li><kbd>↑</kbd>/<kbd>↓</kbd> 전후진 제어기 (출발하려면 전진) · <kbd>←</kbd>/<kbd>→</kbd> 누르는 동안 시선 돌리기</li>
+      <li><kbd>O</kbd> 출입문 열기/닫기 · <kbd>Backspace</kbd> 비상제동 · <kbd>1</kbd>~<kbd>4</kbd>/<kbd>V</kbd> 시점 · <kbd>T</kbd> 자동운전 · <kbd>P</kbd> 일시정지 · <kbd>M</kbd> 소리 · <kbd>F</kbd> 전체 화면</li>
+      <li>제한속도를 넘으면 <b>ATC가 자동 제동</b>(−15점). 급한 가감속·정차 충격은 승차감 감점, 정위치 ±0.5m면 만점!</li>
+    </ul>
+    <h3>🏆 내 최고 기록 (이 기기)</h3>
+    <div id="best"></div>
+    <p id="err"></p>
+  </div>
+</div>
+
+<div class="ov" id="result" hidden><div class="card" id="resCard"></div></div>
+
+<script type="module">
+/* ================= 노선 자료 (덕질역 운전 시뮬레이터와 같음: 3호선 양재→수서, 게임용 근사값) ================= */
+const LINE = [
+  { n: '양재', e: 'Yangjae', side: 1 }, { n: '매봉', e: 'Maebong', side: -1 }, { n: '도곡', e: 'Dogok', side: 1 }, { n: '대치', e: 'Daechi', side: -1 },
+  { n: '학여울', e: 'Hangnyeoul', side: 1 }, { n: '대청', e: 'Daecheong', side: -1 }, { n: '일원', e: 'Irwon', side: 1 }, { n: '수서', e: 'Suseo', side: -1 }];
+const SECS = [   // 길이(m), 곡선 [시작, 끝, 제한 km/h], 기울기 [시작, 끝, %]
+  { len: 1500, curves: [[420, 760, 60]], grade: [[0, 300, -1.5], [300, 1100, 0.4], [1100, 1500, 1.8]] },
+  { len: 1050, curves: [[300, 600, 50]], grade: [[0, 350, -2.0], [350, 800, 0.3], [800, 1050, 2.0]] },
+  { len: 1250, curves: [[500, 900, 60]], grade: [[0, 300, -1.8], [300, 950, 0], [950, 1250, 1.6]] },
+  { len: 1200, curves: [[250, 520, 45], [800, 1000, 60]], grade: [[0, 350, -1.6], [350, 900, 0.2], [900, 1200, 1.7]] },
+  { len: 1400, curves: [[600, 980, 60]], grade: [[0, 300, -2.0], [300, 1100, 0], [1100, 1400, 2.0]] },
+  { len: 1350, curves: [[200, 450, 50], [900, 1200, 60]], grade: [[0, 300, -1.5], [300, 1050, 0.3], [1050, 1350, 1.5]] },
+  { len: 1700, curves: [[700, 1100, 60]], grade: [[0, 350, -2.2], [350, 1300, 0], [1300, 1700, 2.0]] }];
+const COURSES = { practice: { name: '연습 (도곡→대치→학여울)', from: 2, to: 4 }, full: { name: '전체 (양재→수서)', from: 0, to: 7 } };
+const ST = [0]; SECS.forEach(x => ST.push(ST[ST.length - 1] + x.len));          // 역 정위치(노선 거리 m)
+const PW = [0, .28, .52, .72, .85];                 // 역행 P1~P4 가속 (m/s²)
+const brakeA = n => .1 + .145 * (n - 1);            // 제동 B1~B7
+const EBA = 1.25, ATCA = .95;
+const ORANGE = 0xef7c1c;
+
+/* ================= 크기 (m) ================= */
+const RT = .32;          // 레일 윗면
+const PT = 1.45;         // 승강장 윗면
+const EYE = 2.55;        // 운전실 눈높이
+const TW = 3.55, TC = 4.9;          // 터널 벽(가운데에서), 천장
+const SC = 5.7, PWD = 9.6;          // 역 천장, 승강장 안쪽 끝(벽)
+const PSD = 1.9;                     // 스크린도어 줄
+const ZB = 215, ZF = 25;            // 역 구역: 정위치 뒤 215m ~ 앞 25m
+
+const $ = s => document.querySelector(s);
+const isTouch = matchMedia('(pointer: coarse)').matches;
+if (isTouch) document.body.classList.add('touch');
+
+let THREE, EffectComposer, RenderPass, UnrealBloomPass, OutputPass;
+try {
+  THREE = await import('three');
+  ({ EffectComposer } = await import('three/addons/postprocessing/EffectComposer.js'));
+  ({ RenderPass } = await import('three/addons/postprocessing/RenderPass.js'));
+  ({ UnrealBloomPass } = await import('three/addons/postprocessing/UnrealBloomPass.js'));
+  ({ OutputPass } = await import('three/addons/postprocessing/OutputPass.js'));
+} catch (e) {
+  $('#loading').innerHTML = '<div style="text-align:center;padding:20px">Three.js를 불러오지 못했어요 😢<br><small>인터넷 연결을 확인하고 새로고침해 줘요. (cdn.jsdelivr.net)</small><br><br><a class="tb" href="../main.html#/games">← 덕질역으로</a></div>';
+  throw e;
+}
+try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
+
+/* ================= 선로 모양: 곡선 구간을 실제로 휘게 (1m 간격 표) ================= */
+const D0 = -500, DN = ST[7] + 500, N = DN - D0 + 2;
+const PX = new Float64Array(N), PZ = new Float64Array(N), PTH = new Float64Array(N);
+function curv(d) {
+  let j = 0; while (j < 6 && d >= ST[j + 1]) j++;
+  if (d < 0 || d >= ST[7]) return 0;
+  const sec = SECS[j], u = d - ST[j];
+  for (let ci = 0; ci < sec.curves.length; ci++) {
+    const [a, b, lim] = sec.curves[ci], a2 = Math.max(a, 40), b2 = Math.min(b, sec.len - 240);
+    if (u >= a2 && u <= b2) {
+      const R = lim >= 60 ? 430 : lim >= 50 ? 330 : 270, f = Math.min(1, (u - a2) / 35, (b2 - u) / 35);
+      return ((j + ci) % 2 ? -1 : 1) * f / R;
+    }
+  }
+  return 0;
+}
+{ let x = 0, z = 0, th = 0; for (let i = 0; i < N; i++) { PX[i] = x; PZ[i] = z; PTH[i] = th; const d = D0 + i; th += curv(d); x += Math.sin(th); z -= Math.cos(th); } }
+const FR = { x: 0, z: 0, th: 0 };
+function frame(d, o = FR) {
+  let f = d - D0; if (f < 0) f = 0; if (f > N - 2) f = N - 2;
+  const i = f | 0, t = f - i;
+  o.x = PX[i] + (PX[i + 1] - PX[i]) * t; o.z = PZ[i] + (PZ[i + 1] - PZ[i]) * t; o.th = PTH[i] + (PTH[i + 1] - PTH[i]) * t; return o;
+}
+// 노선 거리 d, 가로 lat(오른쪽 +), 높이 h → 월드 좌표
+function wpos(d, lat, h, v = new THREE.Vector3()) { const f = frame(d); return v.set(f.x + Math.cos(f.th) * lat, h, f.z + Math.sin(f.th) * lat); }
+const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+function mtx(d, lat, h, sx = 1, sy = 1, sz = 1, yaw = 0, m = new THREE.Matrix4()) {
+  const f = frame(d); _v.set(f.x + Math.cos(f.th) * lat, h, f.z + Math.sin(f.th) * lat);
+  _e.set(0, -f.th + yaw, 0); _q.setFromEuler(_e); _s.set(sx, sy, sz); return m.compose(_v, _q, _s);
+}
+
+/* ================= 렌더러 · 장면 ================= */
+const canvas = $('#gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = .95;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;      // 부드러운 실시간 그림자
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x06080c);
+scene.fog = new THREE.Fog(0x080a0f, 18, 230);           // 터널 안 먼지·안개
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, .05, 700);
+scene.add(camera);
+
+/* 반사용 환경 맵: 어두운 터널 + 줄 조명을 PMREM으로 구워서 금속·유리·광택 바닥에 비침 */
+{
+  const env = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer);
+  const room = new THREE.Mesh(new THREE.BoxGeometry(14, 7, 60), new THREE.MeshBasicMaterial({ color: 0x14181f, side: THREE.BackSide }));
+  env.add(room);
+  const bar = new THREE.MeshBasicMaterial({ color: 0xfff2d8 }); bar.color.multiplyScalar(6);
+  for (let i = -5; i <= 5; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(.4, .1, 3), bar); m.position.set(i % 2 ? 2.4 : -2.4, 3.3, i * 5); env.add(m); }
+  const floorGlow = new THREE.Mesh(new THREE.BoxGeometry(14, .05, 60), new THREE.MeshBasicMaterial({ color: 0x2a2520 })); floorGlow.position.y = -3.4; env.add(floorGlow);
+  scene.environment = pm.fromScene(env, .04).texture;
+  scene.environmentIntensity = .55;
+  pm.dispose();
+}
+/* 환경광 */
+const hemi = new THREE.HemisphereLight(0xb8c8e0, 0x2a2018, .22); scene.add(hemi);
+const amb = new THREE.AmbientLight(0x404858, .12); scene.add(amb);
+
+/* ================= 재질 (모두 PBR: MeshStandardMaterial) ================= */
+const rnd = (() => { let a = 1234567; return () => ((a = (a * 1664525 + 1013904223) >>> 0) / 4294967296); })();
+function cv(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); draw(g, w, h); return c; }
+function tex(c, { srgb = true, rep = [1, 1] } = {}) {
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t;
+}
+function noise(g, w, h, base, amp, cell = 8, fine = 14) {
+  const sm = cv(Math.ceil(w / cell), Math.ceil(h / cell), (q, a, b) => { const d = q.createImageData(a, b); for (let i = 0; i < d.data.length; i += 4) { const v = base + (rnd() - .5) * amp; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } q.putImageData(d, 0, 0); });
+  g.imageSmoothingEnabled = true; g.drawImage(sm, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h); for (let i = 0; i < d.data.length; i += 4) { const n = (rnd() - .5) * fine; d.data[i] += n; d.data[i + 1] += n; d.data[i + 2] += n; } g.putImageData(d, 0, 0);
+}
+function tint(g, w, h, col, op = 'multiply') { g.globalCompositeOperation = op; g.fillStyle = col; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; }
+// 높이(밝기) 그림 → 노멀 맵
+function normalFrom(c, k = 2.5) {
+  const w = c.width, h = c.height, src = c.getContext('2d').getImageData(0, 0, w, h).data;
+  return cv(w, h, g => { const d = g.createImageData(w, h); const H = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dx = (H(x + 1, y) - H(x - 1, y)) * k, dy = (H(x, y + 1) - H(x, y - 1)) * k, l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
+      d.data[i] = (-dx / l * .5 + .5) * 255; d.data[i + 1] = (dy / l * .5 + .5) * 255; d.data[i + 2] = (1 / l * .5 + .5) * 255; d.data[i + 3] = 255; }
+    g.putImageData(d, 0, 0); });
+}
+const rep = (t, u, v) => { const c = t.clone(); c.repeat.set(u, v); c.needsUpdate = true; return c; };
+
+// 콘크리트 (터널 벽): 패널 이음매·얼룩
+const concC = cv(512, 512, (g, w, h) => { noise(g, w, h, 128, 70, 16, 26); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 0, 5, h); g.fillRect(0, h * .55, w, 3);
+  for (let i = 0; i < 14; i++) { const x = rnd() * w, gr = g.createLinearGradient(x, 0, x, h); gr.addColorStop(0, 'rgba(40,30,20,0)'); gr.addColorStop(.4, 'rgba(40,30,20,.18)'); gr.addColorStop(1, 'rgba(40,30,20,0)'); g.fillStyle = gr; g.fillRect(x, 0, 6 + rnd() * 20, h); } });
+const concN = tex(normalFrom(concC, 3), { srgb: false });
+const concT = tex(cv(512, 512, (g, w, h) => { g.drawImage(concC, 0, 0); tint(g, w, h, '#8d8f93'); }));
+const concR = tex(cv(512, 512, (g, w, h) => { g.drawImage(concC, 0, 0); g.globalAlpha = .55; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); }), { srgb: false });
+const matConc = new THREE.MeshStandardMaterial({ map: concT, normalMap: concN, normalScale: new THREE.Vector2(.45, .45), roughnessMap: concR, roughness: 1, metalness: 0, envMapIntensity: .5 });
+const matBed = new THREE.MeshStandardMaterial({ map: rep(concT, 2, 1), normalMap: rep(concN, 2, 1), color: 0x5a5650, roughness: .92 });
+const matDark = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: .8, metalness: .2 });
+const matSleeper = new THREE.MeshStandardMaterial({ map: rep(concT, .5, .2), color: 0xb5b1aa, roughness: .9, normalMap: rep(concN, .5, .2) });
+const matRail = new THREE.MeshStandardMaterial({ color: 0x8e9297, metalness: 1, roughness: .28, envMapIntensity: 1.4 });
+const matRailWeb = new THREE.MeshStandardMaterial({ color: 0x4a3a30, metalness: .6, roughness: .8 });
+const matCopper = new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 1, roughness: .35 });
+const matSteel = new THREE.MeshStandardMaterial({ color: 0xb9bec5, metalness: .92, roughness: .3 });
+const matCable = new THREE.MeshStandardMaterial({ color: 0x111316, roughness: .55, metalness: .1 });
+const matLamp = new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xfff1d6, emissiveIntensity: 3.2, roughness: .4 });
+const matLampS = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 1.7, roughness: .3 });
+// 역 벽 타일
+const tileC = cv(512, 512, (g, w, h) => { const n = 8, sz = w / n; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = 228 + (rnd() - .5) * 18; g.fillStyle = `rgb(${v},${v - 4},${v - 12})`; g.fillRect(x * sz, y * sz, sz, sz); }
+  g.fillStyle = '#8a8780'; for (let i = 0; i <= n; i++) { g.fillRect(i * sz - 2, 0, 4, h); g.fillRect(0, i * sz - 2, w, 4); } });
+const tileH = cv(512, 512, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#000'; const sz = w / 8; for (let i = 0; i <= 8; i++) { g.fillRect(i * sz - 3, 0, 6, h); g.fillRect(0, i * sz - 3, w, 6); } });
+const tileT = tex(tileC), tileN = tex(normalFrom(tileH, 4), { srgb: false });
+// 승강장 바닥 화강석
+const granC = cv(512, 512, (g, w, h) => { noise(g, w, h, 150, 40, 4, 60); tint(g, w, h, '#c9c3ba'); for (let i = 0; i < 2600; i++) { g.fillStyle = rnd() < .5 ? 'rgba(30,30,34,.55)' : 'rgba(255,255,255,.35)'; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 3); }
+  g.fillStyle = 'rgba(60,60,60,.6)'; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h); });
+const granT = tex(granC), granN = tex(normalFrom(cv(512, 512, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#000'; g.fillRect(0, 0, w, 4); g.fillRect(0, 0, 4, h); }), 3), { srgb: false });
+const ceilC = cv(256, 256, (g, w, h) => { noise(g, w, h, 200, 20, 8, 10); tint(g, w, h, '#d6d9dd'); g.fillStyle = '#7b8087'; g.fillRect(0, 0, w, 4); g.fillRect(0, 0, 4, h); });
+const ceilT = tex(ceilC);
+const yellowC = cv(128, 128, (g, w, h) => { g.fillStyle = '#e8b400'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 8; y < h; y += 16) for (let x = 8; x < w; x += 16) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); } });
+const matYellow = new THREE.MeshStandardMaterial({ map: tex(yellowC), roughness: .6 });
+const matGlass = new THREE.MeshStandardMaterial({ color: 0x9fc4d6, transparent: true, opacity: .2, roughness: .04, metalness: .1, envMapIntensity: 2.2, depthWrite: false });
+const matFrame = new THREE.MeshStandardMaterial({ color: 0xc4c8ce, metalness: .9, roughness: .25 });
+const matHeader = new THREE.MeshStandardMaterial({ color: 0x2c3038, metalness: .6, roughness: .4 });
+const matPlatFace = new THREE.MeshStandardMaterial({ map: rep(concT, 1, 1), color: 0x6e6a64, roughness: .9 });
+const matTile = new THREE.MeshStandardMaterial({ map: tileT, normalMap: tileN, roughness: .25, metalness: 0, envMapIntensity: .9 });
+const matGran = new THREE.MeshStandardMaterial({ map: granT, normalMap: granN, roughness: .22, metalness: 0, envMapIntensity: 1.1 });
+const matCeil = new THREE.MeshStandardMaterial({ map: ceilT, roughness: .55, metalness: .35 });
+const matOrange = new THREE.MeshStandardMaterial({ color: ORANGE, roughness: .35, metalness: .1 });
+const matCol = new THREE.MeshStandardMaterial({ map: rep(tileT, 1, 3), normalMap: rep(tileN, 1, 3), color: 0xd8dde3, roughness: .2, envMapIntensity: 1 });
+
+/* 글씨 판 (역 이름·표지) — 캔버스 그림을 발광 재질로 */
+const FONT = "Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+const signCache = new Map();
+function signMat(key, w, h, draw, glow = .9) {
+  if (signCache.has(key)) return signCache.get(key);
+  const c = cv(w, h, draw), t = tex(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: glow, roughness: .35, metalness: .1 });
+  signCache.set(key, m); return m;
+}
+const nameSign = i => signMat('st' + i, 1024, 256, (g, w, h) => {
+  g.fillStyle = '#f7f8fa'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b2433'; g.fillRect(0, h - 58, w, 58);
+  g.fillStyle = '#' + ORANGE.toString(16); g.beginPath(); g.arc(110, 100, 62, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.font = `800 78px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('3', 110, 104);
+  g.fillStyle = '#121822'; g.font = `800 112px ${FONT}`; g.fillText(LINE[i].n, w / 2 + 40, 92); g.font = `600 36px ${FONT}`; g.fillStyle = '#5a6577'; g.fillText(LINE[i].e, w / 2 + 40, 160);
+  g.fillStyle = '#e6ebf2'; g.font = `700 30px ${FONT}`;
+  if (i > 0) { g.textAlign = 'left'; g.fillText('◀ ' + LINE[i - 1].n, 24, h - 29); }
+  if (i < 7) { g.textAlign = 'right'; g.fillText(LINE[i + 1].n + ' ▶', w - 24, h - 29); }
+}, .75);
+const limSign = v => signMat('lim' + v, 256, 256, (g, w, h) => { g.fillStyle = '#20242b'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.beginPath(); g.arc(128, 128, 116, 0, 7); g.fill(); g.lineWidth = 22; g.strokeStyle = '#d8302f'; g.beginPath(); g.arc(128, 128, 104, 0, 7); g.stroke();
+  g.fillStyle = '#111'; g.font = `800 ${v >= 100 ? 84 : 104}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(v, 128, 136); }, .5);
+const distSign = v => signMat('dist' + v, 256, 160, (g, w, h) => { g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#111'; g.lineWidth = 10; g.strokeRect(5, 5, w - 10, h - 10); g.fillStyle = '#111'; g.font = `800 88px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(v, w / 2, h / 2 + 4); }, .6);
+const stopSign = signMat('stop', 256, 320, (g, w, h) => { g.fillStyle = '#ffd400'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.fillRect(0, 0, w, 90); g.fillStyle = '#ffd400'; g.font = `800 64px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('정지', w / 2, 48); g.fillStyle = '#111'; g.font = `900 150px ${FONT}`; g.fillText('10', w / 2, 200); g.font = `700 40px ${FONT}`; g.fillText('량', w / 2, 290); }, .32);
+const exitSign = signMat('exit', 512, 128, (g, w, h) => { g.fillStyle = '#ffcc00'; g.fillRect(0, 0, w, h); g.fillStyle = '#111'; g.font = `800 58px ${FONT}`; g.textBaseline = 'middle'; g.fillText('🚶 나가는 곳 Exit', 28, h / 2 + 2); }, 1.1);
+const ADS = [['덕질역', 'deokjil.xyz · 버스·철도 덕후 커뮤니티', '#0052a4', '#4ea1ff'], ['철도 사진 공모전', '이번 달 주제: 터널 속 불빛', '#1d2b1f', '#3fa564'], ['3호선 타고 떠나요', '대화 ↔ 오금 · 오늘도 안전 운행', '#3a1e08', '#ef7c1c'], ['역 스탬프 랠리', '554개 역 도장 모으기 · 덕질역', '#2b1440', '#9b59b6']];
+const adSign = i => signMat('ad' + i, 768, 384, (g, w, h) => { const [t, s, c1, c2] = ADS[i % ADS.length], gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(255,255,255,.08)'; for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(w * (.6 + k * .08), h * .5, 60 + k * 40, 0, 7); g.fill(); }
+  g.fillStyle = '#fff'; g.font = `800 76px ${FONT}`; g.fillText(t, 40, 150); g.font = `500 32px ${FONT}`; g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(s, 42, 220); g.strokeStyle = '#d0d4da'; g.lineWidth = 14; g.strokeRect(0, 0, w, h); }, 1.4);
+
+/* ================= 장면 만들기 ================= */
+let world = null;     // 코스마다 새로
+const lightFix = [];  // 조명 자리 {d, lat, h, k}
+function instanced(geo, mat, mats, { cast = true, recv = true } = {}) {
+  const m = new THREE.InstancedMesh(geo, mat, mats.length); mats.forEach((x, i) => m.setMatrixAt(i, x));
+  m.castShadow = cast; m.receiveShadow = recv; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); m.frustumCulled = false; return m;
+}
+function plane(w, h, mat) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.receiveShadow = true; return m; }
+function box(w, h, d, mat, cast = true) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.castShadow = cast; m.receiveShadow = true; return m; }
+
+function build(course) {
+  if (world) { scene.remove(world.root); world.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+  lightFix.length = 0;
+  const c = COURSES[course], root = new THREE.Group(); scene.add(root);
+  const A = ST[c.from] - 280, B = ST[c.to] + 160;
+  const stations = []; for (let i = c.from; i <= c.to; i++) stations.push(i);
+  const inSt = d => stations.some(i => d > ST[i] - ZB && d < ST[i] + ZF);
+  const L = 4, M = { bed: [], wl: [], wr: [], ceil: [], walk: [], tray: [], lamp: [], sl: [], rl: [], rr: [], cat: [], drain: [] };
+  for (let d = A; d < B; d += L) {
+    const dc = d + L / 2;
+    M.bed.push(mtx(dc, 0, -.15, 1, 1, 1)); M.cat.push(mtx(dc, -.25, 4.62));
+    if (!inSt(dc)) {
+      M.wl.push(mtx(dc, -TW - .15, TC / 2)); M.wr.push(mtx(dc, TW + .15, TC / 2)); M.ceil.push(mtx(dc, 0, TC + .15));
+      M.walk.push(mtx(dc, -TW + .45, .45)); M.tray.push(mtx(dc, TW - .12, 2.0)); M.tray.push(mtx(dc, TW - .12, 2.35)); M.drain.push(mtx(dc, TW - .5, .02));
+    }
+  }
+  for (let d = A; d < B; d += .6) M.sl.push(mtx(d, 0, .08));
+  for (let d = A; d < B; d += 3) { M.rl.push(mtx(d + 1.5, -.7175, .24)); M.rr.push(mtx(d + 1.5, .7175, .24)); }
+  for (let d = Math.ceil(A / 20) * 20; d < B; d += 20) if (!inSt(d)) { M.lamp.push(mtx(d, TW - .08, 3.35)); lightFix.push({ d, lat: TW - .5, h: 3.3, k: 0 }); }
+  const G = {
+    bed: new THREE.BoxGeometry(2 * TW + .6, .3, L + .05), wall: new THREE.BoxGeometry(.3, TC, L + .06), ceil: new THREE.BoxGeometry(2 * TW + .6, .3, L + .06),
+    walk: new THREE.BoxGeometry(.9, .9, L + .05), tray: new THREE.BoxGeometry(.18, .1, L + .05), lamp: new THREE.BoxGeometry(.14, .16, 1.3),
+    sl: new THREE.BoxGeometry(2.4, .16, .24), rail: new THREE.BoxGeometry(.075, .16, 3.02), cat: new THREE.BoxGeometry(.1, .1, L + .05), drain: new THREE.BoxGeometry(.35, .05, L + .05) };
+  root.add(instanced(G.bed, matBed, M.bed, { cast: false }));
+  root.add(instanced(G.wall, matConc, M.wl)); root.add(instanced(G.wall, matConc, M.wr)); root.add(instanced(G.ceil, matConc, M.ceil));
+  root.add(instanced(G.walk, matBed, M.walk)); root.add(instanced(G.tray, matCable, M.tray)); root.add(instanced(G.drain, matDark, M.drain, { cast: false }));
+  root.add(instanced(G.lamp, matLamp, M.lamp, { cast: false }));
+  root.add(instanced(G.sl, matSleeper, M.sl));
+  root.add(instanced(G.rail, matRail, M.rl)); root.add(instanced(G.rail, matRail, M.rr));
+  root.add(instanced(G.cat, matCopper, M.cat));
+  // 곡선 제한 표지
+  for (let j = c.from; j < c.to; j++) SECS[j].curves.forEach(cu => { const m = plane(.8, .8, limSign(cu[2])); m.position.copy(wpos(ST[j] + cu[0] - 40, -TW + .32, 2.3)); m.rotation.y = -frame(ST[j] + cu[0] - 40).th; root.add(m); });
+  // 역
+  const stG = {}; world = { root, course, stations: {} };
+  stations.forEach(i => { world.stations[i] = buildStation(i, root); });
+}
+
+function buildStation(i, root) {
+  const P = ST[i], s = LINE[i].side, f = frame(P), g = new THREE.Group();
+  g.position.set(f.x, 0, f.z); g.rotation.y = -f.th; root.add(g);
+  const len = ZB + ZF, zc = (ZB - ZF) / 2;    // 지역 좌표: z = -(d - P)
+  const at = (o, lat, y, z) => { o.position.set(lat * s, y, z); g.add(o); return o; };
+  // 반대편 벽 (선로 쪽)
+  const ow = at(box(.3, SC, len, new THREE.MeshStandardMaterial({ map: rep(tileT, len / 2.2, SC / 2.2), normalMap: rep(tileN, len / 2.2, SC / 2.2), roughness: .25, envMapIntensity: .9 }), false), -TW - .15, SC / 2, zc);
+  at(box(.06, .32, len, matOrange, false), -TW + .03, 2.75, zc);
+  at(box(.06, .9, len, new THREE.MeshStandardMaterial({ color: 0x3a3f48, roughness: .5 }), false), -TW + .03, .45, zc);
+  // 승강장
+  const pf = at(box(PWD - 1.62, PT, len, new THREE.MeshStandardMaterial({ map: rep(granT, (PWD - 1.62) / 1.2, len / 1.2), normalMap: rep(granN, (PWD - 1.62) / 1.2, len / 1.2), roughness: .22, envMapIntensity: 1.1 }), false), (PWD + 1.62) / 2, PT / 2, zc);
+  at(box(.06, PT - .05, len, matPlatFace, false), 1.6, (PT - .05) / 2, zc);
+  at(box(.5, .012, len - 4, matYellow, false), 2.45, PT + .006, zc);
+  // 뒷벽
+  at(box(.3, SC - PT, len, new THREE.MeshStandardMaterial({ map: rep(tileT, len / 2.2, (SC - PT) / 2.2), normalMap: rep(tileN, len / 2.2, (SC - PT) / 2.2), roughness: .25, envMapIntensity: .9 }), false), PWD + .15, PT + (SC - PT) / 2, zc);
+  at(box(.06, .32, len, matOrange, false), PWD - .03, PT + 2.4, zc);
+  // 천장
+  const cw = PWD + TW + .3;
+  at(box(cw, .2, len, new THREE.MeshStandardMaterial({ map: rep(ceilT, cw / 1.2, len / 1.2), roughness: .55, metalness: .35 }), false), (PWD - TW) / 2, SC + .1, zc);
+  // 끝 벽 (터널 입구 둘레)
+  [ZB, -ZF].forEach(z => { at(box(PWD - 1.6 + .3, SC, .4, matConc), (PWD + 1.6) / 2 + .15, SC / 2, z); at(box(TW * 2 + .3, SC - TC, .4, matConc), 0, TC + (SC - TC) / 2, z); });
+  // 천장 등 줄 + 진짜 조명 자리
+  const lampM = [];
+  for (let z = -ZF + 3; z < ZB - 3; z += 6) { [3.2, 6.9].forEach(lat => { const m = new THREE.Matrix4().makeTranslation(lat * s, SC - .04, z); lampM.push(m); }); }
+  g.add(instanced(new THREE.BoxGeometry(.25, .06, 5), matLampS, lampM, { cast: false, recv: false }));
+  for (let z = 0; z < ZB; z += 26) lightFix.push({ d: P - z, lat: 4.2 * s, h: SC - .3, k: 1 });
+  [-1.2].forEach(lat => { for (let z = -ZF + 4; z < ZB; z += 13) { const m = at(box(.12, .1, 1.3, matLampS, false), lat, SC - .05, z); } });
+  // 기둥
+  const colM = []; for (let z = -ZF + 8; z < ZB - 4; z += 12) colM.push(new THREE.Matrix4().makeTranslation(5.6 * s, PT + (SC - PT) / 2, z));
+  g.add(instanced(new THREE.BoxGeometry(.7, SC - PT, .7), matCol, colM));
+  // 역 이름판: 반대편 벽·뒷벽·기둥 사이에 매단 것
+  const nm = nameSign(i);
+  for (let z = 10; z < ZB - 10; z += 32) {
+    const a = at(plane(3.2, .8, nm), -TW + .02, 3.4, z); a.rotation.y = Math.PI / 2 * s;
+    const b = at(plane(2.8, .7, nm), PWD - .02, PT + 2.9, z + 16); b.rotation.y = -Math.PI / 2 * s;
+  }
+  for (let z = 4; z < ZB; z += 48) { const h1 = at(box(.05, .55, 2.2, matHeader), 4.2, SC - .7, z); const sg = at(plane(2.2, .55, nm), 4.2 + .03 * s, SC - .7, z); sg.rotation.y = Math.PI / 2 * s; const sg2 = at(plane(2.2, .55, nm), 4.2 - .03 * s, SC - .7, z); sg2.rotation.y = -Math.PI / 2 * s; }
+  // 광고판 (반대편 벽)
+  for (let k = 0, z = 22; z < ZB - 20; z += 32, k++) { const ad = at(plane(3.6, 1.8, adSign(i + k)), -TW + .03, 2.0, z); ad.rotation.y = Math.PI / 2 * s; }
+  for (let z = 60; z < ZB; z += 80) { const ex = at(plane(2, .5, exitSign), PWD - .03, PT + 3.4, z); ex.rotation.y = -Math.PI / 2 * s; }
+  // 스크린도어: 문 40개(5m 간격) + 고정 유리 + 머리 상자
+  const DOORS = []; for (let k = 0; k < 40; k++) DOORS.push(3.2 + k * 5);
+  const hdr = at(box(.35, .55, 200, matHeader), PSD, PT + 2.45, 100.6);
+  const led = at(box(.02, .1, 200, new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x45d0ff, emissiveIntensity: 1.2 }), false), PSD - .18, PT + 2.25, 100.6);
+  const fixG = [], posts = [];
+  for (let k = 0; k <= 40; k++) { const a = k === 0 ? .6 : DOORS[k - 1] + .95, b = k === 40 ? 200.8 : DOORS[k] - .95; if (b - a > .1) fixG.push(new THREE.Matrix4().compose(new THREE.Vector3(PSD * s, PT + 1.1, (a + b) / 2), new THREE.Quaternion(), new THREE.Vector3(1, 1, b - a))); }
+  DOORS.forEach(z => { [-1, 1].forEach(e => posts.push(new THREE.Matrix4().makeTranslation(PSD * s, PT + 1.1, z + e * .97))); });
+  g.add(instanced(new THREE.BoxGeometry(.04, 2.1, 1), matGlass, fixG, { cast: false, recv: false }));
+  g.add(instanced(new THREE.BoxGeometry(.12, 2.2, .08), matFrame, posts));
+  const leafG = new THREE.BoxGeometry(.05, 2.05, .9);
+  const leaves = new THREE.InstancedMesh(leafG, matGlass, 80); leaves.frustumCulled = false;
+  const leafF = new THREE.InstancedMesh(new THREE.BoxGeometry(.07, 2.08, .05), matFrame, 80); leafF.frustumCulled = false; leafF.castShadow = true;
+  g.add(leaves); g.add(leafF);
+  const setDoors = (o) => { const m = new THREE.Matrix4(); let n = 0; DOORS.forEach(z => [-1, 1].forEach(e => { const zz = z + e * (.47 + o * .92); m.makeTranslation((PSD + .05) * s, PT + 1.09, zz); leaves.setMatrixAt(n, m); m.makeTranslation((PSD + .05) * s, PT + 1.09, zz - e * .44); leafF.setMatrixAt(n, m); n++; })); leaves.instanceMatrix.needsUpdate = true; leafF.instanceMatrix.needsUpdate = true; };
+  setDoors(0);
+  // 정지 위치 표지·거리 표
+  const ss = at(plane(.5, .62, stopSign), PSD - .2, PT + 2.45, -2.2); ss.rotation.y = 0;
+  [100, 50, 25].forEach(v => { const m = at(plane(.55, .34, distSign(v)), -TW + .05, 2.9, v - 1.5); m.rotation.y = Math.PI / 2 * s; m.rotation.y = 0; m.position.x = -s * (TW - .4); });
+  // 승객
+  const pax = 46, body = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.2, .78, 4, 10), new THREE.MeshStandardMaterial({ roughness: .8 }), pax);
+  const head = new THREE.InstancedMesh(new THREE.SphereGeometry(.115, 14, 10), new THREE.MeshStandardMaterial({ roughness: .6 }), pax);
+  const legs = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.09, .62, 3, 6), new THREE.MeshStandardMaterial({ roughness: .85, color: 0xffffff }), pax * 2);
+  const CL = [0xe5484d, 0x3182f6, 0xf5a623, 0x2fb344, 0x9b59b6, 0xdddddd, 0x22262e, 0x6b4f3a, 0x8a9bb0, 0xf2f2f2], SK = [0xf1c9a5, 0xe0ac86, 0xc68e64, 0xf5d5b8], PN = [0x1e2430, 0x2e3a52, 0x3b3b3b, 0x5a4a3a, 0x1a1a1a];
+  const m4 = new THREE.Matrix4(), col = new THREE.Color(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
+  const people = [];
+  for (let k = 0; k < pax; k++) {
+    const nearDoor = rnd() < .6, z = nearDoor ? DOORS[(rnd() * 38 | 0) + 1] + (rnd() - .5) * 1.4 : 4 + rnd() * 190, lat = nearDoor ? 2.6 + rnd() * 1.2 : 2.8 + rnd() * 5.8, hs = .9 + rnd() * .2, yaw = nearDoor ? (s > 0 ? -Math.PI / 2 : Math.PI / 2) + (rnd() - .5) * .6 : rnd() * 6.28;
+    people.push({ lat, z, hs, yaw, ph: rnd() * 6 });
+    q.setFromEuler(new THREE.Euler(0, yaw, 0)); sc.set(1, hs, 1);
+    ps.set(lat * s, PT + .78 * hs + .3, z); m4.compose(ps, q, sc); body.setMatrixAt(k, m4); body.setColorAt(k, col.setHex(CL[k % CL.length]));
+    ps.set(lat * s, PT + 1.52 * hs + .08, z); m4.compose(ps, q, new THREE.Vector3(1, 1.08, 1)); head.setMatrixAt(k, m4); head.setColorAt(k, col.setHex(SK[k % SK.length]));
+    const pc = PN[k % PN.length];
+    [-1, 1].forEach((e, j) => { const off = new THREE.Vector3(e * .1, 0, 0).applyQuaternion(q); ps.set(lat * s + off.x, PT + .42 * hs, z + off.z); m4.compose(ps, q, sc); legs.setMatrixAt(k * 2 + j, m4); legs.setColorAt(k * 2 + j, col.setHex(pc)); });
+  }
+  [body, head, legs].forEach(m => { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; g.add(m); });
+  return { g, setDoors, P, s, open: 0 };
+}
+
+/* ================= 우리 열차 (바깥 시점용, 10량) ================= */
+const train = new THREE.Group(); scene.add(train);
+const matBody = new THREE.MeshStandardMaterial({ color: 0xc8ccd1, metalness: .88, roughness: .3, envMapIntensity: 1.3 });
+const matRoof = new THREE.MeshStandardMaterial({ color: 0x7b8087, metalness: .7, roughness: .5 });
+const matWin = new THREE.MeshStandardMaterial({ color: 0x1a2430, emissive: 0xffe8c0, emissiveIntensity: .16, roughness: .05, metalness: .3, envMapIntensity: 1.6 });
+const matUnder = new THREE.MeshStandardMaterial({ color: 0x1c1e22, metalness: .4, roughness: .8 });
+const matHead = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e0, emissiveIntensity: 6 });
+const matTail = new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff2010, emissiveIntensity: 3 });
+const destSign = signMat('dest', 512, 128, (g, w, h) => { g.fillStyle = '#050505'; g.fillRect(0, 0, w, h); g.fillStyle = '#ff9a2a'; g.font = `800 76px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('3 수서 Suseo', w / 2, h / 2 + 4); }, 2.2);
+const cars = [];
+for (let c = 0; c < 10; c++) {
+  const g = new THREE.Group(), add = (o, x, y, z) => { o.position.set(x, y, z); g.add(o); return o; };
+  add(box(3.1, 3.1, 19.4, matBody), 0, 2.55, 0);
+  add(box(2.7, .16, 19.2, matRoof), 0, 4.18, 0);
+  add(box(2.6, .55, 16.5, matUnder), 0, .82, 0);
+  [-6.8, 6.8].forEach(z => { add(box(2.3, .5, 2.6, matUnder), 0, .5, z); });
+  [-1, 1].forEach(e => {
+    add(box(.02, .75, 17.6, matWin, false), e * 1.56, 3.05, 0);
+    add(box(.02, .2, 19.3, matOrange, false), e * 1.565, 2.05, 0);
+    [-7.5, -2.5, 2.5, 7.5].forEach(z => add(box(.025, 1.95, 1.3, matRoof, false), e * 1.56, 2.1, z));
+  });
+  if (c === 0) {
+    add(box(2.7, 1.05, .05, matWin, false), 0, 3.05, -9.72);
+    add(box(2.9, .2, .06, matOrange, false), 0, 2.05, -9.72);
+    add(plane(1.6, .4, destSign), 0, 3.85, -9.74).rotation.y = Math.PI;
+    [-1, 1].forEach(e => { add(box(.32, .16, .06, matHead, false), e * 1.05, 1.7, -9.73); add(box(.16, .1, .06, matTail, false), e * 1.05, 1.45, -9.73); });
+  }
+  if (c === 9) [-1, 1].forEach(e => add(box(.28, .14, .06, matTail, false), e * 1.05, 1.6, 9.73));
+  train.add(g); cars.push(g);
+}
+
+/* ================= 운전실 (카메라에 붙음) ================= */
+const cab = new THREE.Group(); camera.add(cab);
+const dashC = document.createElement('canvas'); dashC.width = 1024; dashC.height = 400;
+const dashT = new THREE.CanvasTexture(dashC); dashT.colorSpace = THREE.SRGBColorSpace; dashT.anisotropy = 8;
+const matDash = new THREE.MeshStandardMaterial({ map: dashT, emissiveMap: dashT, emissive: 0xffffff, emissiveIntensity: .95, roughness: .35, metalness: .05 });
+const matCab = new THREE.MeshStandardMaterial({ color: 0x2a2e35, roughness: .65, metalness: .25 });
+const matCabLight = new THREE.MeshStandardMaterial({ color: 0x3a3f47, roughness: .45, metalness: .5 });
+let dashMesh, frameParts = [];
+function layoutCab() {
+  cab.clear(); frameParts = [];
+  const asp = camera.aspect, vh = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), z = -1, hw = vh * asp;
+  const dw = Math.min(1.05, hw * (asp < 1 ? 1.92 : 1.5)), dh = dw * 400 / 1024, lift = document.body.classList.contains('touch') ? vh * .44 : 0;
+  const console0 = box(hw * 2.4, .6, .8, matCab, false); console0.position.set(0, -vh - .26 + lift, z + .12); console0.rotation.x = -.18; cab.add(console0);
+  dashMesh = new THREE.Mesh(new THREE.PlaneGeometry(dw, dh), matDash); dashMesh.position.set(0, -vh + dh * .5 + .03 + lift, z + .02); dashMesh.rotation.x = -.18; cab.add(dashMesh);
+  const bez = box(dw + .05, dh + .05, .02, matCabLight, false); bez.position.copy(dashMesh.position); bez.rotation.copy(dashMesh.rotation); bez.translateZ(-.015); cab.add(bez);
+  // 창틀 기둥·위 테두리
+  [-1, 1].forEach(e => { const p = box(.16, vh * 3, .1, matCab, false); p.position.set(e * (hw * 1.03 + .02), 0, z); p.rotation.z = e * .06; cab.add(p); frameParts.push(p); });
+  const top = box(hw * 2.4, .16, .1, matCab, false); top.position.set(0, vh * .98, z); cab.add(top);
+  // 마스콘 손잡이 (모양만)
+  const mh = new THREE.Group(); mh.position.set(-dw * .62, -vh + .02, z + .25);
+  const knob = box(.05, .14, .05, matCabLight, false); knob.position.y = .07; mh.add(knob); const grip = box(.12, .035, .035, new THREE.MeshStandardMaterial({ color: 0x111111, roughness: .4 }), false); grip.position.y = .15; mh.add(grip);
+  cab.add(mh); cab.userData.mh = mh;
+}
+// 전조등 (그림자) + 역 위 조명 (그림자)
+const head = new THREE.SpotLight(0xfff4e0, 260, 220, .36, .55, 1.6); head.castShadow = true; head.shadow.bias = -.0004; head.shadow.normalBias = .02; head.shadow.camera.near = .6; head.shadow.camera.far = 140;
+scene.add(head); scene.add(head.target);
+const stKey = new THREE.SpotLight(0xf3f6ff, 0, 60, .95, .8, 1.3); stKey.castShadow = true; stKey.shadow.bias = -.0005; stKey.shadow.normalBias = .03; stKey.shadow.camera.near = .5; stKey.shadow.camera.far = 40;
+scene.add(stKey); scene.add(stKey.target);
+// 터널 조명 풀 (가까운 조명 자리에 옮겨 가며)
+const NP = 8, pool = [];
+for (let k = 0; k < NP; k++) { const l = new THREE.PointLight(0xffeccc, 0, 0, 2); scene.add(l); pool.push(l); }
+
+/* ================= 품질 ================= */
+let composer = null, bloom = null, quality = localStorage.getItem('deokjil_m3d_q') || (isTouch ? 'low' : 'high');
+function applyQuality() {
+  const pr = quality === 'high' ? Math.min(devicePixelRatio, 2) : quality === 'mid' ? Math.min(devicePixelRatio, 1.5) : 1;
+  renderer.setPixelRatio(pr);
+  const sz = quality === 'high' ? 2048 : quality === 'mid' ? 1024 : 512;
+  [head, stKey].forEach(l => { l.shadow.mapSize.set(sz, sz); if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; } });
+  stKey.castShadow = quality !== 'low';
+  if (quality !== 'low') {
+    composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
+    bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), quality === 'high' ? .42 : .32, .5, .9); composer.addPass(bloom); composer.addPass(new OutputPass());
+  } else composer = null;
+  resize();
+}
+function resize() {
+  const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.fov = w < h ? 78 : 62; camera.updateProjectionMatrix(); renderer.setSize(w, h, false);
+  if (composer) composer.setSize(w, h); layoutCab();
+}
+addEventListener('resize', resize);
+
+/* ================= 소리 (WebAudio로 직접 만듦) ================= */
+const audio = { ctx: null, mute: localStorage.getItem('deokjil_m3d_mute') === '1', n: {}, clickAcc: 0, prevNotch: 0, atcT: 0, beepT: 0, prevDoors: 0 };
+function AU() {
+  if (audio.ctx) return audio.ctx;
+  try {
+    const c = audio.ctx = new (window.AudioContext || window.webkitAudioContext)(), m = audio.master = c.createGain(); m.gain.value = 0; m.connect(c.destination);
+    const nb = audio.nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), dd = nb.getChannelData(0); for (let i = 0; i < dd.length; i++) dd[i] = Math.random() * 2 - 1;
+    const loopN = (type, f, q = 1) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(m); s.start(); return { fl, g }; };
+    audio.n.rumble = loopN('lowpass', 160); audio.n.wind = loopN('bandpass', 500, .6); audio.n.squeal = loopN('bandpass', 3200, 18); audio.n.slide = loopN('bandpass', 900, 2);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1800; const mg = c.createGain(); mg.gain.value = 0; lp.connect(mg); mg.connect(m);
+    const o1 = c.createOscillator(), o2 = c.createOscillator(); o1.type = 'sawtooth'; o2.type = 'square'; o1.connect(lp); o2.connect(lp); o1.start(); o2.start(); audio.n.motor = { o1, o2, g: mg };
+    const hum = c.createOscillator(), hg = c.createGain(); hum.frequency.value = 58; hg.gain.value = 0; hum.connect(hg); hg.connect(m); hum.start(); audio.n.hum = { g: hg };
+  } catch (e) { audio.ctx = null; }
+  return audio.ctx;
+}
+function tone(f, d, type = 'sine', vol = .12, delay = 0) { const c = AU(); if (!c) return; const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + delay; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g); g.connect(audio.master); o.start(t); o.stop(t + d + .05); }
+function burst(type, f, d, vol) { const c = AU(); if (!c || !audio.nb) return; const s = c.createBufferSource(); s.buffer = audio.nb; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; const g = c.createGain(), t = c.currentTime; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(fl); fl.connect(g); g.connect(audio.master); s.start(t); s.stop(t + d + .05); }
+const beep = (f, d) => tone(f, d, 'square', .06);
+const chime3 = () => { tone(784, .45, 'sine', .12); tone(988, .45, 'sine', .12, .3); tone(1319, .8, 'sine', .12, .6); };
+function audioUpdate(dt) {
+  const c = audio.ctx; if (!c || !audio.n.motor) return; const T = c.currentTime, set = (p, v, tc = .08) => p.setTargetAtTime(v, T, tc), r = audio.n;
+  const live = !!s && !s.over && !document.hidden && !paused, v = live ? s.v : 0, run = live && s.phase === 'run';
+  set(audio.master.gain, audio.mute ? 0 : .8, .05);
+  set(r.rumble.g.gain, live ? Math.min(.3, v / 22 * .3) : 0); set(r.rumble.fl.frequency, 120 + v * 20);
+  set(r.wind.g.gain, live ? Math.min(.22, Math.pow(v / 22, 1.4) * .26) : 0); set(r.wind.fl.frequency, 450 + v * 45);
+  const pf = run && s.notch > 0 && s.rev === 1 && !s.eb && !s.atc ? PW[s.notch] / .85 : 0, bf = run && s.notch < 0 && v > 2.5 ? -s.notch / 7 : 0, mf = 160 + v * 42;
+  set(r.motor.o1.frequency, mf, .06); set(r.motor.o2.frequency, mf * 1.012, .06); set(r.motor.g.gain, (pf * .05 + bf * .03) * Math.min(1, v / 1.5 + .25), .12);
+  set(r.hum.g.gain, live ? .018 : 0);
+  const braking = run && (s.notch < 0 || s.atc || s.eb), lvl = live ? (s.eb ? 1 : s.atc ? .8 : -s.notch / 7) : 0;
+  set(r.squeal.g.gain, braking && v > .3 && v < 5.5 ? Math.min(.11, lvl * .12 * (1 - v / 5.5)) : 0, .05);
+  set(r.slide.g.gain, live && s.doors !== s.doorCmd ? .05 : 0, .1);
+  if (live) {
+    audio.clickAcc += v * dt; if (audio.clickAcc >= 12.5) { audio.clickAcc -= 12.5; burst('bandpass', 700, .06, Math.min(.16, .04 + v / 22 * .12)); setTimeout(() => burst('bandpass', 650, .06, .08), 90); }
+    if (s.notch > audio.prevNotch && s.notch <= 0) burst('highpass', 2500, .5, .1); else if (s.notch < audio.prevNotch && s.notch < 0) burst('highpass', 3000, .22, .06); audio.prevNotch = s.notch;
+    if (s.atc) { audio.atcT -= dt; if (audio.atcT <= 0) { tone(1300, .15, 'square', .06); audio.atcT = .45; } } else audio.atcT = 0;
+    if (s.doorCmd === 0 && s.doors > .02) { audio.beepT -= dt; if (audio.beepT <= 0) { tone(2100, .14, 'square', .05); audio.beepT = .5; } } else audio.beepT = 0;
+    if (audio.prevDoors > 0 && s.doors === 0 && s.doorCmd === 0) burst('lowpass', 260, .25, .2);
+    audio.prevDoors = s.doors;
+  }
+}
+
+/* ================= 운전 규칙 (덕질역 시뮬레이터와 같음) ================= */
+let s = null, paused = false, view = 1;
+const say = (m, bad) => { if (!s) return; s.msg = m; s.msgT = 6; const el = $('#msg'); el.textContent = m; el.classList.toggle('bad', !!bad); };
+const sync = () => { s.notch = s.type === 'one' ? s.L : (s.bn > 0 ? -s.bn : s.pn); };
+const neutral = () => { s.L = 0; s.pn = 0; s.bn = 0; sync(); };
+const holdBrake = () => { s.L = -3; s.pn = 0; s.bn = 4; sync(); };
+const cutPower = () => { if (s.type === 'one') s.L = Math.min(s.L, 0); else s.pn = 0; sync(); };
+const triggerEB = why => { s.eb = true; neutral(); s.ebN++; s.score -= 20; s.log.push({ k: why + ' — 비상제동(EB)', p: -20 }); say('🛑 ' + why + ' — 비상제동! (−20점)', true); beep(300, .5); };
+const secOf = () => SECS[Math.min(s.idx, 6)];
+const xOf = () => s.D - ST[s.idx];
+const remOf0 = () => !s ? 999 : s.phase === 'dwell' ? 0 : ST[s.idx + 1] - s.D;
+const remOf = () => ST[s.idx + 1] - s.D;
+const zoneLimit = x => { const c = secOf().curves.find(c => x >= c[0] && x < c[1]); let l = c ? c[2] : 80; if (x < 150) l = Math.min(l, 40); return l; };
+const atcLimit = x => { const rem = secOf().len - x; let l = zoneLimit(x); const pat = Math.floor(Math.sqrt(2 * .75 * Math.max(rem - 8, 0)) * 3.6 / 5) * 5; return Math.min(l, Math.max(10, pat)); };
+const gradeAt = x => { const g = secOf().grade.find(g => x >= g[0] && x < g[1]); return g ? g[2] : 0; };
+
+function start(course, type) {
+  const c = COURSES[course];
+  build(course);
+  s = { course, type, idx: c.from, end: c.to, D: ST[c.from], v: 0, a: 0, notch: 0, L: -2, pn: 0, bn: 4, rev: 0, dsd: 0, look: 0, eb: false, atc: false, doors: 0, doorCmd: 0, phase: 'dwell', first: true, t: 0, dwellT: 99, openT: 0, arrErr: 0,
+    score: 0, comfort: 100, log: [], msg: '', msgT: 0, lastA: 0, over: false, ann: -1, atcN: 0, ebN: 0, auto: false, autoUsed: false, autoT: 0, total: 0, lim: 40, sway: 0 };
+  paused = false; updBtns(); sync();
+  $('#menu').hidden = true; $('#result').hidden = true;
+  say(`${LINE[s.idx].n}역 출발 준비 — 전후진 제어기를 전진(↑)으로, 브레이크를 풀고 가속해요. 주행 중엔 DSD(Space)를 눌러 줘요.`);
+  setPad();
+}
+const setNotch = n => { if (s.type === 'one') s.L = n; else if (n > 0) { s.pn = n; s.bn = 0; } else { s.pn = 0; s.bn = -n; } sync(); };
+function autoDrive(dt) {
+  if (s.eb || s.over) return;
+  s.autoT -= dt; s.rev = 1;
+  if (s.phase === 'dwell') {
+    if (s.v > 0) return;
+    if (s.first) { if (s.autoT <= 0) setNotch(2); return; }
+    if (s.doors === 0 && s.doorCmd === 0 && s.dwellT > 1.5 && s.dwellT < 8) door();
+    else if (s.doors === 1 && s.doorCmd === 1 && s.openT >= 10) door();
+    else if (s.doors === 0 && s.doorCmd === 0 && s.dwellT >= 19.5 && s.autoT <= 0) setNotch(2);
+    return;
+  }
+  if (s.dsd > 8) s.dsd = 0;
+  if (s.autoT > 0) return; s.autoT = .35;
+  const rem = remOf(), kmh = s.v * 3.6, lim = atcLimit(xOf());
+  const stopV = Math.sqrt(2 * .5 * Math.max(rem - 1.5, 0)) * 3.6, tv = Math.max(0, Math.min(lim - 6, stopV * .92)), diff = kmh - tv;
+  let n;
+  if (rem < 60 && kmh < 14) n = kmh > 3 ? -2 : rem > 2.5 ? -1 : -2;
+  else if (diff < -6) n = s.notch > 0 ? Math.min(4, s.notch) : 3;
+  else if (diff < -2) n = 1; else if (diff < 2) n = 0; else if (diff < 6) n = -2; else if (diff < 12) n = -4; else n = -6;
+  if (kmh < 1 && rem < 60) n = -4;
+  if (s.phase === 'run' && s.t < 2 && s.v < .5) n = 3;
+  setNotch(n);
+}
+function sim(dt) {
+  s.t += dt; s.total += dt; s.msgT -= dt; if (s.msgT <= 0 && s.msg) { s.msg = ''; $('#msg').textContent = ''; }
+  if (s.auto) autoDrive(dt);
+  if (s.doors !== s.doorCmd) { s.doors += Math.sign(s.doorCmd - s.doors) * dt / 3; if (Math.abs(s.doors - s.doorCmd) < .02) s.doors = s.doorCmd; }
+  if (s.phase === 'dwell') {
+    s.dwellT += dt; if (s.doors === 1) s.openT += dt;
+    if (s.notch > 0 && s.rev !== 1) { say('전후진 제어기를 전진(↑)으로 놓아야 출발해요!', true); cutPower(); }
+    else if (s.notch > 0) {
+      if (s.doors > 0 || s.doorCmd > 0) { say('출입문이 열려 있어 출발할 수 없어요! (O로 닫기)', true); cutPower(); }
+      else {
+        if (!s.first && s.dwellT < 18) { const p = Math.round(18 - s.dwellT); s.score -= p; s.log.push({ k: '조기출발', p: -p }); say(`조기 출발 ${p}초 (−${p}점)`, true); }
+        s.phase = 'run'; s.dsd = 0; s.first = false; s.t = 0; s.ann = -1; say(`${LINE[s.idx].n} → ${LINE[s.idx + 1].n}  출발! 제시 ${Math.round(secOf().len / 13)}초`);
+      }
+    } else cutPower();
+    s.dsd = 0; s.v = 0; s.a = 0; return;
+  }
+  const x = xOf(), rem = remOf(), g = gradeAt(x), lim = atcLimit(x), kmh = s.v * 3.6; s.lim = lim;
+  if (!s.atc && kmh > lim + 1.5) { s.atc = true; s.atcN++; s.score -= 15; s.log.push({ k: 'ATC 자동제동', p: -15 }); say(`⚠ ATC 속도 초과 — 자동 제동! (제한 ${lim})`, true); }
+  if (s.atc && kmh <= lim - 3) s.atc = false;
+  let cmd;
+  if (s.eb) cmd = -EBA; else if (s.atc) cmd = -ATCA; else if (s.notch > 0 && s.rev === 1) cmd = PW[s.notch] * Math.min(1, 10 / Math.max(s.v, 10)); else if (s.notch < 0) cmd = -brakeA(-s.notch); else cmd = 0;
+  const res = s.v > .05 ? (.012 + .00022 * s.v * s.v) : 0;
+  let tgt = cmd - res - 9.81 * g / 100; if (s.v < .03 && cmd <= 0) tgt = Math.max(tgt, 0);
+  const tau = (s.eb || s.atc) ? .35 : (cmd < 0 ? .7 : .6), prevA = s.a; s.a += (tgt - s.a) * Math.min(1, dt / tau);
+  const jerk = Math.abs(s.a - prevA) / dt; if (s.v > 1 && jerk > 1.3) s.comfort = Math.max(0, s.comfort - (jerk - 1.3) * dt * 8);
+  if (s.v < 1.5 && s.v > .03) s.lastA = s.a;
+  s.v += s.a * dt; if (s.v < 0) { s.v = 0; s.a = 0; } if (s.v > 24) s.v = 24;
+  s.D += s.v * dt; if (s.v < .03 && cmd <= 0) s.v = 0;
+  if (s.v > .5) { s.dsd += dt; if (s.dsd > 20 && Math.floor(s.dsd * 2) !== Math.floor((s.dsd - dt) * 2)) beep(880, .12); if (s.dsd > 26 && !s.eb) triggerEB('DSD 미조작'); } else if (s.v === 0) s.dsd = 0;
+  if (s.ann !== s.idx && rem < 420) { s.ann = s.idx; chime3(); const nx = LINE[s.idx + 1]; say(`📢 이번 역은 ${nx.n}, ${nx.n}역입니다. 내리실 문은 ${nx.side > 0 ? '오른쪽' : '왼쪽'}입니다.`); }
+  if (x > secOf().len + 4 && !s.eb) s.atc = true;
+  if (s.v === 0 && s.t > 3) { if (rem < 45 || x > secOf().len) arrive(rem); else if (s.eb) { s.eb = false; holdBrake(); } }
+  if (s.eb && s.v === 0) { s.eb = false; holdBrake(); }
+}
+function arrive(rem) {
+  const sec = secOf(), err = rem, ae = Math.abs(err), late = s.t - Math.round(sec.len / 13);
+  const p = ae <= .5 ? 100 : ae <= 1 ? 90 : ae <= 2 ? 75 : ae <= 3 ? 60 : ae <= 5 ? 35 : ae <= 10 ? 15 : 0;
+  const shock = Math.abs(s.lastA) > .45 ? -10 : 0, tp = late <= 5 ? 20 : late <= 15 ? 10 : -Math.min(30, Math.round(late / 2));
+  s.score += p + shock + tp;
+  const nx = LINE[s.idx + 1].n;
+  s.log.push({ k: `${nx} 정차 (${err >= 0 ? ae.toFixed(1) + 'm 앞' : ae.toFixed(1) + 'm 지나침'})`, p: p + shock + tp, d: `위치 ${p}${shock ? ' · 정차충격 ' + shock : ''} · 시간 ${tp >= 0 ? '+' : ''}${tp} (${late >= 0 ? '+' : ''}${Math.round(late)}초)` });
+  say(`🚉 ${nx} 정차! 오차 ${ae.toFixed(1)}m — 위치 ${p}점${shock ? ' · 정차 충격 ' + shock : ''} · 시간 ${tp >= 0 ? '+' : ''}${tp}점. [O] 문 열기`);
+  s.arrErr = rem; s.idx++; s.phase = 'dwell'; s.dwellT = 0; s.openT = 0; s.t = 0; holdBrake(); s.dsd = 0; s.atc = false; s.doorCmd = 0;
+  if (s.idx >= s.end) { s.over = true; setTimeout(finish, 1800); }
+}
+function bestList() { try { return JSON.parse(localStorage.getItem('deokjil_m3d_best') || '[]'); } catch (e) { return []; } }
+function finish() {
+  const base = Math.round(s.score), cm = Math.round(s.comfort / 2), tot = base + cm;
+  const per = tot / ((s.end - COURSES[s.course].from) * 120), rk = per > .85 ? 'S 🏆 특급 기관사' : per > .7 ? 'A 우수 기관사' : per > .5 ? 'B 숙련 기관사' : per > .3 ? 'C 견습 기관사' : 'D 연습이 필요해요';
+  let rankTxt = '🤖 자동운전을 써서 기록엔 안 남겼어요.';
+  if (!s.autoUsed) { const l = bestList(); l.push({ c: s.course, t: s.type, sc: tot, g: rk[0], at: Date.now() }); l.sort((a, b) => b.sc - a.sc); localStorage.setItem('deokjil_m3d_best', JSON.stringify(l.slice(0, 30))); const pos = l.filter(x => x.c === s.course && x.t === s.type).findIndex(x => x.sc === tot) + 1; rankTxt = `이 기기 ${COURSES[s.course].name} · ${s.type === 'one' ? '원핸들' : '투핸들'} 기록 중 <b>${pos}위</b>`; }
+  $('#resCard').innerHTML = `<h1>🏁 운행 종료!</h1><p><span class="big">${tot}점</span> &nbsp;${rk}</p><p>운전 ${base} + 승차감 ${cm} · ATC 제동 ${s.atcN}번 · 비상제동 ${s.ebN}번 · 운행 ${Math.round(s.total)}초</p><p>${rankTxt}</p>
+    <table><thead><tr><th>항목</th><th class="c">점수</th></tr></thead><tbody>${s.log.map(l => `<tr><td>${l.k}${l.d ? `<br><small>${l.d}</small>` : ''}</td><td class="c">${l.p}</td></tr>`).join('') || '<tr><td colspan="2">기록 없음</td></tr>'}<tr><td>승차감 (급한 가감속·충격 반영)</td><td class="c">${cm}</td></tr></tbody></table>
+    <div class="sub"><button id="again">🔁 다시 운전</button><button id="toMenu">메뉴로</button><a href="../main.html#/games">덕질역 미니게임</a></div>`;
+  $('#result').hidden = false;
+  $('#again').onclick = () => start(s.course, s.type); $('#toMenu').onclick = showMenu;
+}
+function showMenu() {
+  $('#result').hidden = true; $('#menu').hidden = false; paused = false;
+  const l = bestList();
+  $('#best').innerHTML = l.length ? `<table><thead><tr><th>코스</th><th>핸들</th><th class="c">점수</th><th class="c">등급</th><th>날짜</th></tr></thead><tbody>${l.slice(0, 8).map(x => `<tr><td>${COURSES[x.c].name}</td><td>${x.t === 'one' ? '원핸들' : '투핸들'}</td><td class="c">${x.sc}</td><td class="c">${x.g}</td><td><small>${new Date(x.at).toLocaleDateString('ko-KR')}</small></td></tr>`).join('')}</tbody></table>` : '<p>아직 기록이 없어요. 첫 기록의 주인공이 되어 봐요!</p>';
+  const q = document.querySelector(`input[name=q][value=${quality}]`); if (q) q.checked = true;
+}
+
+/* ================= 조작 ================= */
+const held = { l: 0, r: 0 };
+const ok = () => s && !s.over && !s.eb && !paused && !s.auto;
+const act = {
+  q: () => { if (ok() && s.type === 'one') { s.L = Math.min(4, s.L + 1); sync(); } },
+  a: () => { if (!ok()) return; if (s.type === 'two') s.pn = Math.min(4, s.pn + 1); else if (s.L > 0) s.L -= 1; else if (s.L < 0) s.L += 1; sync(); },
+  z: () => { if (!ok()) return; if (s.type === 'one') s.L = Math.max(-7, s.L - 1); else s.pn = Math.max(0, s.pn - 1); sync(); },
+  brk: () => { if (ok() && s.type === 'two') { s.bn = Math.min(7, s.bn + 1); sync(); } },
+  rel: () => { if (ok() && s.type === 'two') { s.bn = Math.max(0, s.bn - 1); sync(); } },
+  fwd: () => { if (s && !s.over && !paused) s.rev = Math.min(1, s.rev + 1); },
+  bwd: () => { if (s && !s.over && !paused) { s.rev = Math.max(-1, s.rev - 1); if (s.rev === -1) say('후진 운전은 지원하지 않아요. 전진(↑)으로 놓아 줘요.', true); } },
+  dsd: () => { if (s && !s.over && !paused) s.dsd = 0; },
+  eb: () => { if (s && !paused && s.phase === 'run' && !s.eb) triggerEB('수동'); }
+};
+function door() {
+  if (!s || paused || s.phase !== 'dwell' || s.v > 0) return;
+  if (s.doorCmd === 0 && s.doors === 0) { s.doorCmd = 1; s.openT = 0; say('출입문을 엽니다.'); tone(880, .5, 'sine', .15); tone(660, .6, 'sine', .15, .35); }
+  else if (s.doorCmd === 1 && s.doors === 1) { if (s.openT < 8) return say('승객이 타고 내리는 중이에요. 조금만 기다려 줘요.', true); s.doorCmd = 0; say('출입문을 닫습니다. 문이 닫히면 출발해요.'); tone(660, .5, 'sine', .15); tone(880, .6, 'sine', .15, .35); }
+}
+const VIEWS = ['운전실', '옆에서', '앞에서', '승강장'];
+function setView(v) { view = v; $('#bView').textContent = '🎥 ' + VIEWS[v - 1]; }
+function togglePause() { if (!s || s.over) return; paused = !paused; updBtns(); say(paused ? '⏸ 일시정지 — P로 계속' : '▶ 계속 운전'); }
+function toggleAuto() { if (!s || s.over) return; s.auto = !s.auto; if (s.auto) { s.autoUsed = true; s.autoT = 1; } updBtns(); say(s.auto ? '🤖 자동운전 — 랭킹 기록엔 안 남아요.' : '🙋 수동 운전으로 돌아왔어요.'); }
+function toggleMute() { audio.mute = !audio.mute; localStorage.setItem('deokjil_m3d_mute', audio.mute ? '1' : '0'); updBtns(); }
+function fs() { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) {} }
+function updBtns() { $('#bAuto').classList.toggle('on', !!(s && s.auto)); $('#bPause').textContent = paused ? '▶' : '⏸'; $('#bMute').textContent = audio.mute ? '🔇' : '🔊'; }
+function key(e, up) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Backspace'].includes(k)) e.preventDefault();
+  if (k === 'ArrowLeft') { held.l = up ? 0 : 1; return; } if (k === 'ArrowRight') { held.r = up ? 0 : 1; return; }
+  if (up) return;
+  AU(); if (audio.ctx && audio.ctx.state === 'suspended') audio.ctx.resume();
+  if (k === 'Escape' && s && !s.over) { paused = true; updBtns(); showMenu(); return; }
+  if (!s) return;
+  if (k === 'q') act.q(); else if (k === 'a') act.a(); else if (k === 'z') act.z(); else if (k === ',') act.rel(); else if (k === '.') act.brk();
+  else if (k === 'ArrowUp') act.fwd(); else if (k === 'ArrowDown') act.bwd(); else if (k === ' ') act.dsd(); else if (k === 'Backspace') act.eb(); else if (k === 'o') door();
+  else if (/^[1-4]$/.test(k)) setView(+k); else if (k === 'v') setView(view % 4 + 1); else if (k === 'p') togglePause(); else if (k === 't') toggleAuto(); else if (k === 'f') fs(); else if (k === 'm') toggleMute();
+}
+addEventListener('keydown', e => key(e, false)); addEventListener('keyup', e => key(e, true));
+$('#bView').onclick = () => setView(view % 4 + 1); $('#bAuto').onclick = toggleAuto; $('#bPause').onclick = togglePause; $('#bMute').onclick = () => { AU(); toggleMute(); }; $('#bFs').onclick = fs;
+function setPad() {
+  const one = !s || s.type === 'one';
+  $('#padR').innerHTML = one ? '<button class="pw" data-k="q">가속 Q</button><button data-k="a">중립쪽 A</button><button class="bk" data-k="z">제동 Z</button>'
+    : '<button class="pw" data-k="a">P+ A</button><button data-k="z">P− Z</button><button data-k="v">🎥</button><button class="bk" data-k=".">B+ .</button><button data-k=",">B− ,</button><button data-k="p">⏸</button>';
+}
+$('#pad').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); const k = b.dataset.k; key({ key: k, preventDefault() {} }, false); if (b.dataset.hold) { const up = () => { held[b.dataset.hold] = 0; removeEventListener('pointerup', up); removeEventListener('pointercancel', up); }; addEventListener('pointerup', up); addEventListener('pointercancel', up); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && s && !s.over && !paused) { paused = true; updBtns(); } });
+$('#goBtn').onclick = () => {
+  AU(); if (audio.ctx && audio.ctx.state === 'suspended') audio.ctx.resume();
+  const q = document.querySelector('input[name=q]:checked').value; if (q !== quality) { quality = q; localStorage.setItem('deokjil_m3d_q', q); applyQuality(); }
+  start(document.querySelector('input[name=course]:checked').value, document.querySelector('input[name=type]:checked').value);
+};
+
+/* ================= 계기판 (운전실 화면, 캔버스 → 발광 텍스처) ================= */
+function drawDash() {
+  const g = dashC.getContext('2d'), W = 1024, H = 400; g.clearRect(0, 0, W, H);
+  g.fillStyle = '#07090d'; g.fillRect(0, 0, W, H); g.strokeStyle = '#2a3240'; g.lineWidth = 6; g.strokeRect(3, 3, W - 6, H - 6);
+  if (!s) return;
+  const kmh = s.v * 3.6, lim = s.phase === 'run' ? s.lim : 0;
+  // 속도계
+  const cx = 200, cy = 220, R = 160, a0 = Math.PI * .75, a1 = Math.PI * 2.25, ang = v => a0 + (a1 - a0) * Math.min(v, 100) / 100;
+  g.lineWidth = 10; g.strokeStyle = '#1d2430'; g.beginPath(); g.arc(cx, cy, R, a0, a1); g.stroke();
+  if (lim) { g.strokeStyle = s.atc ? '#ff453a' : '#2fd15a'; g.beginPath(); g.arc(cx, cy, R, a0, ang(lim)); g.stroke(); }
+  g.fillStyle = '#9aa6bd'; g.font = `600 20px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let v = 0; v <= 100; v += 10) { const a = ang(v), c = Math.cos(a), sn = Math.sin(a); g.strokeStyle = '#c9d2e0'; g.lineWidth = v % 20 ? 2 : 4; g.beginPath(); g.moveTo(cx + c * (R - 18), cy + sn * (R - 18)); g.lineTo(cx + c * (R - 4), cy + sn * (R - 4)); g.stroke(); if (v % 20 === 0) g.fillText(v, cx + c * (R - 40), cy + sn * (R - 40)); }
+  if (lim) { const a = ang(lim); g.fillStyle = s.atc ? '#ff453a' : '#2fd15a'; g.beginPath(); g.moveTo(cx + Math.cos(a) * (R + 14), cy + Math.sin(a) * (R + 14)); g.lineTo(cx + Math.cos(a - .06) * (R + 34), cy + Math.sin(a - .06) * (R + 34)); g.lineTo(cx + Math.cos(a + .06) * (R + 34), cy + Math.sin(a + .06) * (R + 34)); g.fill(); }
+  const na = ang(kmh); g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.beginPath(); g.moveTo(cx - Math.cos(na) * 20, cy - Math.sin(na) * 20); g.lineTo(cx + Math.cos(na) * (R - 26), cy + Math.sin(na) * (R - 26)); g.stroke();
+  g.fillStyle = '#e8edf5'; g.beginPath(); g.arc(cx, cy, 12, 0, 7); g.fill();
+  g.font = `800 58px ${FONT}`; g.fillStyle = '#fff'; g.fillText(kmh.toFixed(0), cx, cy + 78); g.font = `500 18px ${FONT}`; g.fillStyle = '#7f8aa0'; g.fillText('km/h', cx, cy + 116);
+  // ATC 신호
+  g.fillStyle = '#0d1118'; g.fillRect(392, 30, 180, 150); g.strokeStyle = '#273042'; g.lineWidth = 3; g.strokeRect(392, 30, 180, 150);
+  g.fillStyle = '#9aa6bd'; g.font = `600 20px ${FONT}`; g.fillText('ATC', 482, 52);
+  g.fillStyle = s.atc ? '#ff453a' : lim ? '#4cd964' : '#5b6578'; g.font = `800 72px ${FONT}`; g.fillText(lim || '정지', 482, 112);
+  g.font = `600 18px ${FONT}`; g.fillStyle = s.atc ? '#ff453a' : '#7f8aa0'; g.fillText(s.atc ? 'ATC 제동 중' : 'km/h', 482, 160);
+  // 노치
+  const notches = ['P4', 'P3', 'P2', 'P1', 'N', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'EB'], cur = s.eb ? 12 : 4 - s.notch;
+  notches.forEach((t, i) => { const x = 392 + (i % 7) * 26, y = 200 + Math.floor(i / 7) * 46, on = i === cur; g.fillStyle = on ? (i < 4 ? '#3182f6' : i === 4 ? '#e8edf5' : i === 12 ? '#ff453a' : '#f5a623') : '#1a212c'; g.fillRect(x, y, 23, 38); g.fillStyle = on ? '#000' : '#6c778b'; g.font = `700 13px ${FONT}`; g.fillText(t, x + 11.5, y + 19); });
+  g.fillStyle = '#9aa6bd'; g.font = `600 16px ${FONT}`; g.textAlign = 'left'; g.fillText(s.type === 'one' ? '원핸들' : '투핸들', 392, 312);
+  // 전후진
+  ['F', 'N', 'R'].forEach((t, i) => { const on = (1 - s.rev) === i; g.fillStyle = on ? (i === 0 ? '#4cd964' : i === 1 ? '#f5a623' : '#ff453a') : '#1a212c'; g.fillRect(480 + i * 32, 298, 28, 28); g.fillStyle = on ? '#000' : '#6c778b'; g.textAlign = 'center'; g.font = `800 16px ${FONT}`; g.fillText(t, 494 + i * 32, 313); });
+  // 오른쪽 정보
+  g.textAlign = 'left'; const rx = 600;
+  const nx = LINE[Math.min(s.phase === 'dwell' ? s.idx : s.idx + 1, 7)];
+  g.fillStyle = '#7f8aa0'; g.font = `600 20px ${FONT}`; g.fillText(s.phase === 'dwell' ? '정차 중' : '다음 역', rx, 46);
+  g.fillStyle = '#fff'; g.font = `800 40px ${FONT}`; g.fillText(nx.n + (s.phase === 'dwell' ? '' : ` (${nx.side > 0 ? '오른쪽' : '왼쪽'} 문)`), rx, 88);
+  if (s.phase === 'run') {
+    const rem = remOf(); g.fillStyle = rem < 0 ? '#ff453a' : rem < 30 ? '#ffd400' : '#e8edf5'; g.font = `800 50px ${FONT}`; g.fillText(rem > 999 ? (rem / 1000).toFixed(2) + ' km' : rem.toFixed(rem < 30 ? 1 : 0) + ' m', rx, 146);
+    const left = Math.round(secOf().len / 13 - s.t); g.fillStyle = left < 0 ? '#ff8a80' : '#9aa6bd'; g.font = `600 20px ${FONT}`; g.fillText(`제시 시간 ${left >= 0 ? '남은 ' + left + '초' : Math.abs(left) + '초 늦음'}`, rx, 182);
+  } else {
+    g.fillStyle = '#e8edf5'; g.font = `700 30px ${FONT}`; g.fillText(s.first ? '출발 준비' : `정차 오차 ${Math.abs(s.arrErr).toFixed(1)}m`, rx, 140);
+    g.fillStyle = '#9aa6bd'; g.font = `600 20px ${FONT}`; g.fillText(s.first ? '↑ 전진 · 가속' : `정차 ${Math.floor(s.dwellT)}초 (18초 뒤 출발)`, rx, 178);
+  }
+  // 문 표시등·DSD
+  const dOpen = s.doors > 0 || s.doorCmd > 0; g.fillStyle = dOpen ? '#ff453a' : '#2fd15a'; g.beginPath(); g.arc(rx + 16, 228, 14, 0, 7); g.fill(); g.fillStyle = '#c9d2e0'; g.font = `700 22px ${FONT}`; g.fillText(dOpen ? '출입문 열림' : '출입문 닫힘', rx + 40, 230);
+  g.fillStyle = '#9aa6bd'; g.font = `600 18px ${FONT}`; g.fillText('DSD', rx, 280); g.fillStyle = '#1a212c'; g.fillRect(rx + 50, 266, 300, 24);
+  const dp = Math.min(1, s.dsd / 26); g.fillStyle = s.dsd > 20 ? (Math.floor(performance.now() / 250) % 2 ? '#ff453a' : '#7a1d18') : '#3182f6'; g.fillRect(rx + 50, 266, 300 * dp, 24);
+  g.fillStyle = '#ffd400'; g.font = `800 26px ${FONT}`; g.fillText(`점수 ${Math.round(s.score)}`, rx, 336); g.fillStyle = '#9aa6bd'; g.font = `600 20px ${FONT}`; g.fillText(`승차감 ${Math.round(s.comfort)}`, rx + 170, 336);
+  if (s.auto) { g.fillStyle = '#3182f6'; g.font = `800 22px ${FONT}`; g.fillText('🤖 자동운전', rx, 376); }
+  if (s.eb) { g.fillStyle = '#ff453a'; g.font = `800 22px ${FONT}`; g.fillText('🛑 EB', rx + 200, 376); }
+}
+
+/* ================= 매 장면 ================= */
+const camPos = new THREE.Vector3(), tgt = new THREE.Vector3(), tmp = new THREE.Vector3();
+let lastT = performance.now(), dashTick = 0;
+function updateWorld(dt) {
+  const D = s ? s.D : ST[2];
+  // 우리 열차
+  train.visible = view !== 1; cab.visible = view === 1;
+  if (train.visible) cars.forEach((g, c) => { const d = D - 9.8 - c * 20.2, f = frame(d); g.position.set(f.x, RT - .32, f.z); g.rotation.y = -f.th; });
+  // 시점
+  const look = s ? s.look : 0;
+  if (view === 1) {
+    const f = frame(D - 1.4, {}), fa = frame(D + 40, {}), sway = s ? Math.sin(performance.now() / 1000 * 7.3) * .006 * Math.min(1, s.v / 15) : 0;
+    camPos.set(f.x + Math.cos(f.th) * -.45, EYE + sway + (s ? Math.max(-.03, Math.min(.03, -s.a * .015)) : 0), f.z + Math.sin(f.th) * -.45);
+    const lyaw = look * 1.25, th = f.th * .35 + fa.th * .65 + lyaw;
+    tgt.set(camPos.x + Math.sin(th) * 30, EYE - .55 - (s && s.phase === 'run' ? gradeAt(xOf()) * .15 : 0), camPos.z - Math.cos(th) * 30);
+    camera.position.copy(camPos); camera.up.set(Math.sin(curv(D)) * 0, 1, 0); camera.lookAt(tgt);
+    camera.rotateZ(-curv(D + 10) * 90 * .035);   // 곡선 캔트 기울기
+  } else if (view === 2) {
+    const sd = s && s.phase === 'dwell' ? LINE[s.idx].side : (s ? LINE[Math.min(s.idx + 1, 7)].side : 1), lat = remOf0() < 230 ? sd * 3.6 : -2.55, h = remOf0() < 230 ? PT + 1.6 : 3.7;
+    camera.position.copy(wpos(D - 34, lat, h)); wpos(D + 30, 0, 1.9, tgt); camera.lookAt(tgt);
+  } else if (view === 3) {
+    const f = frame(D + 22); camera.position.set(f.x + Math.cos(f.th) * -1.6, 2.0, f.z + Math.sin(f.th) * -1.6); wpos(D - 6, .3, 2.2, tgt); camera.lookAt(tgt);
+  } else {
+    const i = s ? Math.min(s.phase === 'dwell' ? s.idx : s.idx + 1, 7) : 2, P = ST[i], sd = LINE[i].side, dd = Math.max(P - 190, Math.min(P - 20, D - 45));
+    camera.position.copy(wpos(dd, sd * 6.5, PT + 1.7)); wpos(D - 15, 0, 2.2, tgt); camera.lookAt(tgt);
+  }
+  // 전조등
+  wpos(D + .2, 0, 1.6, head.position); wpos(D + 60, 0, 1.2, head.target.position); head.target.updateMatrixWorld();
+  // 역 그림자 조명 + 스크린도어
+  let near = null;
+  if (world) for (const k in world.stations) { const st = world.stations[k]; const camD = view === 1 ? D : D; if (camD > st.P - ZB - 60 && camD < st.P + ZF + 40) near = st;
+    const target = s && s.phase === 'dwell' && +k === s.idx ? s.doors : 0; if (Math.abs(st.open - target) > .001) { st.open = target; st.setDoors(target); } }
+  if (near) { const sd = near.s, dl = Math.max(near.P - ZB + 20, Math.min(near.P - 5, D + 8)); wpos(dl, sd * 3.2, SC - .4, stKey.position); wpos(dl + 2, sd * 4.5, PT, stKey.target.position); stKey.target.updateMatrixWorld(); stKey.intensity = 90; }
+  else stKey.intensity = 0;
+  // 조명 풀: 앞쪽 가까운 조명 자리
+  const cands = []; for (const L of lightFix) { if (L.d > D - 25 && L.d < D + 170) cands.push(L); }
+  cands.sort((a, b) => Math.abs(a.d - D - 30) - Math.abs(b.d - D - 30));
+  pool.forEach((l, k) => { const L = cands[k]; if (!L) { l.intensity = 0; return; } wpos(L.d, L.lat, L.h, l.position); const far = 1 - Math.max(0, (L.d - D - 120) / 50); l.intensity = (L.k ? 26 : 16) * Math.max(0, Math.min(1, far)); l.color.setHex(L.k ? 0xf0f4ff : 0xffe6c2); });
+  // 운전실 손잡이
+  if (cab.userData.mh && s) { const n = s.eb ? -8 : s.notch; cab.userData.mh.rotation.x = -n * .07; }
+}
+function hud() {
+  if (!s) { $('#stat').innerHTML = ''; return; }
+  $('#ebBanner').style.display = s.eb ? 'block' : 'none';
+  const kmh = (s.v * 3.6).toFixed(0);
+  $('#stat').innerHTML = view === 1 ? `점수 <b>${Math.round(s.score)}</b><br>${COURSES[s.course].name}` : `<b>${kmh}</b> km/h · ATC ${s.phase === 'run' ? s.lim : '-'}<br>${s.phase === 'run' ? '정위치까지 ' + remOf().toFixed(0) + 'm' : LINE[s.idx].n + ' 정차'} · 점수 ${Math.round(s.score)}`;
+}
+function loop(now) {
+  const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  if (s && !s.over && !paused) sim(dt);
+  if (!paused) audioUpdate(dt);
+  if (s) s.look += ((held.r - held.l) - s.look) * Math.min(1, dt * 6);
+  updateWorld(dt);
+  if (view === 1 && (dashTick++ % 2 === 0)) { drawDash(); dashT.needsUpdate = true; }
+  hud();
+  if (composer) composer.render(); else renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+
+/* ================= 시작 ================= */
+applyQuality();
+build('practice');
+s = null; setView(1); setPad(); showMenu();
+$('#loading').remove();
+requestAnimationFrame(loop);
+window.__m3d = { get s() { return s; }, start, setView, scene, renderer, get world() { return world; }, door, act };
+</script>
+</body>
+</html>
