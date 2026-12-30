@@ -5,8 +5,8 @@
   const TK = window.TK, $ = TK.$, $$ = TK.$$, esc = TK.esc;
   const KEY = 'tk_wauth', host = l => `https://${l}.wikipedia.org`, enc = t => encodeURIComponent(String(t).replace(/ /g, '_'));
   const REG = 'https://meta.wikimedia.org/wiki/Special:OAuthConsumerRegistration/propose/oauth2';
-  // 덕톡 위키백과 연동 앱(메타위키 OAuth 2.0, 공개 클라이언트·PKCE). Client ID는 비밀이 아님. 비어 있으면 '연동' 버튼 대신 토큰 붙여 넣기만.
-  const WM_CLIENT = '';
+  // 위키백과 연동 앱 Client ID는 js/wikilogin.js. 비어 있으면 '연동' 버튼 대신 토큰 붙여 넣기만.
+  const WM_CLIENT = (window.WikiLogin && window.WikiLogin.CLIENT) || '';
   const OA = 'https://meta.wikimedia.org/w/rest.php/oauth2';
   const info = {}; // 언어 → {name, rights:Set, blocked}
   const auth = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
@@ -95,13 +95,7 @@
     };
   };
   // 연동 시작: PKCE → 메타위키 허용 화면 → talk/wikiauth.html이 토큰으로 바꿔 저장하고 돌아옴
-  async function link(back) {
-    const rnd = n => { const a = crypto.getRandomValues(new Uint8Array(n)); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-    const v = rnd(48), state = rnd(16);
-    const ch = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    localStorage.setItem('tk_wpkce', JSON.stringify({ v, state, client: WM_CLIENT, back: back || location.hash || '#/wiki', at: Date.now() }));
-    location.href = `${OA}/authorize?` + new URLSearchParams({ response_type: 'code', client_id: WM_CLIENT, code_challenge: ch, code_challenge_method: 'S256', state });
-  }
+  const link = back => window.WikiLogin.start('edit', back ? '/talk/' + back : location.pathname + location.hash).catch(e => TK.toast(e.message, true));
   const need = fn => auth() ? fn() : TK.wikiAuth(fn);
 
   /* ---------- 문서 도구 (문서 화면 버튼) ---------- */

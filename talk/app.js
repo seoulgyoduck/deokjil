@@ -107,13 +107,15 @@
     sb = TK.sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } });
     const pendingInvite = (location.hash.match(/^#\/invite\/([\w-]+)/) || [])[1];
     if (pendingInvite) sessionStorage.setItem('tk_invite', pendingInvite);
+    let wkErr = '';
+    if (window.WikiLogin && WikiLogin.pending()) { try { await WikiLogin.finish(sb, C); } catch (e) { wkErr = e.message; } }
     let { data: { session } } = await sb.auth.getSession();
     if (/[?&](code|error)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
     sb.auth.onAuthStateChange((ev, ss) => {
       if (ev === 'SIGNED_OUT') { location.hash = ''; location.reload(); }
       if (ss && ss.access_token && sb.realtime) sb.realtime.setAuth(ss.access_token);
     });
-    if (!session) return loginGate(pendingInvite);
+    if (!session) { await loginGate(pendingInvite); if (wkErr) $('#gErr').textContent = '⚠ ' + wkErr; return; }
     S.session = session; S.uid = session.user.id;
     try { S.me = await rpc('tk_me'); } catch (e) { S.me = null; }
     if (!S.me || !S.me.id) return setupGate(session);
@@ -134,9 +136,11 @@
       <button class="b google" data-p="google"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google로 로그인</button>
       <button class="b github" data-p="github"><svg width="18" height="18" viewBox="0 0 16 16" fill="#fff"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub로 로그인</button>
       <button class="b discord" data-p="discord"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.74 19.74 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.058a.082.082 0 0 0 .031.056 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .078-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.1.246.198.373.292a.077.077 0 0 1-.007.128 12.3 12.3 0 0 1-1.873.891.077.077 0 0 0-.041.107c.36.698.772 1.363 1.225 1.993a.076.076 0 0 0 .084.029 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.946 2.418-2.157 2.418z"/></svg>Discord로 로그인</button>
+      ${window.WikiLogin && WikiLogin.CLIENT ? `<button class="b wiki" id="gWiki">${WikiLogin.ICON}위키백과로 로그인</button>` : ''}
       <div class="err" id="gErr"></div>
       <div class="gate-foot">덕질역에 이미 로그인돼 있으면 바로 들어와요 · <a href="../main.html">덕질역 가기</a></div>`);
     fetch(C.supabaseUrl.replace(/\/$/, '') + '/auth/v1/settings', { headers: { apikey: C.supabaseAnonKey } }).then(r => r.ok ? r.json() : null).then(j => { if (j && j.external) $$('[data-p]').forEach(b => { if (j.external[b.dataset.p] === false) b.remove(); }); }).catch(() => { });
+    const gw = $('#gWiki'); if (gw) gw.onclick = () => WikiLogin.start('login', '/talk/' + location.hash).catch(e => { $('#gErr').textContent = '⚠ ' + e.message; });
     $$('[data-p]').forEach(b => b.onclick = async () => {
       try { localStorage.setItem('tk_oauth', Date.now()); const { error } = await sb.auth.signInWithOAuth({ provider: b.dataset.p, options: { redirectTo: location.origin + '/talk/' } }); if (error) throw error; }
       catch (e) { $('#gErr').textContent = '⚠ ' + cleanErr(e.message); }
