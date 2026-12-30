@@ -412,7 +412,8 @@
     blip();
     if (!S.prefs.notif || !('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
     const s = c.server ? S.servers.get(c.server) : null;
-    const title = c.server ? `${dn(m.author, c.server)} (#${c.name}, ${s ? s.name : ''})` : dn(m.author);
+    const who = whOf(m) ? whOf(m).name : dn(m.author, c.server);
+    const title = c.server ? `${who} (#${c.name}, ${s ? s.name : ''})` : dn(m.author);
     const body = MD.plain(m.content, mdCtx(c.server)) || (m.attachments && m.attachments.length ? '📎 파일' : '');
     try { const n = new Notification(title, { body: body.slice(0, 200), icon: (user(m.author) || {}).avatar || '../images/logo.png', tag: 'tk-' + c.id }); n.onclick = () => { window.focus(); location.hash = c.server ? `#/s/${c.server}/${c.id}` : `#/@me/${c.id}`; n.close(); }; } catch (e) { }
   }
@@ -581,7 +582,7 @@
     let ids, sid = c.server;
     if (!sid) ids = [...(S.dm.get(c.id) || new Map()).keys()];
     else { const map = S.mem.get(sid); if (!map || !S.memLoaded.has(sid)) { el.innerHTML = '<div class="muted" style="padding:16px">불러오는 중…</div>'; return; } ids = [...map.keys()].filter(u => chPerms(c.id, u) & P.VIEW); }
-    const online = [], offline = []; for (const u of ids) (status(u) === 'offline' || status(u) === 'invisible' ? offline : online).push(u);
+    const online = [], offline = [], bots = []; for (const u of ids) ((user(u) || {}).bot ? bots : status(u) === 'offline' || status(u) === 'invisible' ? offline : online).push(u);
     const byName = (a, b) => dn(a, sid).localeCompare(dn(b, sid), 'ko');
     const groups = [];
     if (sid) {
@@ -589,9 +590,10 @@
       for (const r of hoisted) { const l = online.filter(u => !used.has(u) && memberOf(sid, u).roles.has(r.id)); l.forEach(u => used.add(u)); if (l.length) groups.push([r.name, l.sort(byName)]); }
       const rest = online.filter(u => !used.has(u)); if (rest.length) groups.push(['온라인', rest.sort(byName)]);
     } else if (online.length) groups.push(['온라인', online.sort(byName)]);
+    if (bots.length) groups.push(['봇', bots.sort(byName)]);
     if (offline.length) groups.push(['오프라인', offline.sort(byName), true]);
     const s = sid && S.servers.get(sid);
-    el.innerHTML = groups.map(([t, l, off]) => `<div class="grp">${esc(t)} — ${l.length}</div>${l.slice(0, 300).map(u => `<div class="mi${off ? ' off' : ''}" data-u="${u}">${av(u, { dot: !off })}<div class="tx"><b style="${roleColor(u, sid) ? 'color:' + roleColor(u, sid) : ''}">${esc(dn(u, sid))}${s && s.owner === u ? '<span class="crown" title="서버 주인">👑</span>' : ''}</b>${!off && customStatus(u) && (user(u) || {}).custom_status ? `<small>${esc(user(u).custom_status)}</small>` : ''}</div></div>`).join('')}`).join('');
+    el.innerHTML = groups.map(([t, l, off]) => `<div class="grp">${esc(t)} — ${l.length}</div>${l.slice(0, 300).map(u => `<div class="mi${off ? ' off' : ''}" data-u="${u}">${av(u, { dot: !off && !(user(u) || {}).bot })}<div class="tx"><b style="${roleColor(u, sid) ? 'color:' + roleColor(u, sid) : ''}">${esc(dn(u, sid))}${s && s.owner === u ? '<span class="crown" title="서버 주인">👑</span>' : ''}${botTag(user(u))}</b>${!off && customStatus(u) && (user(u) || {}).custom_status ? `<small>${esc(user(u).custom_status)}</small>` : ''}</div></div>`).join('')}`).join('');
     $$('.mi', el).forEach(d => { d.onclick = () => TK.profile(d.dataset.u, d, sid, 'left'); d.oncontextmenu = e => { e.preventDefault(); TK.userMenu(d.dataset.u, e, sid); }; });
   }
   TK.renderMembers = renderMembers;
@@ -776,7 +778,8 @@
   }
   TK.rerenderMsgs = debounce(() => rerenderMsgs(), 50);
   const rerenderSoon = TK.rerenderMsgs;
-  function isCont(m, prev) { return prev && prev.author === m.author && prev.kind === 'default' && m.kind === 'default' && !m.reply_to && new Date(m.created_at) - new Date(prev.created_at) < 7 * 60e3; }
+  const whOf = m => m && m.meta && m.meta.wh;
+  function isCont(m, prev) { return prev && prev.author === m.author && (whOf(m) || {}).name === (whOf(prev) || {}).name && (whOf(m) || {}).avatar === (whOf(prev) || {}).avatar && prev.kind === 'default' && m.kind === 'default' && !m.reply_to && new Date(m.created_at) - new Date(prev.created_at) < 7 * 60e3; }
   function msgHtml(m, prev, c) {
     const sid = c.server, ctx = mdCtx(sid);
     if (m.kind !== 'default') {
@@ -786,12 +789,12 @@
     }
     const cont = isCont(m, prev), mine = m.author === S.uid;
     const ment = !mine && mentionsMe(m, c) && c.server;
-    const color = roleColor(m.author, sid), u = user(m.author);
+    const wh = whOf(m), color = wh ? '' : roleColor(m.author, sid), u = user(m.author);
     let rp = '';
-    if (m.reply_to) { const r = S.msgIdx.get(+m.reply_to); rp = r ? `<div class="rp" data-jump="${r.id}">${av(r.author)}<b style="${roleColor(r.author, sid) ? 'color:' + roleColor(r.author, sid) : ''}">@${esc(dn(r.author, sid))}</b><span>${esc(MD.plain(r.content, ctx) || (r.attachments && r.attachments.length ? '📎 첨부 파일' : ''))}</span></div>` : `<div class="rp"><span style="margin-left:56px;font-style:italic">원래 메시지가 지워졌어요.</span></div>`; }
-    const body = m.content ? `<div class="ct${MD.jumbo(m.content) ? ' jumbo' : ''}">${MD.render(m.content, ctx)}${m.edited_at ? `<span class="ed" title="${esc(fmtWhen(m.edited_at))}">(수정됨)</span>` : ''}</div>` : '';
-    const left = cont ? `<span class="lt">${fmtTime(m.created_at).replace(/^(오전|오후) /, '')}</span>` : av(m.author);
-    const head = cont ? '' : `<div class="hd"><span class="nm" data-user="${m.author}" style="${color ? 'color:' + color : ''}">${esc(dn(m.author, sid))}</span>${u && u.via === 'deokjil' ? '<span class="tag tagdj" title="덕질역 회원">덕질역</span>' : ''}<time datetime="${m.created_at}">${fmtWhen(m.created_at)}</time></div>`;
+    if (m.reply_to) { const r = S.msgIdx.get(+m.reply_to); rp = r ? `<div class="rp" data-jump="${r.id}">${whOf(r) ? av('', { src: whOf(r).avatar || '', name: whOf(r).name }) : av(r.author)}<b style="${roleColor(r.author, sid) ? 'color:' + roleColor(r.author, sid) : ''}">@${esc(whOf(r) ? whOf(r).name : dn(r.author, sid))}</b><span>${esc(MD.plain(r.content, ctx) || (r.attachments && r.attachments.length ? '📎 첨부 파일' : ''))}</span></div>` : `<div class="rp"><span style="margin-left:56px;font-style:italic">원래 메시지가 지워졌어요.</span></div>`; }
+    const body = m.content && m.content !== '\u200b' ? `<div class="ct${MD.jumbo(m.content) ? ' jumbo' : ''}">${MD.render(m.content, ctx)}${m.edited_at ? `<span class="ed" title="${esc(fmtWhen(m.edited_at))}">(수정됨)</span>` : ''}</div>` : '';
+    const left = cont ? `<span class="lt">${fmtTime(m.created_at).replace(/^(오전|오후) /, '')}</span>` : wh ? av('', { src: wh.avatar || '', name: wh.name }) : av(m.author);
+    const head = cont ? '' : `<div class="hd">${wh ? `<span class="nm">${esc(wh.name)}</span><span class="tag tagbot${m.meta.src === 'discord' ? ' dc' : ''}" title="${m.meta.src === 'discord' ? '디스코드에서 온 메시지' : '웹훅으로 보낸 메시지'}">${m.meta.src === 'discord' ? '디스코드' : '웹훅'}</span>` : `<span class="nm" data-user="${m.author}" style="${color ? 'color:' + color : ''}">${esc(dn(m.author, sid))}</span>${botTag(u)}`}${u && u.via === 'deokjil' ? '<span class="tag tagdj" title="덕질역 회원">덕질역</span>' : ''}<time datetime="${m.created_at}">${fmtWhen(m.created_at)}</time></div>`;
     return `<div class="msg${cont ? ' cont' : ''}${ment ? ' mentioned' : ''}" data-id="${m.id}">${rp}${left}<div class="bd">${head}${body}${attHtml(m)}${embedHtml(m)}${rxHtml(m)}</div>${actsHtml(m, c)}</div>`;
   }
   function attHtml(m) {
@@ -803,7 +806,15 @@
       return `<div class="att-file"><span class="fi">${/^audio\//.test(f.type || '') ? '🎵' : /pdf/.test(f.type || '') ? '📕' : /zip|rar|7z/.test(f.type || '') ? '🗜️' : '📄'}</span><div class="tx"><a href="${url}" target="_blank" rel="noopener" download="${nm}">${nm}</a><small>${fmtSize(f.size || 0)}</small>${/^audio\//.test(f.type || '') ? `<audio src="${url}" controls preload="none"></audio>` : ''}</div></div>`;
     }).join('')}</div>`;
   }
-  function embedHtml(m) { const w = TK.wikiCards ? TK.wikiCards(m.content) : ''; if (w) return w; const y = MD.youtube(m.content); return y ? `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${y}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>` : ''; }
+  const botTag = u => u && u.bot ? `<span class="tag tagbot" title="${u.via === 'discord-bot' ? '덕톡 공식 봇 · 디스코드 S봇과 같은 봇' : '봇'}">${u.via === 'discord-bot' ? '✓ ' : ''}봇</span>` : '';
+  TK.botTag = botTag;
+  function richEmbeds(m) {
+    const es = m.meta && m.meta.embeds; if (!Array.isArray(es) || !es.length) return '';
+    const ctx = mdCtx((S.ch.get(m.channel) || {}).server);
+    const okUrl = u => /^https?:\/\//.test(u || '');
+    return es.map(e => `<div class="emb" style="border-left-color:${typeof e.color === 'number' ? '#' + e.color.toString(16).padStart(6, '0') : 'var(--line2,#555)'}">${e.author ? `<div class="emb-au">${esc(e.author)}</div>` : ''}${e.title ? `<div class="emb-t">${okUrl(e.url) ? `<a href="${esc(e.url)}" target="_blank" rel="noopener nofollow">${esc(e.title)}</a>` : esc(e.title)}</div>` : ''}${e.description ? `<div class="emb-d">${MD.render(e.description, ctx)}</div>` : ''}${Array.isArray(e.fields) && e.fields.length ? `<div class="emb-fs">${e.fields.map(f => `<div class="emb-f${f.inline ? ' in' : ''}"><b>${esc(f.name)}</b><div>${MD.render(f.value || '', ctx)}</div></div>`).join('')}</div>` : ''}${e.footer ? `<div class="emb-ft">${esc(e.footer)}</div>` : ''}</div>`).join('');
+  }
+  function embedHtml(m) { const r = richEmbeds(m); const w = TK.wikiCards ? TK.wikiCards(m.content) : ''; if (w) return r + w; const y = MD.youtube(m.content); return r + (y ? `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${y}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>` : ''); }
   function rxHtml(m) {
     if (!m.rx || !m.rx.size) return '';
     return `<div class="rxs">${[...m.rx].map(([e, set]) => `<button class="rx${set.has(S.uid) ? ' me' : ''}" data-rx="${esc(e)}" title="${esc([...set].slice(0, 15).map(u => dn(u, (S.ch.get(m.channel) || {}).server)).join(', '))}">${esc(e)}<b>${set.size}</b></button>`).join('')}<button class="rx add" data-rxadd="1" title="반응 추가">😀<b>＋</b></button></div>`;

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>덕톡 봇 API · 웹훅</title>
+<link rel="icon" href="../images/logo.png">
+<style>
+:root{--bg:#f6f7f9;--ink:#1d2129;--ink2:#4e5560;--line:#e3e6ea;--acc:#0052a4;--code:#eef1f5}
+@media(prefers-color-scheme:dark){:root{--bg:#15171b;--ink:#e8eaed;--ink2:#a7adb6;--line:#2b2f36;--acc:#4ea1ff;--code:#22262d}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 Pretendard,system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:28px 20px 80px}
+h1{font-size:26px;margin:0 0 6px}h2{margin-top:36px;padding-top:12px;border-top:1px solid var(--line);font-size:20px}h3{font-size:16px;margin-top:24px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:13.5px}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow:auto;font-size:13px;line-height:1.55}
+pre code{background:none;padding:0}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}th{color:var(--ink2);font-size:12.5px}
+a{color:var(--acc)}.muted{color:var(--ink2)}.m{font-family:monospace;font-weight:700;white-space:nowrap}
+</style>
+</head>
+<body><main>
+<p><a href="./">← 덕톡으로</a></p>
+<h1>🤖 덕톡 봇 API · 🪝 웹훅</h1>
+<p class="muted">덕톡 0.1 beta · 주소 앞부분 <code>https://hwkcgmressjfwlxbrkpk.supabase.co/functions/v1/talk-bot</code> (아래에서는 <code>$API</code>)</p>
+
+<h2>🪝 웹훅 — 가장 쉬운 방법</h2>
+<p>채널 설정 → <b>🪝 웹훅</b>에서 만들면 주소를 줘요. 디스코드 웹훅과 같은 모양이라 디스코드용으로 만든 도구에 주소만 바꿔 넣어도 거의 그대로 돼요.</p>
+<pre><code>curl -X POST "$API/hooks/웹훅ID/토큰" \
+  -H "Content-Type: application/json" \
+  -d '{"content":"2호선 정상 운행 중 🚇","username":"운행 알리미","embeds":[{"title":"오늘의 열차","description":"**2371** 열차 → 성수","color":3447003,"fields":[{"name":"편성","value":"2-51","inline":true}],"footer":{"text":"덕질역"}}]}'</code></pre>
+<table>
+<tr><th>칸</th><th>설명</th></tr>
+<tr><td><code>content</code></td><td>메시지 (4000자, 덕톡 꾸미기 문법). <code>@everyone</code>·<code>@here</code>는 알림이 가지 않게 바뀌어요.</td></tr>
+<tr><td><code>username</code></td><td>이 메시지에만 쓸 이름 (없으면 웹훅 이름)</td></tr>
+<tr><td><code>avatar_url</code></td><td>이 메시지에만 쓸 사진. 보는 사람 정보가 새지 않게 <b>디스코드 CDN·덕톡 저장소·deokjil.xyz 그림만</b> 받아요.</td></tr>
+<tr><td><code>embeds</code></td><td>5개까지: <code>title</code> <code>description</code> <code>url</code> <code>color</code>(숫자) <code>author.name</code> <code>footer.text</code> <code>fields[{name,value,inline}]</code>(10개). 그림 칸은 무시해요.</td></tr>
+</table>
+<p>웹훅마다 5초에 8개까지 보낼 수 있어요(넘으면 429). 답은 <code>{"id": 메시지번호}</code>.</p>
+
+<h2>🤖 봇 계정</h2>
+<p>사용자 설정 → <b>🤖 내 봇</b>에서 만들어요(5개까지). 토큰은 만들 때 한 번만 보여 줘요. 서버에 넣으려면 그 서버의 <b>서버 관리</b> 권한이 있어야 하고(서버 설정 → 🤖 봇), 공개 봇으로 켜 두면 다른 서버도 넣을 수 있어요.</p>
+<p>봇은 사람과 똑같이 <b>역할·채널 권한</b>을 받고, 도배 막기(5초에 8개)·슬로우 모드도 똑같이 걸려요. 요청마다 헤더를 붙여요.</p>
+<pre><code>Authorization: Bot tkb.봇ID.비밀</code></pre>
+
+<h3>API</h3>
+<table>
+<tr><th>요청</th><th>하는 일</th></tr>
+<tr><td class="m">GET /api/me</td><td>내 봇 정보</td></tr>
+<tr><td class="m">GET /api/servers</td><td>들어간 서버 목록 (<code>perms</code> = 서버 권한 비트)</td></tr>
+<tr><td class="m">GET /api/servers/:id/channels</td><td>볼 수 있는 채널 (<code>perms</code> = 채널 권한 비트)</td></tr>
+<tr><td class="m">GET /api/servers/:id/members?limit=</td><td>멤버 (1000명까지)</td></tr>
+<tr><td class="m">DELETE /api/servers/:id/me</td><td>서버에서 나가기</td></tr>
+<tr><td class="m">GET /api/channels/:id/messages?after=&amp;before=&amp;limit=</td><td>메시지 (100개까지, 오래된 것부터)</td></tr>
+<tr><td class="m">POST /api/channels/:id/messages</td><td><code>{"content", "reply_to", "embeds"}</code></td></tr>
+<tr><td class="m">PATCH /api/messages/:id</td><td>내 메시지 고치기 <code>{"content", "embeds"}</code></td></tr>
+<tr><td class="m">DELETE /api/messages/:id</td><td>지우기 (남의 메시지는 메시지 관리 권한)</td></tr>
+<tr><td class="m">PUT · DELETE /api/messages/:id/reactions/:이모지</td><td>반응 달기·떼기</td></tr>
+<tr><td class="m">POST /api/channels/:id/webhooks</td><td>웹훅 만들기 <code>{"name"}</code> → <code>{"id","token","url"}</code> (채널 관리 권한)</td></tr>
+<tr><td class="m">DELETE /api/webhooks/:id</td><td>웹훅 지우기</td></tr>
+<tr><td class="m">GET /api/updates?after=&amp;wait=25</td><td>새 메시지 받기 (아래)</td></tr>
+</table>
+
+<h3>새 메시지 받기 (길게 기다리기)</h3>
+<p><code>after=0</code>으로 한 번 부르면 지금 번호 <code>last</code>를 줘요. 그다음부터 <code>after=last</code>로 부르면 들어간 서버·개인 메시지의 새 메시지를 최대 100개 주고, 없으면 <code>wait</code>초(25초까지) 기다렸다가 돌려줘요. 받은 <code>last</code>로 다시 부르면 돼요.</p>
+<pre><code>import requests, time
+API = "https://hwkcgmressjfwlxbrkpk.supabase.co/functions/v1/talk-bot/api"
+H = {"Authorization": "Bot tkb.…"}
+last = requests.get(f"{API}/updates?after=0", headers=H).json()["last"]
+while True:
+    r = requests.get(f"{API}/updates", params={"after": last, "wait": 25}, headers=H, timeout=40).json()
+    last = r["last"]
+    for m in r["messages"]:
+        if m.get("author", {}).get("bot"): continue        # 봇 메시지는 건너뛰기
+        if m["content"].strip() == "!핑":
+            requests.post(f"{API}/channels/{m['channel']}/messages", json={"content": "퐁! 🏓", "reply_to": m["id"]}, headers=H)</code></pre>
+<p>메시지 모양: <code>{id, channel, server, channel_kind, author{id,handle,name,avatar,bot}, webhook{id,name,avatar}, content, embeds, reply_to, attachments, mentions_me, created_at}</code>. 멘션은 본문에 <code>&lt;@사용자ID&gt;</code>, 채널은 <code>&lt;#채널ID&gt;</code>.</p>
+
+<h3>오류</h3>
+<p>실패하면 <code>{"ok":false,"message":"…"}</code>와 401(토큰)·403(권한)·404·429(너무 빠름)·400.</p>
+
+<h2>🔗 S봇 · 디스코드 잇기</h2>
+<p><b>S봇</b>(<code>sbot</code>)은 덕질역 디스코드의 그 봇이 덕톡에도 들어온 덕톡 공식 봇이에요. 서버 설정 → 🤖 봇에서 넣으면 <code>!도움</code> 명령을 쓸 수 있고, 채널 설정 → 🪝 웹훅에서 만든 주소를 디스코드에서 <code>/덕톡연결 주소</code>로 넣으면 두 채널 메시지가 서로 오가요.</p>
+</main></body>
+</html>

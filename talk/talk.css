@@ -446,3 +446,16 @@ button.side-h:hover { background: var(--bg3); }
 }
 
 /* 위키백과 편집 */
+/* 봇·웹훅 */
+.tagbot { font-size: 10px !important; font-weight: 800; background: var(--acc, #5865f2); color: #fff !important; padding: 1px 5px; border-radius: 4px; vertical-align: 1px; margin-left: 4px; }
+.tagbot.dc { background: #5865f2; }
+h3 .tagbot { font-size: 11px !important; vertical-align: 3px; }
+.emb { max-width: 520px; margin-top: 6px; background: var(--bg2, rgba(127,127,127,.08)); border: 1px solid var(--line); border-left: 4px solid var(--line2); border-radius: 6px; padding: 10px 14px; font-size: 14px; }
+.emb-au { font-size: 12.5px; font-weight: 700; color: var(--ink2); margin-bottom: 4px; }
+.emb-t { font-weight: 800; margin-bottom: 4px; } .emb-t a { color: var(--link, var(--acc)); }
+.emb-d { color: var(--ink2); white-space: pre-wrap; word-break: break-word; }
+.emb-fs { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; } .emb-f { flex: 1 1 100%; min-width: 0; } .emb-f.in { flex: 1 1 140px; } .emb-f b { font-size: 13px; }
+.emb-ft { font-size: 12px; color: var(--ink3); margin-top: 8px; }
+.bt-card { background: var(--bg1); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.bt-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.b.red, .b.ghost.red { color: var(--danger); }

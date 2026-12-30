@@ -96,7 +96,7 @@
     const me = uid === S.uid, st = TK.status(uid), roles = sid ? TK.memberRoles(sid, uid) : [], mem = sid && TK.memberOf(sid, uid);
     const f = S.friends.get(uid), canRoles = sid && TK.scan(sid, P.MANAGE_ROLES);
     const el = popover(anchor, `<div class="pcard"><div class="bn" style="background:${esc(u.banner || TK.hashColor(uid))}"></div><div class="top">${TK.av(uid, { dot: true })}</div>
-      <div class="bx"><h3>${esc(TK.dn(uid, sid))}</h3><div class="hd">${esc(u.handle)}${u.via === 'deokjil' ? ' · <span class="tagdj">덕질역</span>' : ''}${mem && mem.nick ? ` · ${esc(u.name)}` : ''}</div>
+      <div class="bx"><h3>${esc(TK.dn(uid, sid))}${TK.botTag(u)}</h3><div class="hd">${esc(u.handle)}${u.via === 'deokjil' ? ' · <span class="tagdj">덕질역</span>' : ''}${mem && mem.nick ? ` · ${esc(u.name)}` : ''}</div>
       ${u.custom_status ? `<div class="cs">${esc(u.custom_status)}</div>` : ''}<hr>
       ${u.about ? `<div class="k">자기소개</div><p>${MD.render(u.about, TK.mdCtx(sid))}</p>` : ''}
       <div class="k">덕톡 가입일</div><p>${new Date(u.created_at).toLocaleDateString('ko-KR')}${mem ? ` · 서버 참여 ${new Date(mem.joined_at).toLocaleDateString('ko-KR')}` : ''}</p>
@@ -376,10 +376,11 @@
   TK.serverSettings = (sid, first) => {
     const s = S.servers.get(sid); if (!s) return;
     const owner = s.owner === S.uid;
-    const nav = `<div class="h">${esc(s.name)}</div>${TK.scan(sid, P.MANAGE_SERVER) ? '<button data-tab="ov">개요</button>' : ''}${TK.scan(sid, P.MANAGE_ROLES) ? '<button data-tab="roles">역할</button>' : ''}<div class="h">사용자 관리</div><button data-tab="mem">멤버</button>${TK.scan(sid, P.MANAGE_SERVER) || TK.scan(sid, P.INVITE) ? '<button data-tab="inv">초대</button>' : ''}${TK.scan(sid, P.BAN) ? '<button data-tab="bans">차단</button>' : ''}${owner ? '<hr><button data-act="del" class="red">서버 삭제하기</button>' : ''}`;
+    const nav = `<div class="h">${esc(s.name)}</div>${TK.scan(sid, P.MANAGE_SERVER) ? '<button data-tab="ov">개요</button>' : ''}${TK.scan(sid, P.MANAGE_ROLES) ? '<button data-tab="roles">역할</button>' : ''}<div class="h">사용자 관리</div><button data-tab="mem">멤버</button>${TK.scan(sid, P.MANAGE_SERVER) || TK.scan(sid, P.INVITE) ? '<button data-tab="inv">초대</button>' : ''}${TK.scan(sid, P.BAN) ? '<button data-tab="bans">차단</button>' : ''}${TK.scan(sid, P.MANAGE_SERVER) && TK.bots ? '<div class="h">연동</div><button data-tab="bots">🤖 봇</button>' : ''}${owner ? '<hr><button data-act="del" class="red">서버 삭제하기</button>' : ''}`;
     TK.loadMembers(sid).catch(() => { });
     settingsShell(nav, (t, body, close) => {
       if (t === 'del') return delServer(sid, close);
+      if (t === 'bots') return TK.bots.serverTab(sid, body);
       ({ ov: ssOverview, roles: ssRoles, mem: ssMembers, inv: ssInvites, bans: ssBans }[t] || ssMembers)(sid, body);
     }, first || (TK.scan(sid, P.MANAGE_SERVER) ? 'ov' : TK.scan(sid, P.MANAGE_ROLES) ? 'roles' : 'mem'));
   };
@@ -489,7 +490,7 @@
   TK.channelSettings = cid => {
     const c = S.ch.get(cid); if (!c) return;
     const isCat = c.kind === 'category';
-    settingsShell(`<div class="h">${isCat ? '' : TK.chIc(c) + ' '}${esc(c.name)}</div><button data-tab="ov">개요</button><button data-tab="perm">권한</button><hr><button data-act="del" class="red">${isCat ? '카테고리' : '채널'} 삭제하기</button>`, (t, body, close) => {
+    settingsShell(`<div class="h">${isCat ? '' : TK.chIc(c) + ' '}${esc(c.name)}</div><button data-tab="ov">개요</button><button data-tab="perm">권한</button>${!isCat && ['text', 'announce', 'post'].includes(c.kind) && TK.bots ? '<button data-tab="hooks">🪝 웹훅</button>' : ''}<hr><button data-act="del" class="red">${isCat ? '카테고리' : '채널'} 삭제하기</button>`, (t, body, close) => {
       if (t === 'del') return (async () => { close(); deleteChannel(cid); })();
       if (t === 'ov') {
         body.innerHTML = `<h2>개요</h2><label class="lbl">${isCat ? '카테고리' : '채널'} 이름</label><input class="in" id="coName" maxlength="100" value="${esc(c.name)}">
@@ -501,6 +502,7 @@
         $('#coSave').onclick = async () => { const p = { name: $('#coName').value.trim() }; if ($('#coTopic')) Object.assign(p, { topic: $('#coTopic').value, slowmode: +$('#coSlow').value }); if (getTags) p.tags = getTags(); try { await rpc('tk_channel_save', { p_server: c.server, p_id: cid, p }); toast('저장했어요.'); } catch (e) { fail(e); } };
         return;
       }
+      if (t === 'hooks') return TK.bots.hookTab(c, body);
       permTab(c, body);
     }, 'ov');
   };
@@ -532,8 +534,9 @@
 
   /* ---------- 사용자 설정 ---------- */
   TK.userSettings = first => {
-    settingsShell(`<div class="h">사용자 설정</div><button data-tab="profile">내 프로필</button><button data-tab="account">내 계정</button><div class="h">앱 설정</div><button data-tab="look">모양</button><button data-tab="voice">음성·영상</button><button data-tab="notif">알림</button><button data-tab="keys">단축키</button><hr><button data-tab="about">덕톡 정보</button><button data-act="out" class="red">로그아웃</button>`, (t, body, close) => {
+    settingsShell(`<div class="h">사용자 설정</div><button data-tab="profile">내 프로필</button><button data-tab="account">내 계정</button><div class="h">앱 설정</div><button data-tab="look">모양</button><button data-tab="voice">음성·영상</button><button data-tab="notif">알림</button><button data-tab="keys">단축키</button><div class="h">개발자</div><button data-tab="bots">🤖 내 봇</button><hr><button data-tab="about">덕톡 정보</button><button data-act="out" class="red">로그아웃</button>`, (t, body, close) => {
       if (t === 'out') return (async () => { if (await TK.confirmBox('로그아웃', '정말 로그아웃할까요? 같은 기기의 덕질역에서도 함께 로그아웃돼요.', '로그아웃', true)) { if (TK.voice) TK.voice.leave(); await TK.sb.auth.signOut(); location.reload(); } })();
+      if (t === 'bots') return TK.bots.mineTab(body);
       ({ profile: usProfile, account: usAccount, look: usLook, voice: usVoice, notif: usNotif, keys: usKeys, about: usAbout }[t])(body);
     }, first || 'profile', () => TK.voice && TK.voice.stopTest && TK.voice.stopTest());
   };
