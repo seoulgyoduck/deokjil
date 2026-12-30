@@ -548,7 +548,6 @@
     route();
     if (A.authError) alertBox('로그인하지 못했어요: ' + A.authError, '로그인', '⚠️');
     else if (A.pending && A.pending()) window.Member.complete();
-    else if (A.wikiDone && A.wikiDone.mode === 'link') alertBox(`위키백과 ${A.wikiDone.name} 계정을 연동했어요.\n다음부터 '위키백과로 로그인'으로 들어올 수 있어요.`, '연동 완료', '✅');
   })();
 
   /* ---------- 사진 확대 보기 ---------- */

@@ -12,15 +12,14 @@
   const G_SVG = '<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.3.8-4.7l-7.8-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
   const GH_SVG = '<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
   const DC_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.865-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.74 19.74 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.058a.082.082 0 0 0 .031.056 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .078-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.1.246.198.373.292a.077.077 0 0 1-.007.128 12.3 12.3 0 0 1-1.873.891.077.077 0 0 0-.041.107c.36.698.772 1.363 1.225 1.993a.076.076 0 0 0 .084.029 19.84 19.84 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.946 2.418-2.157 2.418z"/></svg>';
-  const WK = window.WikiLogin && window.WikiLogin.CLIENT ? window.WikiLogin : null;
-  const PROV = { google: ['Google', G_SVG], github: ['GitHub', GH_SVG], discord: ['Discord', DC_SVG], wikipedia: ['위키백과', WK ? WK.ICON : ''] };
-  const ON = ['google', 'github', 'discord'].concat(WK ? ['wikipedia'] : []); // 버튼으로 보여 줄 로그인 (Supabase에서 켠 것만, 위키백과는 js/wikilogin.js CLIENT가 있을 때)
+  const PROV = { google: ['Google', G_SVG], github: ['GitHub', GH_SVG], discord: ['Discord', DC_SVG] };
+  const ON = ['google', 'github', 'discord']; // 버튼으로 보여 줄 로그인 (Supabase에서 켠 것만)
 
   const CONSENT = `<details class="mb-terms"><summary>개인정보 수집·이용 안내 보기</summary>
     <ul><li><b>수집 항목</b>: 이메일 주소, 비밀번호(복원할 수 없게 암호화해서 저장)</li>
     <li><b>수집 목적</b>: 회원 확인과 로그인, 가입·비밀번호 찾기 인증 메일 보내기</li>
     <li><b>보관 기간</b>: 회원 탈퇴 때까지 (탈퇴하면 바로 지워요)</li>
-    <li>Google·GitHub·Discord로 가입하면 그 계정이 알려 주는 이메일과 이름·프로필 사진 주소가, 위키백과로 가입하면 위키백과 사용자 이름이 함께 저장될 수 있어요.</li>
+    <li>Google·GitHub·Discord로 가입하면 그 계정이 알려 주는 이메일과 이름·프로필 사진 주소가 함께 저장될 수 있어요.</li>
     <li>닉네임은 댓글·랭킹·사진에 공개돼요.</li>
     <li>동의하지 않으면 가입할 수 없어요. 가입하지 않아도 글 읽기·댓글·공감은 할 수 있어요.</li>
     <li><a href="privacy.html" target="_blank" rel="noopener">개인정보처리방침 전체 보기</a></li></ul></details>`;
@@ -82,7 +81,7 @@
     });
     f.onsubmit = e => { e.preventDefault(); busy(f.querySelector('[type=submit]'), async () => {
       err.textContent = '';
-      try { const me = await A.verifyCode(email, f.code.value, kind); w.close(); await done(`가입이 끝났어요! ${me && me.nick ? me.nick + '님, ' : ''}환영해요.\n이제 댓글·랭킹에 닉네임이 표시되고, 출사 사진도 올릴 수 있어요.`); }
+      try { const me = await A.verifyCode(email, f.code.value); w.close(); await done(`가입이 끝났어요! ${me && me.nick ? me.nick + '님, ' : ''}환영해요.\n이제 댓글·랭킹에 닉네임이 표시되고, 출사 사진도 올릴 수 있어요.`); }
       catch (x) { err.textContent = '⚠ ' + x.message; }
     }); };
   }
@@ -178,19 +177,6 @@
     const w = openWin({ title: '가입 마무리', width: 400, html: '<div class="mb-body"></div>' });
     const box = w.el.querySelector('.mb-body');
     const cancel = async () => { if (await confirmBox('가입을 그만두고 로그아웃할까요?\n(나중에 다시 ' + name + '로 들어오면 이어서 할 수 있어요)', '가입 취소', '로그아웃', '계속하기')) { await A.logout(); location.reload(); } };
-    if (p.nick && p.needEmail) {   /* 위키백과로 와서 닉네임은 정했고 진짜 이메일 인증만 남은 상태 */
-      box.innerHTML = `<form class="mb-form"><p class="mb-lead"><b>${esc(p.nick)}</b>님, 이메일 인증만 남았어요.</p>
-        <div class="field"><label for="mb-email">이메일</label><input id="mb-email" class="input" type="email" name="email" autocomplete="email" placeholder="you@example.com" required></div>
-        <div class="err-line" role="alert"></div><div class="dlg-btns"><button class="btn primary" type="submit">인증번호 받기</button><button class="btn" type="button" data-cancel>로그아웃</button></div></form>`;
-      const f = box.querySelector('form');
-      f.querySelector('[data-cancel]').onclick = cancel;
-      f.onsubmit = e => { e.preventDefault(); busy(f.querySelector('[type=submit]'), async () => {
-        const em = f.email.value.trim().toLowerCase();
-        try { if (/@deokjil\.site$/i.test(em)) throw new Error('이메일 주소를 확인해 주세요.'); await A.sendCode(em, 'change'); codeStep(w, { email: em, kind: 'change' }); }
-        catch (x) { f.querySelector('.err-line').textContent = '⚠ ' + x.message; }
-      }); };
-      return;
-    }
     if (p.nick) {   /* 닉네임까지 정했고 메일 인증만 남은 상태 */
       box.innerHTML = `<form class="mb-form"><p class="mb-lead"><b>${esc(p.nick)}</b>님, 이메일 인증만 남았어요.</p>
         <div class="err-line" role="alert"></div><div class="dlg-btns"><button class="btn primary" type="submit">${esc(p.email)}로 인증번호 받기</button><button class="btn" type="button" data-cancel>로그아웃</button></div></form>`;
@@ -202,9 +188,8 @@
       }); };
       return;
     }
-    box.innerHTML = `<form class="mb-form" autocomplete="on"><p class="mb-lead">${p.wiki ? `🌐 위키백과 <b>${esc(p.wiki)}</b>님, 반가워요!<br>` : ''}${esc(name)} 계정으로 처음 오셨네요!<br>몇 가지만 정하고 이메일 인증을 한 번 하면 가입이 끝나요.<br><small>다음부터는 ${esc(name)} 버튼만 누르면 바로 로그인돼요.</small></p>
-      ${p.needEmail ? `<div class="field"><label for="mb-email">이메일 <small>(로그인·비밀번호 찾기에 써요. 인증번호를 보내 드려요)</small></label><input id="mb-email" class="input" type="email" name="email" autocomplete="email" placeholder="you@example.com" required></div>`
-        : `<div class="field"><label for="mb-email">이메일 <small>(${esc(name)}에서 가져왔어요)</small></label><input id="mb-email" class="input" name="email" value="${esc(p.email)}" readonly></div>`}
+    box.innerHTML = `<form class="mb-form" autocomplete="on"><p class="mb-lead">${esc(name)} 계정으로 처음 오셨네요!<br>몇 가지만 정하고 이메일 인증을 한 번 하면 가입이 끝나요.<br><small>다음부터는 ${esc(name)} 버튼만 누르면 바로 로그인돼요.</small></p>
+      <div class="field"><label for="mb-email">이메일 <small>(${esc(name)}에서 가져왔어요)</small></label><input id="mb-email" class="input" name="email" value="${esc(p.email)}" readonly></div>
       ${nickField}${pwFields}${agreeField}
       <div class="err-line" role="alert"></div>
       <div class="dlg-btns"><button class="btn primary" type="submit">가입하기</button><button class="btn" type="button" data-cancel>취소</button></div></form>`;
@@ -212,7 +197,7 @@
     f.querySelector('[data-cancel]').onclick = cancel;
     f.onsubmit = e => { e.preventDefault(); busy(f.querySelector('[type=submit]'), async () => {
       err.textContent = '';
-      try { nickOk(); checkPw(f); codeStep(w, await A.completeSignup({ nick: f.nick.value, pw: f.pw.value, email: f.email.value })); }
+      try { nickOk(); checkPw(f); codeStep(w, await A.completeSignup({ nick: f.nick.value, pw: f.pw.value })); }
       catch (x) { err.textContent = '⚠ ' + x.message; }
     }); };
     f.nick.focus();

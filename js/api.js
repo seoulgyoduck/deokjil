@@ -525,11 +525,6 @@
           history.replaceState(null, '', location.pathname + (back || location.hash || ''));
         }
         if (oauthErr) api.authError = authMsg(oauthErr);
-        /* 🌐 위키백과에서 돌아왔으면 로그인·연동 마무리 (js/wikilogin.js) */
-        if (window.WikiLogin && WikiLogin.pending()) {
-          try { const w = await WikiLogin.finish(sb); if (w) { await loadMe(); api.wikiDone = w; } }
-          catch (e) { api.authError = e.message; }
-        }
         sb.auth.onAuthStateChange(() => {});
       },
       me: () => me,
@@ -538,17 +533,14 @@
       /* 구글·깃허브로 들어왔지만 아직 가입 양식·인증을 안 마친 상태 */
       pending() {
         if (!authUser || api.isMember()) return null;
-        const am = authUser.app_metadata || {}, fake = /@deokjil\.site$/i.test(authUser.email || '');
-        return { email: fake ? '' : (authUser.email || ''), nick: (me && me.nick) || '', provider: am.wm_sub && fake ? 'wikipedia' : (am.provider || 'email'), wiki: am.wm_name || '', needEmail: fake };
+        return { email: authUser.email || '', nick: (me && me.nick) || '', provider: (authUser.app_metadata || {}).provider || 'email' };
       },
       account() {
         if (!authUser) return null;
         const ids = (authUser.identities || []).map(i => i.provider);
         const fake = /@deokjil\.site$/i.test(authUser.email || '');
         const linked = {}; (authUser.identities || []).forEach(i => { const m = (i.identity_data || {}).email; if (i.provider !== 'email' && m) linked[i.provider] = m; });
-        const am = authUser.app_metadata || {}, provs = [...new Set(ids.length ? ids : (am.providers || []))];
-        if (am.wm_sub) { provs.push('wikipedia'); linked.wikipedia = am.wm_name || '위키백과'; }
-        return { email: fake ? '' : (authUser.email || ''), linked, providers: provs, hasPassword: ids.includes('email') || (fake && !am.wm_sub) };
+        return { email: fake ? '' : (authUser.email || ''), linked, providers: [...new Set(ids.length ? ids : ((authUser.app_metadata || {}).providers || []))], hasPassword: ids.includes('email') || fake };
       },
       async checkNick(nick) {
         nick = (nick || '').trim(); validateNick(nick);
@@ -575,10 +567,6 @@
         email = (email || '').trim().toLowerCase();
         if (!isEmail(email)) throw new Error('이메일 주소를 확인해 주세요.');
         if (kind === 'signup') fail(await sb.auth.resend({ type: 'signup', email }));
-        else if (kind === 'change') {
-          const r = await sb.auth.updateUser({ email });
-          if (r.error) throw new Error(/already|registered|exists/i.test(r.error.message) ? '이미 다른 계정이 쓰는 이메일이에요. 그 계정으로 로그인한 뒤 내 정보에서 위키백과를 연동해 주세요.' : r.error.message);
-        }
         else fail(await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false } }));
         return true;
       },
@@ -587,16 +575,9 @@
         try { await api.sendCode(email, kind); return { needCode: true, email, kind }; }
         catch (x) { return { needCode: true, email, kind, sendError: x.message }; }
       },
-      async verifyCode(email, code, kind) {
+      async verifyCode(email, code) {
         email = (email || '').trim().toLowerCase(); code = String(code || '').replace(/\D/g, '');
         if (code.length < 6) throw new Error('메일로 받은 인증번호를 입력해 주세요.');
-        if (kind === 'change') {
-          fail(await sb.auth.verifyOtp({ email, token: code, type: 'email_change' }));
-          await sb.auth.refreshSession(); await loadMe();
-          if (!authUser || (authUser.email || '').toLowerCase() !== email) throw new Error('이메일이 아직 안 바뀌었어요. 운영진에게 알려 주세요.');
-          const c = await sb.rpc('confirm_email'); if (c.error) throw new Error(authMsg(c.error.message));
-          await loadMe(); return me;
-        }
         let r = await sb.auth.verifyOtp({ email, token: code, type: 'email' });
         if (r.error) { const r2 = await sb.auth.verifyOtp({ email, token: code, type: 'signup' }); if (!r2.error) r = r2; }
         fail(r);
@@ -638,32 +619,19 @@
         return { needOld: old };
       },
       async oauth(provider) {
-        if (provider === 'wikipedia') return WikiLogin.start('login', location.pathname + location.search + location.hash);
         if (!['google', 'github', 'discord'].includes(provider)) throw new Error('지원하지 않는 로그인이에요.');
         remember();
         fail(await sb.auth.signInWithOAuth({ provider, options: { redirectTo: backTo() } }));
       },
       async linkProvider(provider) {
         if (!api.isMember()) throw new Error('로그인한 회원만 연동할 수 있어요.');
-        if (provider === 'wikipedia') return WikiLogin.start('link', location.pathname + location.search + location.hash);
         remember();
         fail(await sb.auth.linkIdentity({ provider, options: { redirectTo: backTo() } }));
       },
       /* 구글·깃허브 가입 마무리: 닉네임·비밀번호를 정하고 그 이메일로 인증번호를 보내요 */
-      async completeSignup({ nick, pw, email: newMail }) {
+      async completeSignup({ nick, pw }) {
         if (!authUser) throw new Error('다시 로그인해 주세요.');
         nick = (nick || '').trim(); validateNick(nick); validateNewPw(pw);
-        /* 위키백과로 온 사람: 가짜 주소라 진짜 이메일로 바꾸면서 인증번호(email_change)로 확인 */
-        if (/@deokjil\.site$/i.test(authUser.email || '')) {
-          newMail = (newMail || '').trim().toLowerCase();
-          if (!isEmail(newMail) || /@deokjil\.site$/i.test(newMail)) throw new Error('이메일 주소를 확인해 주세요.');
-          const r = await sb.rpc('set_my_nick', { p_nick: nick });
-          if (r.error) throw new Error(authMsg(r.error.message));
-          fail(await sb.auth.updateUser({ password: pw }));
-          await loadMe();
-          await api.sendCode(newMail, 'change');
-          return { needCode: true, email: newMail, kind: 'change' };
-        }
         const email = authUser.email;
         if (!isEmail(email)) throw new Error('이 계정에서 이메일을 가져오지 못했어요. 이메일로 가입해 주세요.');
         const r = await sb.rpc('set_my_nick', { p_nick: nick });

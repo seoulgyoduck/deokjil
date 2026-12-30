@@ -25,9 +25,11 @@
   TK.wikiClean = (h, l, t) => clean(h, l, t);
   const okImg = u => /^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(u);
   function absUrl(u) { u = String(u || '').trim(); return u.startsWith('//') ? 'https:' + u : u; }
+  // 그림 주소: thumb.wikimedia.org는 아이폰 사파리에서 안 뜨는 일이 있어서 오래 쓰던 upload.wikimedia.org(같은 경로)로, utm 꼬리표는 뗌
+  function imgUrl(u) { u = absUrl(u).replace(/^https:\/\/thumb\.wikimedia\.org\//, 'https://upload.wikimedia.org/'); return u.replace(/\?utm_[^#]*$/, ''); }
   function clean(html, lang, title) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
-    const body = doc.body, out = document.createElement('div');
+    const body = doc.body, out = document.createElement('div'); let nImg = 0;
     const walk = (src, dst) => {
       for (const n of [...src.childNodes]) {
         if (n.nodeType === 3) { dst.append(n.textContent); continue; }
@@ -42,9 +44,11 @@
         if (n.id) e.id = 'wk-' + n.id;
         for (const a of ['colspan', 'rowspan', 'title', 'alt']) if (n.hasAttribute(a)) e.setAttribute(a, n.getAttribute(a).slice(0, 300));
         if (tag === 'IMG') {
-          const s = absUrl(n.getAttribute('src')); if (!okImg(s)) continue;
-          e.src = s; e.loading = 'lazy'; e.decoding = 'async';
-          const ss = (n.getAttribute('srcset') || '').split(',').map(x => x.trim()).filter(Boolean).map(x => { const [u, w] = x.split(/\s+/); return [absUrl(u), w]; }).filter(([u]) => okImg(u));
+          const s = imgUrl(n.getAttribute('src')); if (!okImg(s)) continue;
+          if (++nImg > 6) e.loading = 'lazy'; // 위쪽 그림은 바로(사파리는 스크롤 칸 안의 lazy 그림을 늦게·안 불러오기도 함)
+          e.src = s; e.decoding = 'async';
+          e.addEventListener('error', () => { const t = absUrl(n.getAttribute('src')); if (e.dataset.tried || !okImg(t) || t === e.src) return; e.dataset.tried = '1'; e.removeAttribute('srcset'); e.src = t; }, { once: true });
+          const ss = (n.getAttribute('srcset') || '').split(',').map(x => x.trim()).filter(Boolean).map(x => { const [u, w] = x.split(/\s+/); return [imgUrl(u), w]; }).filter(([u]) => okImg(u));
           if (ss.length) e.srcset = ss.map(([u, w]) => u + (w ? ' ' + w : '')).join(', ');
           for (const a of ['width', 'height']) { const v = +n.getAttribute(a); if (v > 0 && v < 4000) e.setAttribute(a, v); }
         }
@@ -151,7 +155,7 @@
       const j = await getJson(`${host(lang)}/w/rest.php/v1/search/page?q=${encodeURIComponent(q)}&limit=30`);
       const pages = (j && j.pages) || [];
       if (!$('#wkIn')) return;
-      box.innerHTML = `<h2 class="wk-sh">'${esc(q)}' 찾기 결과 <small class="muted">${LANGS[lang]} 위키백과</small></h2>` + (pages.length ? pages.map(p => `<a class="wk-res" href="#/wiki/${lang}/${enc(p.title)}">${p.thumbnail && okImg(absUrl(p.thumbnail.url)) ? `<img src="${esc(absUrl(p.thumbnail.url))}" alt="" loading="lazy">` : ''}<div><b>${esc(p.title)}</b>${p.description ? `<small>${esc(p.description)}</small>` : ''}<p>${excerpt(p.excerpt)}</p></div></a>`).join('') : `<div class="empty"><div class="e">🔍</div><b>맞는 문서가 없어요</b><p>다른 말로 찾아보거나 언어를 바꿔 보세요.</p></div>`);
+      box.innerHTML = `<h2 class="wk-sh">'${esc(q)}' 찾기 결과 <small class="muted">${LANGS[lang]} 위키백과</small></h2>` + (pages.length ? pages.map(p => `<a class="wk-res" href="#/wiki/${lang}/${enc(p.title)}">${p.thumbnail && okImg(imgUrl(p.thumbnail.url)) ? `<img src="${esc(imgUrl(p.thumbnail.url))}" alt="" loading="lazy">` : ''}<div><b>${esc(p.title)}</b>${p.description ? `<small>${esc(p.description)}</small>` : ''}<p>${excerpt(p.excerpt)}</p></div></a>`).join('') : `<div class="empty"><div class="e">🔍</div><b>맞는 문서가 없어요</b><p>다른 말로 찾아보거나 언어를 바꿔 보세요.</p></div>`);
     } catch (e) { box.innerHTML = `<div class="empty"><div class="e">⚠️</div>${esc(e.message)}</div>`; }
   }
   const excerpt = h => esc(String(h || '').replace(/<span class="searchmatch">/g, '\u0001').replace(/<\/span>/g, '\u0002').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#0?39;/g, "'")).replace(/\u0001/g, '<b>').replace(/\u0002/g, '</b>');
@@ -239,7 +243,7 @@
     const j = await summary(card.dataset.wl, card.dataset.wt); if (!j) { card.querySelector('p').textContent = '문서를 미리 볼 수 없어요.'; return; }
     card.querySelector('b').textContent = (j.titles && j.titles.normalized) || j.title || card.dataset.wt;
     card.querySelector('p').textContent = (j.description ? j.description + ' — ' : '') + String(j.extract || '').slice(0, 220);
-    const th = j.thumbnail && absUrl(j.thumbnail.source);
+    const th = j.thumbnail && imgUrl(j.thumbnail.source);
     if (th && okImg(th)) { const im = document.createElement('img'); im.src = th; im.alt = ''; im.loading = 'lazy'; card.append(im); }
   }
   new MutationObserver(() => { for (const c of document.querySelectorAll('.wk-card:not([data-done])')) fill(c); }).observe(document.documentElement, { childList: true, subtree: true });
