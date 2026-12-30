@@ -22,7 +22,7 @@
   const DROP = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'BASE', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'MATH', 'AUDIO', 'VIDEO', 'SOURCE', 'TRACK', 'CANVAS', 'TITLE', 'HEAD']);
   const KEEP = new Set(['A', 'B', 'I', 'U', 'S', 'EM', 'STRONG', 'SMALL', 'BIG', 'SUB', 'SUP', 'BR', 'P', 'DIV', 'SPAN', 'SECTION', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'DL', 'DT', 'DD', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TH', 'TD', 'CAPTION', 'COLGROUP', 'COL', 'FIGURE', 'FIGCAPTION', 'IMG', 'BLOCKQUOTE', 'PRE', 'CODE', 'ABBR', 'CITE', 'Q', 'HR', 'DEL', 'INS', 'MARK', 'RUBY', 'RT', 'RP', 'WBR', 'BDI', 'TIME', 'VAR', 'KBD', 'SAMP']);
   const CLS = /^(infobox.*|wikitable|sortable|thumb.*|tright|tleft|reference|reflist|references|mw-references-wrap|mw-cite-backlink|navbox.*|metadata|hatnote|dablink|ambox.*|mbox.*|ombox|tmbox|plainlist|hlist|toc|gallery.*|gallerybox|mw-file-element|mw-default-size|mw-halign-.*|noprint|mw-empty-elt|mw-heading.*|quotebox|sidebar.*|vertical-navbox|multiimage.*|trow|tsingle|thumbinner|thumbcaption|mwe-math-fallback-image-.*)$/;
-  const okImg = u => /^https:\/\/upload\.wikimedia\.org\//.test(u);
+  const okImg = u => /^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(u);
   function absUrl(u) { u = String(u || '').trim(); return u.startsWith('//') ? 'https:' + u : u; }
   function clean(html, lang, title) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
