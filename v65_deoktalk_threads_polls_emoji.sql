@@ -16,8 +16,7 @@ begin
   else update tk_channels set msg_count = greatest(msg_count - 1, 0) where id = old.channel and kind = 'post'; end if;
   return null;
 end $$;
-drop trigger if exists tk_msg_count on tk_messages;
-create trigger tk_msg_count after insert or delete on tk_messages for each row when (true) execute function tk_msg_count();
+create or replace trigger tk_msg_count after insert or delete on tk_messages for each row execute function tk_msg_count();
 update tk_channels c set msg_count = (select count(*) from tk_messages m where m.channel = c.id and m.kind = 'default') where c.kind = 'post';
 
 create or replace function tk_thread_create(p_msg bigint, p_name text) returns uuid language plpgsql security definer set search_path = public as $$
@@ -47,7 +46,6 @@ create table if not exists tk_poll_votes (
 );
 create index if not exists tk_poll_votes_msg on tk_poll_votes(msg);
 alter table tk_poll_votes enable row level security;
-drop policy if exists tk_read on tk_poll_votes;
 create policy tk_read on tk_poll_votes for select to authenticated using (tk_can(channel, 1));
 
 create or replace function tk_poll_create(p_ch uuid, p_q text, p_opts text[], p_multi boolean default false, p_hours int default 24) returns bigint language plpgsql security definer set search_path = public as $$
@@ -97,10 +95,7 @@ create table if not exists tk_emojis (
   unique (server, name)
 );
 alter table tk_emojis enable row level security;
-drop policy if exists tk_read on tk_emojis;
 create policy tk_read on tk_emojis for select to authenticated using (tk_is_mem(server));
-alter table tk_reactions drop constraint if exists tk_reactions_emoji_check;
-alter table tk_reactions add constraint tk_reactions_emoji_check check (char_length(emoji) between 1 and 64);
 
 create or replace function tk_emoji_add(p_server uuid, p_name text, p_url text) returns uuid language plpgsql security definer set search_path = public as $$
 declare nid uuid; n text := lower(btrim(coalesce(p_name, '')));
@@ -147,3 +142,7 @@ do $$ declare f text; begin
   end loop;
   execute 'revoke all on function tk_msg_count() from public, anon, authenticated';
 end $$;
+
+-- 반응 글자 길이 32 → 64 (서버 이모지 <:이름:id>)
+alter table tk_reactions drop constraint if exists tk_reactions_emoji_check;
+alter table tk_reactions add constraint tk_reactions_emoji_check check (char_length(emoji) between 1 and 64);
