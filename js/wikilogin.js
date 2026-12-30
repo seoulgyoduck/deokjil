@@ -1,7 +1,7 @@
 /* 덕질역·덕톡 공용 — 🌐 위키백과 계정으로 가입·로그인·연동 (window.WikiLogin)
    메타위키 OAuth 2.0 공개 클라이언트(PKCE). CLIENT가 비어 있으면 버튼을 안 보여 줌.
-   start(mode, back): mode 'login'(가입·로그인) | 'link'(로그인한 계정에 잇기) | 'edit'(덕톡 위키 편집만)
-   → 메타위키 허용 → talk/wikiauth.html이 토큰으로 바꿔 localStorage 'tk_wauth'(편집용)·'wm_done'(로그인용)에 넣고 back으로 돌아옴
+   start(mode, back): mode 'login'(가입·로그인) | 'link'(로그인한 계정에 잇기)
+   → 메타위키 허용 → talk/wikiauth.html이 토큰으로 바꿔 localStorage 'wm_done'에 넣고 back으로 돌아옴
    → 그 페이지가 finish(sb)로 서버 함수 wiki-login을 불러 로그인(1회용 magiclink 토큰)·연동을 마침. */
 (() => {
   const CLIENT = ''; // ← 메타위키에 등록한 덕톡 OAuth 2.0 앱의 Client ID(비밀 아님)

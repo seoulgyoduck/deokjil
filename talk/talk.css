@@ -129,9 +129,6 @@ button.side-h:hover { background: var(--bg3); }
 .chat-wrap { flex: 1; min-height: 0; display: flex; }
 .msgs { flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
 .msgs-in { padding: 16px 0 6px; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
-.welcome { padding: 16px 16px 8px; }
-.welcome .big { width: 68px; height: 68px; border-radius: 50%; background: var(--bg4); display: grid; place-items: center; font-size: 36px; margin-bottom: 10px; }
-.welcome h2 { margin: 0 0 4px; font-size: 28px; } .welcome p { margin: 0; color: var(--ink2); }
 .loadmore { text-align: center; padding: 10px; color: var(--ink3); font-size: 13px; }
 .day { display: flex; align-items: center; margin: 18px 16px 6px; color: var(--ink3); font-size: 12px; font-weight: 700; } .day::before, .day::after { content: ''; flex: 1; height: 1px; background: var(--line2); } .day span { padding: 0 10px; }
 .newdiv { display: flex; align-items: center; margin: 6px 16px 0; color: var(--danger); font-size: 11px; font-weight: 800; } .newdiv::before { content: ''; flex: 1; height: 1px; background: var(--danger); } .newdiv span { background: var(--danger); color: #fff; padding: 1px 6px; border-radius: 4px; margin-left: 4px; }
@@ -384,8 +381,6 @@ button.side-h:hover { background: var(--bg3); }
 .fm-more { align-self: center; margin-top: 6px; }
 .pback { color: var(--ink2); text-decoration: none; font-size: 14px; margin-right: 8px; white-space: nowrap; flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
 .pback:hover { color: var(--ink); }
-.welcome.post .pmeta { color: var(--ink2); font-size: 13px; margin-bottom: 4px; }
-.welcome.post h2 { font-size: 24px; overflow-wrap: anywhere; }
 .mdl.np { width: min(640px, 96vw); }
 @media (max-width: 720px) {
   .fm-in { padding: 10px; } .fp-img { width: 64px; height: 64px; }
@@ -451,26 +446,3 @@ button.side-h:hover { background: var(--bg3); }
 }
 
 /* 위키백과 편집 */
-.wk-ed { display: contents; }
-.wk-acct { margin: 14px auto 0; max-width: 560px; padding: 10px 14px; border-radius: 8px; background: var(--bg2); font-size: 14px; }
-.wka-how { padding-left: 20px; line-height: 1.7; font-size: 14px; } .wka-how ul { padding-left: 18px; margin: 4px 0; color: var(--ink2, inherit); }
-.wka-how code { background: var(--bg3); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
-.mdl.wka { width: min(600px, 96vw); } #wkaTok { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
-.we { max-width: 980px; margin: 0 auto; padding: 18px 20px 40px; }
-.we-top h1 { margin: 0 0 4px; font-size: 22px; } .we-top h1 span { font-weight: 600; }
-.we-note { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--bg2); font-size: 13.5px; }
-.we-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 14px 0 8px; } .we-bar .sp, .we-foot .sp { flex: 1; }
-.we-bar [data-t].on { background: var(--acc, #5865f2); color: #fff; }
-.we-ta { width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13.5px; line-height: 1.55; resize: vertical; tab-size: 2; }
-.we-out { min-height: 320px; border: 1px solid var(--bg3); border-radius: 8px; padding: 12px 16px; overflow: auto; max-height: 70vh; }
-.we-pv { font-size: 12px; color: var(--ink3, #888); margin-bottom: 8px; }
-.we-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; } .we-foot #weSum { flex: 1 1 260px; min-width: 0; }
-.we-ck { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; margin: 8px 12px 0 0; } .we-foot .we-ck { margin: 0; }
-.we-lic { font-size: 12px; margin-top: 14px; }
-.wd { font-family: ui-monospace, monospace; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
-.wd > div { padding: 2px 6px; border-radius: 4px; margin: 1px 0; } .wd-ln { color: var(--ink3, #888); margin-top: 8px !important; }
-.wd-del { background: rgba(255, 80, 80, .12); } .wd-add { background: rgba(60, 200, 110, .14); }
-.wd del { background: rgba(255, 80, 80, .35); text-decoration: none; } .wd ins { background: rgba(60, 200, 110, .4); text-decoration: none; }
-@media (max-width: 720px) { .we { padding: 12px 10px 30px; } .we-top h1 { font-size: 18px; } .we-foot .b { flex: 1; } }
-.wka-go { width: 100%; padding: 12px; font-size: 16px; } .wka-sm { font-size: 13px; text-align: center; margin: 8px 0 12px; }
-.wka-adv summary { cursor: pointer; color: var(--ink3, #888); font-size: 13px; margin: 6px 0; }

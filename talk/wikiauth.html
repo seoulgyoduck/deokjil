@@ -5,8 +5,8 @@
 .c{max-width:420px;padding:28px;text-align:center}.c b{color:#fff}.c a{color:#7aa7ff}.e{color:#ff7b7b}</style></head>
 <body><div class="c"><div style="font-size:40px">📖</div><p id="m">위키백과 계정을 연동하는 중…</p></div>
 <script>
-/* 메타위키 OAuth 2.0(PKCE) 돌아오는 곳(js/wikilogin.js·talk/wikiedit.js가 보냄): code → access_token(브라우저에서 바로, 토큰 주소는 CORS 허용)
-   → localStorage 'tk_wauth'(덕톡 위키 편집) + 로그인·연동이면 'wm_done' → 보내던 페이지로(같은 사이트 경로만) */
+/* 메타위키 OAuth 2.0(PKCE) 돌아오는 곳(js/wikilogin.js가 보냄): code → access_token(브라우저에서 바로, 토큰 주소는 CORS 허용)
+   → localStorage 'wm_done'(서버 함수 wiki-login이 누구인지 확인하는 데만 씀, 토큰은 따로 안 남김) → 보내던 페이지로(같은 사이트 경로만) */
 (async () => {
   const m = document.getElementById('m'), q = new URLSearchParams(location.search);
   const fail = t => { m.innerHTML = `<span class="e">⚠ ${t}</span><br><br><a href="./#/wiki">덕톡 위키백과로 돌아가기</a>`; };
@@ -18,12 +18,12 @@
     const r = await fetch('https://meta.wikimedia.org/w/rest.php/oauth2/access_token', { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', code: q.get('code'), client_id: p.client, code_verifier: p.v }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.access_token) return fail('토큰을 받지 못했어요. ' + (j.message || j.error_description || j.error || r.status));
-    const a = { token: j.access_token, refresh: j.refresh_token || '', exp: Date.now() + (j.expires_in || 14400) * 1000, client: p.client, at: Date.now(), via: 'oauth' };
+    const a = { token: j.access_token };
     try {
       const u = await (await fetch('https://ko.wikipedia.org/w/api.php?action=query&meta=userinfo&format=json&formatversion=2&crossorigin=', { headers: { Authorization: 'Bearer ' + a.token } })).json();
       a.user = u.query.userinfo.name;
     } catch (e) { }
-    localStorage.setItem('tk_wauth', JSON.stringify(a));
+    localStorage.removeItem('tk_wauth');
     if (p.mode === 'login' || p.mode === 'link') localStorage.setItem('wm_done', JSON.stringify({ mode: p.mode, token: a.token, at: Date.now() }));
     m.innerHTML = `<b>${(a.user || '위키백과').replace(/[<>&]/g, '')}</b> 계정 확인! 돌아가는 중…`;
     let back = String(p.back || '');
