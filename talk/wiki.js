@@ -1,5 +1,5 @@
 /* 덕톡 📖 위키백과 읽기 (#/wiki, #/wiki/언어/제목) — 브라우저에서 바로 위키백과 REST API(CORS)를 불러 깨끗하게 걸러 보여 줌.
-   편집은 아직 위키백과 사이트로 넘김(다른 사이트에서의 편집 토큰은 위키미디어 OAuth가 있어야 함). 글은 CC BY-SA 4.0. */
+   편집·만들기·이동·삭제는 wikiedit.js(내 위키백과 OAuth 토큰 등록). 글은 CC BY-SA 4.0. */
 (() => {
   'use strict';
   const TK = window.TK, S = TK.S, P = TK.P, $ = TK.$, $$ = TK.$$, esc = TK.esc;
@@ -22,6 +22,7 @@
   const DROP = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'BASE', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'MATH', 'AUDIO', 'VIDEO', 'SOURCE', 'TRACK', 'CANVAS', 'TITLE', 'HEAD']);
   const KEEP = new Set(['A', 'B', 'I', 'U', 'S', 'EM', 'STRONG', 'SMALL', 'BIG', 'SUB', 'SUP', 'BR', 'P', 'DIV', 'SPAN', 'SECTION', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'DL', 'DT', 'DD', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TH', 'TD', 'CAPTION', 'COLGROUP', 'COL', 'FIGURE', 'FIGCAPTION', 'IMG', 'BLOCKQUOTE', 'PRE', 'CODE', 'ABBR', 'CITE', 'Q', 'HR', 'DEL', 'INS', 'MARK', 'RUBY', 'RT', 'RP', 'WBR', 'BDI', 'TIME', 'VAR', 'KBD', 'SAMP']);
   const CLS = /^(infobox.*|wikitable|sortable|thumb.*|tright|tleft|reference|reflist|references|mw-references-wrap|mw-cite-backlink|navbox.*|metadata|hatnote|dablink|ambox.*|mbox.*|ombox|tmbox|plainlist|hlist|toc|gallery.*|gallerybox|mw-file-element|mw-default-size|mw-halign-.*|noprint|mw-empty-elt|mw-heading.*|quotebox|sidebar.*|vertical-navbox|multiimage.*|trow|tsingle|thumbinner|thumbcaption|mwe-math-fallback-image-.*)$/;
+  TK.wikiClean = (h, l, t) => clean(h, l, t);
   const okImg = u => /^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(u);
   function absUrl(u) { u = String(u || '').trim(); return u.startsWith('//') ? 'https:' + u : u; }
   function clean(html, lang, title) {
@@ -97,6 +98,7 @@
     $('#mhead .menu-btn').style.display = '';
     bindSearch();
     W.cur = null; W.toc = [];
+    if (l0 === 'edit') { const l2 = LANGS[rest[0]] ? rest[0] : W.lang; let t2 = ''; try { t2 = decodeURIComponent(rest.slice(1).join('/')).replace(/_/g, ' '); } catch { } TK.renderWikiSide($('#sideHead'), $('#sideList')); return TK.wikiEditor($('#wkIn'), l2, t2); }
     if (q) return search(lang, q);
     if (!title) return home(lang);
     article(lang, title);
@@ -130,6 +132,7 @@
       TK.go(`#/wiki/${L.value}/${enc('?' + v)}`);
     };
   }
+  TK.wikiSetTitle = t => setTitle(t); TK.wikiCacheClear = () => W.cache.clear(); TK.wikiRefresh = () => { if (S.cur.s === 'wiki') TK.go(location.hash); };
   function setTitle(t) { S.wikiTitle = t; document.title = (t ? t + ' · ' : '') + '위키백과 · 덕톡 beta'; const h = $('#wkHead'); if (h) h.textContent = t || '위키백과'; }
 
   function home(lang) {
@@ -137,8 +140,13 @@
     const box = $('#wkIn');
     box.innerHTML = `<div class="wk-home"><div class="wk-logo">📖</div><h1>덕톡에서 위키백과 읽기</h1><p class="muted">철도·버스·항공, 궁금한 건 바로 찾아 읽고 채널에 공유해요. 위에서 찾거나 아래에서 골라 보세요.</p>
       <div class="wk-picks">${PICKS.map(([h, l]) => `<div class="wk-pick"><b>${h}</b>${l.map(t => `<a href="#/wiki/ko/${enc(t)}">${esc(t)}</a>`).join('')}</div>`).join('')}</div>
-      <p><button class="b gray" id="wkRand">🎲 아무 문서나 읽기</button></p>
+      <p><button class="b gray" id="wkRand">🎲 아무 문서나 읽기</button> <button class="b gray" id="wkNew">📝 새 문서 만들기</button></p>
+      <div class="wk-acct" id="wkAcct"></div>
       <p class="muted wk-lic">글은 <a href="https://ko.wikipedia.org" target="_blank" rel="noopener">위키백과</a> 기여자들이 쓴 것이고 <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a>으로 이용할 수 있어요. 덕톡은 위키미디어 재단과 관계가 없어요.</p></div>`;
+    $('#wkNew').onclick = () => TK.wikiNew(lang);
+    const ac = $('#wkAcct'), u = TK.wikiUser();
+    ac.innerHTML = u ? `✏️ 위키백과 <b>${esc(u)}</b> 계정으로 편집할 수 있어요. <a href="#" id="wkAu">계정 관리</a>` : `✏️ 내 위키백과 아이디를 등록하면 덕톡에서 문서를 <b>편집·만들기·이동·삭제</b>할 수 있어요. <a href="#" id="wkAu">아이디 등록</a>`;
+    $('#wkAu').onclick = e => { e.preventDefault(); TK.wikiAuth(); };
     $('#wkRand').onclick = async () => { try { const j = await getJson(`${host(lang)}/api/rest_v1/page/random/summary`); if (j) TK.go(`#/wiki/${lang}/${enc(j.title)}`); } catch (e) { TK.fail(e); } };
   }
 
@@ -168,13 +176,13 @@
         W.cache.set(k, got);
       }
       if (!$('#wkIn') || S.cur.s !== 'wiki') return;
-      if (got.missing) { box.innerHTML = `<div class="empty"><div class="e">📭</div><b>'${esc(title)}' 문서가 없어요</b><p><a href="#/wiki/${lang}/${enc('?' + title)}">비슷한 문서 찾아보기</a></p></div>`; return; }
+      if (got.missing) { box.innerHTML = `<div class="empty"><div class="e">📭</div><b>'${esc(title)}' 문서가 없어요</b><p><a href="#/wiki/${lang}/${enc('?' + title)}">비슷한 문서 찾아보기</a></p><p><a class="b" href="#/wiki/edit/${lang}/${enc(title)}">📝 이 문서 만들기</a></p></div>`; return; }
       const sm = got.sm || {}, real = (sm.titles && sm.titles.normalized) || sm.title || title;
       const disp = (sm.titles && sm.titles.display || real).replace(/<[^>]+>/g, '');
       const node = clean(got.html, lang, real);
       W.cur = { l: lang, t: real }; setTitle(disp); addRecent(lang, real, sm.description || '');
       box.innerHTML = `<div class="wk-top"><h1>${esc(disp)}</h1>${sm.description ? `<div class="wk-desc">${esc(sm.description)}</div>` : ''}
-        <div class="wk-tools"><button class="b sm" id="wkShare">💬 채널에 공유</button><button class="b gray sm" id="wkCopy">🔗 링크 복사</button><span class="wk-langs" id="wkLangs"></span><a class="b gray sm" href="${host(lang)}/w/index.php?title=${enc(real)}&action=edit" target="_blank" rel="noopener">✏️ 위키백과에서 편집 ↗</a></div></div>
+        <div class="wk-tools"><button class="b sm" id="wkShare">💬 채널에 공유</button><button class="b gray sm" id="wkCopy">🔗 링크 복사</button><span class="wk-langs" id="wkLangs"></span><span class="wk-ed" id="wkEd"></span><a class="b gray sm" href="${host(lang)}/w/index.php?title=${enc(real)}&action=history" target="_blank" rel="noopener">🕘 역사 ↗</a></div></div>
         <article class="wk-body" id="wkBody"></article>
         <div class="wk-lic muted">이 글은 ${LANGS[lang]} 위키백과의 「<a href="${wikiUrl(lang, real)}" target="_blank" rel="noopener">${esc(real)}</a>」 문서를 가져온 것이에요. 글쓴이는 <a href="${host(lang)}/w/index.php?title=${enc(real)}&action=history" target="_blank" rel="noopener">위키백과 기여자들</a>이고, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a>에 따라 이용할 수 있어요.</div>`;
       $('#wkBody').append(node);
@@ -183,7 +191,7 @@
       $('#wiki').scrollTop = 0;
       $('#wkShare').onclick = () => share(lang, real, disp);
       $('#wkCopy').onclick = () => { navigator.clipboard.writeText(wikiUrl(lang, real)); TK.toast('복사했어요.'); };
-      langLinks(lang, real);
+      langLinks(lang, real); TK.wikiTools($('#wkEd'), lang, real);
     } catch (e) { box.innerHTML = `<div class="empty"><div class="e">⚠️</div><b>불러오지 못했어요</b><p>${esc(e.message)}</p><p><a href="${wikiUrl(lang, title)}" target="_blank" rel="noopener">위키백과에서 열기 ↗</a></p></div>`; }
   }
   async function langLinks(lang, title) {
