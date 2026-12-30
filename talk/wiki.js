@@ -145,7 +145,7 @@
       <p class="muted wk-lic">글은 <a href="https://ko.wikipedia.org" target="_blank" rel="noopener">위키백과</a> 기여자들이 쓴 것이고 <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ko" target="_blank" rel="noopener">CC BY-SA 4.0</a>으로 이용할 수 있어요. 덕톡은 위키미디어 재단과 관계가 없어요.</p></div>`;
     $('#wkNew').onclick = () => TK.wikiNew(lang);
     const ac = $('#wkAcct'), u = TK.wikiUser();
-    ac.innerHTML = u ? `✏️ 위키백과 <b>${esc(u)}</b> 계정으로 편집할 수 있어요. <a href="#" id="wkAu">계정 관리</a>` : `✏️ 내 위키백과 아이디를 등록하면 덕톡에서 문서를 <b>편집·만들기·이동·삭제</b>할 수 있어요. <a href="#" id="wkAu">아이디 등록</a>`;
+    ac.innerHTML = u ? `✏️ 위키백과 <b>${esc(u)}</b> 계정으로 편집할 수 있어요. <a href="#" id="wkAu">계정 관리</a>` : `✏️ 내 위키백과 계정을 연동하면 덕톡에서 문서를 <b>편집·만들기·이동·삭제</b>할 수 있어요. <a href="#" id="wkAu">계정 연동</a>`;
     $('#wkAu').onclick = e => { e.preventDefault(); TK.wikiAuth(); };
     $('#wkRand').onclick = async () => { try { const j = await getJson(`${host(lang)}/api/rest_v1/page/random/summary`); if (j) TK.go(`#/wiki/${lang}/${enc(j.title)}`); } catch (e) { TK.fail(e); } };
   }

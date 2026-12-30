@@ -472,3 +472,5 @@ button.side-h:hover { background: var(--bg3); }
 .wd-del { background: rgba(255, 80, 80, .12); } .wd-add { background: rgba(60, 200, 110, .14); }
 .wd del { background: rgba(255, 80, 80, .35); text-decoration: none; } .wd ins { background: rgba(60, 200, 110, .4); text-decoration: none; }
 @media (max-width: 720px) { .we { padding: 12px 10px 30px; } .we-top h1 { font-size: 18px; } .we-foot .b { flex: 1; } }
+.wka-go { width: 100%; padding: 12px; font-size: 16px; } .wka-sm { font-size: 13px; text-align: center; margin: 8px 0 12px; }
+.wka-adv summary { cursor: pointer; color: var(--ink3, #888); font-size: 13px; margin: 6px 0; }

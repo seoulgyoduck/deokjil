@@ -5,13 +5,16 @@
   const TK = window.TK, $ = TK.$, $$ = TK.$$, esc = TK.esc;
   const KEY = 'tk_wauth', host = l => `https://${l}.wikipedia.org`, enc = t => encodeURIComponent(String(t).replace(/ /g, '_'));
   const REG = 'https://meta.wikimedia.org/wiki/Special:OAuthConsumerRegistration/propose/oauth2';
+  // 덕톡 위키백과 연동 앱(메타위키 OAuth 2.0, 공개 클라이언트·PKCE). Client ID는 비밀이 아님. 비어 있으면 '연동' 버튼 대신 토큰 붙여 넣기만.
+  const WM_CLIENT = '';
+  const OA = 'https://meta.wikimedia.org/w/rest.php/oauth2';
   const info = {}; // 언어 → {name, rights:Set, blocked}
   const auth = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
   TK.wikiUser = () => (auth() || {}).user || '';
 
   const ERR = {
-    'mwoauth-invalid-authorization': '토큰이 맞지 않거나 만료됐어요. 아이디를 다시 등록해 주세요.',
-    'mwoauth-invalid-authorization-invalid-user': '토큰이 맞지 않거나 만료됐어요. 아이디를 다시 등록해 주세요.',
+    'mwoauth-invalid-authorization': '토큰이 맞지 않거나 만료됐어요. 계정을 다시 연동해 주세요.',
+    'mwoauth-invalid-authorization-invalid-user': '토큰이 맞지 않거나 만료됐어요. 계정을 다시 연동해 주세요.',
     'mwoauth-invalid-authorization-not-approved': '토큰의 앱이 아직 승인되지 않았어요. "이 계정만 사용"에 체크했는지 봐 주세요.',
     editconflict: '그새 다른 사람이 이 문서를 고쳤어요. 내용을 복사해 두고 다시 열어 주세요.',
     articleexists: '이미 그 이름의 문서가 있어요.',
@@ -24,14 +27,26 @@
     'abusefilter-disallowed': '편집 필터가 이 편집을 막았어요.', spamblacklist: '금지된 링크가 들어 있어요.',
     readonly: '위키백과가 지금 읽기 전용이에요.', badtoken: '토큰이 만료됐어요. 다시 해 주세요.'
   };
-  async function api(lang, params, post) {
-    const a = auth(); if (!a) throw Object.assign(new Error('먼저 위키백과 아이디를 등록해 주세요.'), { noauth: true });
+  // 연동(OAuth) 토큰은 4시간쯤 가서 refresh_token으로 새로 받음
+  async function fresh(force) {
+    const a = auth(); if (!a || !a.refresh || !a.client) return a;
+    if (!force && (!a.exp || Date.now() < a.exp - 60000)) return a;
+    try {
+      const r = await fetch(OA + '/access_token', { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: a.refresh, client_id: a.client }) });
+      const j = await r.json(); if (!r.ok || !j.access_token) throw 0;
+      const b = { ...a, token: j.access_token, refresh: j.refresh_token || a.refresh, exp: Date.now() + (j.expires_in || 14400) * 1000 };
+      localStorage.setItem(KEY, JSON.stringify(b)); return b;
+    } catch { return a; }
+  }
+  async function api(lang, params, post, again) {
+    const a = await fresh(); if (!a) throw Object.assign(new Error('먼저 위키백과 계정을 연동해 주세요.'), { noauth: true });
     const q = new URLSearchParams({ format: 'json', formatversion: '2', crossorigin: '', ...(post ? {} : params) });
     const opt = { headers: { Authorization: 'Bearer ' + a.token }, method: post ? 'POST' : 'GET' };
     if (post) { opt.body = new URLSearchParams(params); }
     let r;
     try { r = await fetch(`${host(lang)}/w/api.php?${q}`, opt); } catch { throw new Error('위키백과에 연결하지 못했어요.'); }
     const j = await r.json().catch(() => ({}));
+    if ((r.status === 401 || j.httpCode === 401) && !again && a.refresh) { await fresh(true); return api(lang, params, post, true); }
     if (r.status === 401 || j.httpCode === 401) throw Object.assign(new Error(ERR['mwoauth-invalid-authorization']), { noauth: true });
     const e = j.error || (j.errors && j.errors[0]);
     if (e) { const c = e.code || ''; throw Object.assign(new Error(ERR[c] || e.info || e.text || c || '위키백과 오류'), { code: c }); }
@@ -50,8 +65,9 @@
   /* ---------- 아이디 등록 ---------- */
   TK.wikiAuth = (after) => {
     const a = auth();
-    const m = TK.modal({ title: '📖 위키백과 아이디 등록', cls: 'wka', html: a ? `<p>지금 <b>${esc(a.user)}</b> 계정으로 등록돼 있어요.</p><p class="muted">덕톡에서 한 편집은 이 계정 이름으로 위키백과 기록에 남아요.</p>` : `
-      <p class="muted" style="margin-top:0">덕톡에서 위키백과 문서를 편집·만들기·이동·삭제하려면 <b>내 위키백과 계정</b>의 토큰을 한 번 등록해요. 토큰은 <b>이 기기에만</b> 저장되고 덕톡 서버로 보내지 않아요.</p>
+    const m = TK.modal({ title: '📖 위키백과 계정 연동', cls: 'wka', html: a ? `<p>지금 <b>${esc(a.user)}</b> 계정으로 등록돼 있어요.</p><p class="muted">덕톡에서 한 편집은 이 계정 이름으로 위키백과 기록에 남아요.</p>` : `
+      <p class="muted" style="margin-top:0">덕톡에서 위키백과 문서를 편집·만들기·이동·삭제하려면 <b>내 위키백과 계정</b>을 연동해요. 열쇠(토큰)는 <b>이 기기에만</b> 저장되고 덕톡 서버로 보내지 않아요.</p>
+      ${WM_CLIENT ? `<button class="b wka-go" id="wkaGo">🔗 위키백과 계정 연동하기</button><p class="muted wka-sm">위키백과(메타위키)에서 로그인하고 <b>허용</b>을 누르면 돌아와요. 계정이 없으면 <a href="https://ko.wikipedia.org/wiki/특수:계정만들기" target="_blank" rel="noopener">계정 만들기 ↗</a></p><details class="wka-adv"><summary>직접 토큰 넣기</summary>` : ''}
       <ol class="wka-how">
         <li>위키백과 계정이 없으면 <a href="https://ko.wikipedia.org/wiki/특수:계정만들기" target="_blank" rel="noopener">계정 만들기 ↗</a></li>
         <li><a href="${REG}" target="_blank" rel="noopener"><b>OAuth 2.0 앱 만들기 ↗</b></a> (메타위키, 위키백과와 같은 계정으로 로그인)
@@ -63,10 +79,11 @@
           <li>맨 아래 동의 체크 → <b>Propose consumer</b></li></ul></li>
         <li>다음 화면의 <b>Access token</b>(아주 긴 글자)을 복사해 아래에 붙여 넣어요. 다른 사람에게 보여 주지 마세요.</li>
       </ol>
-      <label class="lbl">Access token</label><textarea class="in" id="wkaTok" rows="3" spellcheck="false" autocapitalize="off" placeholder="eyJ0eXAiOiJKV1Qi…"></textarea><div class="err" id="wkaErr"></div>`,
-      foot: a ? '<button class="b red" data-x>등록 해제</button><button class="b ghost" data-n>닫기</button>' : '<button class="b ghost" data-n>취소</button><button class="b" data-y>등록</button>' });
+      <label class="lbl">Access token</label><textarea class="in" id="wkaTok" rows="3" spellcheck="false" autocapitalize="off" placeholder="eyJ0eXAiOiJKV1Qi…"></textarea>${WM_CLIENT ? '</details>' : ''}<div class="err" id="wkaErr"></div>`,
+      foot: a ? '<button class="b red" data-x>연동 해제</button><button class="b ghost" data-n>닫기</button>' : '<button class="b ghost" data-n>취소</button><button class="b" data-y>등록</button>' });
     $('[data-n]', m.el).onclick = m.close;
-    if (a) { $('[data-x]', m.el).onclick = () => { localStorage.removeItem(KEY); drop(); m.close(); TK.toast('등록을 해제했어요. 메타위키의 앱도 지우려면 Special:OAuthManageMyGrants에서 지워요.'); TK.wikiRefresh && TK.wikiRefresh(); }; return; }
+    if (a) { $('[data-x]', m.el).onclick = () => { localStorage.removeItem(KEY); drop(); m.close(); TK.toast('연동을 해제했어요. 위키백과 쪽 허용도 거두려면 메타위키 Special:OAuthManageMyGrants에서 지워요.'); TK.wikiRefresh && TK.wikiRefresh(); }; return; }
+    if (WM_CLIENT) $('#wkaGo').onclick = () => link(after ? location.hash : '');
     const ok = $('[data-y]', m.el);
     ok.onclick = async () => {
       const t = $('#wkaTok').value.replace(/\s+/g, '').replace(/^Bearer/i, '');
@@ -77,12 +94,20 @@
       catch (e) { localStorage.removeItem(KEY); ok.disabled = false; $('#wkaErr').textContent = '⚠ ' + e.message; }
     };
   };
+  // 연동 시작: PKCE → 메타위키 허용 화면 → talk/wikiauth.html이 토큰으로 바꿔 저장하고 돌아옴
+  async function link(back) {
+    const rnd = n => { const a = crypto.getRandomValues(new Uint8Array(n)); return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+    const v = rnd(48), state = rnd(16);
+    const ch = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    localStorage.setItem('tk_wpkce', JSON.stringify({ v, state, client: WM_CLIENT, back: back || location.hash || '#/wiki', at: Date.now() }));
+    location.href = `${OA}/authorize?` + new URLSearchParams({ response_type: 'code', client_id: WM_CLIENT, code_challenge: ch, code_challenge_method: 'S256', state });
+  }
   const need = fn => auth() ? fn() : TK.wikiAuth(fn);
 
   /* ---------- 문서 도구 (문서 화면 버튼) ---------- */
   TK.wikiTools = async (box, lang, title) => {
     const a = auth();
-    if (!a) { box.innerHTML = `<button class="b gray sm" data-w="auth">✏️ 편집하려면 위키백과 아이디 등록</button>`; $('[data-w]', box).onclick = () => TK.wikiAuth(); return; }
+    if (!a) { box.innerHTML = `<button class="b gray sm" data-w="auth">✏️ 편집하려면 위키백과 계정 연동</button>`; $('[data-w]', box).onclick = () => TK.wikiAuth(); return; }
     box.innerHTML = `<button class="b gray sm" data-w="edit">✏️ 편집</button>`;
     $('[data-w=edit]', box).onclick = () => TK.go(`#/wiki/edit/${lang}/${enc(title)}`);
     try {
@@ -103,7 +128,7 @@
 
   /* ---------- 편집기 ---------- */
   TK.wikiEditor = async (box, lang, title) => {
-    if (!auth()) { box.innerHTML = `<div class="empty"><div class="e">✏️</div><b>위키백과 아이디를 등록하면 편집할 수 있어요</b><p><button class="b" id="weA">아이디 등록</button></p></div>`; $('#weA').onclick = () => TK.wikiAuth(() => TK.wikiEditor(box, lang, title)); return; }
+    if (!auth()) { box.innerHTML = `<div class="empty"><div class="e">✏️</div><b>위키백과 계정을 연동하면 편집할 수 있어요</b><p><button class="b" id="weA">계정 연동</button></p></div>`; $('#weA').onclick = () => TK.wikiAuth(() => TK.wikiEditor(box, lang, title)); return; }
     box.innerHTML = '<div class="muted wk-load">원문을 불러오는 중…</div>';
     let j, u;
     try {
