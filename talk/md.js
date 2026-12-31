@@ -1,6 +1,6 @@
 /* 덕톡 메시지 글 꾸미기 (안전하게: 먼저 HTML을 막고 나서 꾸밈)
    **굵게** *기울임* __밑줄__ ~~취소선~~ ||스포일러|| `코드` ```코드 블록``` > 인용 # 제목 -# 작은 글씨
-   [글자](주소) · 주소 자동 링크 · <@사람> <@&역할> <#채널> · @everyone @here · :이모지: */
+   [글자](주소) · 주소 자동 링크 · <@사람> <@&역할> <#채널> · @everyone @here · :이모지: · <:이름:id> 서버 이모지 */
 (() => {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const EMOJI = {
@@ -34,6 +34,7 @@
     h = h.replace(/&lt;@([0-9a-f-]{36})&gt;/g, (m, id) => { const u = ctx.user && ctx.user(id); return hold(`<span class="mention${id === ctx.me ? ' me' : ''}" data-user="${id}">@${esc(u ? u.name : '알 수 없는 사용자')}</span>`); });
     h = h.replace(/&lt;@&amp;([0-9a-f-]{36})&gt;/g, (m, id) => { const r = ctx.role && ctx.role(id); return hold(`<span class="mention role${ctx.myRoles && ctx.myRoles.has(id) ? ' me' : ''}"${r && r.color ? ` style="--rc:${esc(r.color)}"` : ''}>@${esc(r ? r.name : '지워진 역할')}</span>`); });
     h = h.replace(/&lt;#([0-9a-f-]{36})&gt;/g, (m, id) => { const c = ctx.channel && ctx.channel(id); return hold(`<span class="mention ch" data-channel="${id}">${c && c.kind === 'voice' ? '🔊' : '#'}${esc(c ? c.name : '알 수 없는 채널')}</span>`); });
+    h = h.replace(/&lt;:([a-z0-9_]{2,32}):([0-9a-f-]{36})&gt;/g, (m, n, id) => { const e = ctx.emoji && ctx.emoji(id); return hold(e ? `<img class="cemo" src="${esc(e.url)}" alt=":${n}:" title=":${n}:" loading="lazy">` : `:${esc(n)}:`); });
     h = h.replace(/(^|[^\u200b\w])@(everyone|here)\b/g, (m, a, w) => a + hold(`<span class="mention me">@${w}</span>`));
     // 링크: [글자](주소) → 주소 자동
     h = h.replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) => hold(`<a href="${u}" target="_blank" rel="noopener noreferrer nofollow" title="${u}">${t}</a>`));
@@ -65,11 +66,12 @@
       .replace(/~~(.+?)~~/g, '<s>$1</s>');
   }
   // 이모지만 있는 짧은 메시지는 크게
-  const jumbo = s => { const t = String(s || '').trim(); if (!t || t.length > 40) return false; const seg = [...new Intl.Segmenter('ko', { granularity: 'grapheme' }).segment(t.replace(/\s+/g, ''))].map(x => x.segment); return seg.length <= 6 && seg.every(g => /\p{Extended_Pictographic}/u.test(g)); };
+  const jumbo = s => { let t = String(s || '').trim(); if (/^(\s*<:[a-z0-9_]{2,32}:[0-9a-f-]{36}>)+\s*$/.test(t)) return (t.match(/<:/g) || []).length <= 6 && !/[^\s<>:a-z0-9_-]/.test(t); if (!t || t.length > 40) return false; const seg = [...new Intl.Segmenter('ko', { granularity: 'grapheme' }).segment(t.replace(/\s+/g, ''))].map(x => x.segment); return seg.length <= 6 && seg.every(g => /\p{Extended_Pictographic}/u.test(g)); };
   // 미리 보기용 글자만 (알림·답장)
   const plain = (s, ctx = {}) => String(s || '').replace(/<@([0-9a-f-]{36})>/g, (m, id) => '@' + ((ctx.user && ctx.user(id)) || { name: '?' }).name)
     .replace(/<@&([0-9a-f-]{36})>/g, (m, id) => '@' + ((ctx.role && ctx.role(id)) || { name: '역할' }).name)
     .replace(/<#([0-9a-f-]{36})>/g, (m, id) => '#' + ((ctx.channel && ctx.channel(id)) || { name: '채널' }).name)
+    .replace(/<:([a-z0-9_]{2,32}):[0-9a-f-]{36}>/g, ':$1:')
     .replace(/```[\s\S]*?```/g, '[코드]').replace(/[*_~|`>#]/g, '').replace(/\s+/g, ' ').trim();
   // 유튜브 주소 → 영상 번호
   const youtube = s => { const m = String(s || '').match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})/); return m ? m[1] : null; };

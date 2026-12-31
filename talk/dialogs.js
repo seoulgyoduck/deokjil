@@ -73,18 +73,21 @@
   const recent = () => JSON.parse(localStorage.getItem('tk_emo') || '[]');
   TK.recentEmoji = e => { const r = recent().filter(x => x !== e); r.unshift(e); localStorage.setItem('tk_emo', JSON.stringify(r.slice(0, 24))); };
   TK.emojiPicker = (anchor, pick, keepOpen) => {
-    const cats = [['🕘', '최근', recent().join(' ')], ...MD.EMOJI_CATS].filter(c => c[2]);
+    const cur = S.cur.s, mine = [...(S.emojis || new Map()).values()].filter(e => S.servers.has(e.server));
+    const srvCats = [...new Set(mine.map(e => e.server))].sort((a, b) => (b === cur) - (a === cur)).map(sid => { const sv = S.servers.get(sid); return [sv.icon ? `<img src="${esc(sv.icon)}" alt="" style="width:20px;height:20px;border-radius:6px;object-fit:cover">` : '😀', sv.name, mine.filter(e => e.server === sid).sort((a, b) => a.name.localeCompare(b.name)).map(e => `<:${e.name}:${e.id}>`).join(' '), true]; });
+    const cats = [['🕘', '최근', recent().filter(e => !/^<:/.test(e) || (S.emojis && S.emojis.has(e.slice(-37, -1)))).join(' ')], ...srvCats, ...MD.EMOJI_CATS].filter(c => c[2]);
     const names = Object.entries(MD.EMOJI);
-    const el = popover(anchor, `<div class="emp"><div class="top"><input class="in" placeholder="이모지 찾기 (영어 이름, 예: fire)" style="padding:7px 10px"></div><div class="body"><div class="cats">${cats.map((c, i) => `<button data-c="${i}" title="${esc(c[1])}">${c[0]}</button>`).join('')}</div><div class="grid"></div></div></div>`);
+    const btn = e => /^<:/.test(e) ? `<button data-e="${esc(e)}" title=":${esc(e.slice(2).split(':')[0])}:">${TK.emoHtml ? TK.emoHtml(e) : esc(e)}</button>` : `<button>${e}</button>`;
+    const el = popover(anchor, `<div class="emp"><div class="top"><input class="in" placeholder="이모지 찾기 (영어 이름, 예: fire)" style="padding:7px 10px"></div><div class="body"><div class="cats">${cats.map((c, i) => `<button data-c="${i}" title="${esc(c[1])}">${c[3] ? c[0] : c[0]}</button>`).join('')}</div><div class="grid"></div></div></div>`);
     const grid = $('.grid', el), inp = $('input', el);
     const draw = q => {
-      if (q) { const hits = [...new Set(names.filter(([k]) => k.includes(q.toLowerCase())).map(([, v]) => v).concat(MD.EMOJI_ALL.filter(e => e === q)))]; grid.innerHTML = `<div class="gh">검색 결과</div><div class="g">${hits.map(e => `<button>${e}</button>`).join('') || '<div class="muted" style="grid-column:1/-1;padding:10px">없어요</div>'}</div>`; }
-      else grid.innerHTML = cats.map((c, i) => `<div class="gh" id="emc${i}">${esc(c[1])}</div><div class="g">${c[2].split(' ').filter(Boolean).map(e => `<button>${e}</button>`).join('')}</div>`).join('');
+      if (q) { const ql = q.toLowerCase(), hits = [...new Set(mine.filter(e => e.name.includes(ql)).map(e => `<:${e.name}:${e.id}>`).concat(names.filter(([k]) => k.includes(ql)).map(([, v]) => v), MD.EMOJI_ALL.filter(e => e === q)))]; grid.innerHTML = `<div class="gh">검색 결과</div><div class="g">${hits.map(btn).join('') || '<div class="muted" style="grid-column:1/-1;padding:10px">없어요</div>'}</div>`; }
+      else grid.innerHTML = cats.map((c, i) => `<div class="gh" id="emc${i}">${esc(c[1])}</div><div class="g">${c[2].split(' ').filter(Boolean).map(btn).join('')}</div>`).join('');
     };
     draw('');
     inp.oninput = () => draw(inp.value.trim());
     if (innerWidth > 720) setTimeout(() => inp.focus(), 20);
-    grid.onclick = e => { const b = e.target.closest('.g button'); if (!b) return; pick(b.textContent); if (!keepOpen || !e.shiftKey) el.close(); };
+    grid.onclick = e => { const b = e.target.closest('.g button'); if (!b) return; pick(b.dataset.e || b.textContent); if (!keepOpen || !e.shiftKey) el.close(); };
     $$('[data-c]', el).forEach(b => b.onclick = () => { inp.value = ''; draw(''); const h = $('#emc' + b.dataset.c, grid); if (h) grid.scrollTop = h.offsetTop - grid.offsetTop; });
   };
 
@@ -211,7 +214,7 @@
 
   /* ---------- 서버 만들기·참여·초대 ---------- */
   const pickImage = (cb, maxMB = 8) => { const f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.onchange = async () => { const file = f.files[0]; if (!file) return; if (file.size > maxMB * 1048576) return toast(`그림은 ${maxMB}MB까지예요.`, true); try { toast('올리는 중…'); const r = await TK.upload(await shrink(file, 512)); cb(r.url); } catch (e) { fail(e); } }; f.click(); };
-  TK.pickImage = pickImage;
+  TK.pickImage = pickImage; TK.shrink = (f, m) => shrink(f, m);
   async function shrink(file, max) {
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return file;
     const img = await createImageBitmap(file).catch(() => null); if (!img || (img.width <= max && img.height <= max)) return file;
@@ -376,11 +379,12 @@
   TK.serverSettings = (sid, first) => {
     const s = S.servers.get(sid); if (!s) return;
     const owner = s.owner === S.uid;
-    const nav = `<div class="h">${esc(s.name)}</div>${TK.scan(sid, P.MANAGE_SERVER) ? '<button data-tab="ov">개요</button>' : ''}${TK.scan(sid, P.MANAGE_ROLES) ? '<button data-tab="roles">역할</button>' : ''}<div class="h">사용자 관리</div><button data-tab="mem">멤버</button>${TK.scan(sid, P.MANAGE_SERVER) || TK.scan(sid, P.INVITE) ? '<button data-tab="inv">초대</button>' : ''}${TK.scan(sid, P.BAN) ? '<button data-tab="bans">차단</button>' : ''}${TK.scan(sid, P.MANAGE_SERVER) && TK.bots ? '<div class="h">연동</div><button data-tab="bots">🤖 봇</button>' : ''}${owner ? '<hr><button data-act="del" class="red">서버 삭제하기</button>' : ''}`;
+    const nav = `<div class="h">${esc(s.name)}</div>${TK.scan(sid, P.MANAGE_SERVER) ? '<button data-tab="ov">개요</button>' : ''}${TK.scan(sid, P.MANAGE_ROLES) ? '<button data-tab="roles">역할</button>' : ''}<div class="h">사용자 관리</div><button data-tab="mem">멤버</button>${TK.scan(sid, P.MANAGE_SERVER) || TK.scan(sid, P.INVITE) ? '<button data-tab="inv">초대</button>' : ''}${TK.scan(sid, P.BAN) ? '<button data-tab="bans">차단</button>' : ''}${TK.scan(sid, P.MANAGE_SERVER) && TK.emojiTab ? '<button data-tab="emoji">😀 이모지</button>' : ''}${TK.scan(sid, P.MANAGE_SERVER) && TK.bots ? '<div class="h">연동</div><button data-tab="bots">🤖 봇</button>' : ''}${owner ? '<hr><button data-act="del" class="red">서버 삭제하기</button>' : ''}`;
     TK.loadMembers(sid).catch(() => { });
     settingsShell(nav, (t, body, close) => {
       if (t === 'del') return delServer(sid, close);
       if (t === 'bots') return TK.bots.serverTab(sid, body);
+      if (t === 'emoji') return TK.emojiTab(sid, body);
       ({ ov: ssOverview, roles: ssRoles, mem: ssMembers, inv: ssInvites, bans: ssBans }[t] || ssMembers)(sid, body);
     }, first || (TK.scan(sid, P.MANAGE_SERVER) ? 'ov' : TK.scan(sid, P.MANAGE_ROLES) ? 'roles' : 'mem'));
   };

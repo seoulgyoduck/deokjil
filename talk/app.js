@@ -191,6 +191,7 @@
     S.unread = new Map((unread || []).map(u => [u.channel, { n: u.n, m: u.mentions }]));
     S.users.set(uid, S.me);
     await ensureUsers([...dms.map(d => d.uid), ...S.friends.keys(), ...S.blocks]);
+    if (TK.loadEmojis) await TK.loadEmojis().catch(() => { });
   }
   async function loadMembers(sid, force) {
     if (S.memLoaded.has(sid) && !force) return;
@@ -249,6 +250,7 @@
     on('tk_messages', onMsg); on('tk_reactions', onReact); on('tk_channels', onChannel); on('tk_servers', onServer);
     on('tk_members', onMember); on('tk_member_roles', onMemberRole); on('tk_roles', onRole); on('tk_overwrites', onOw);
     on('tk_friends', onFriend); on('tk_dm', onDm);
+    on('tk_poll_votes', p => TK.onPollVote && TK.onPollVote(p)); on('tk_emojis', p => TK.onEmoji && TK.onEmoji(p));
     dbCh.subscribe(st => { if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') setTimeout(() => { sb.removeChannel(dbCh); subscribe(); }, 4000); });
     joinOnline();
   }
@@ -325,11 +327,11 @@
     if (m.channel === S.cur.c) patchMsg(m);
   }
   function onChannel(p) {
-    if (p.eventType === 'DELETE') { const c = S.ch.get(p.old.id); S.ch.delete(p.old.id); if (c && c.kind === 'post') { if (TK.forumChanged) TK.forumChanged(c.parent); if (S.cur.c === p.old.id) TK.go(`#/s/${c.server}/${c.parent}`); return; } if (c && c.server) reloadServer(c.server); if (S.cur.c === p.old.id) route(); else renderSide(); return; }
+    if (p.eventType === 'DELETE') { const c = S.ch.get(p.old.id); S.ch.delete(p.old.id); if (c && c.kind === 'post') { if (TK.forumChanged) TK.forumChanged(c.parent); if (c.thread_of) renderSide(); if (S.cur.c === p.old.id) TK.go(`#/s/${c.server}/${c.parent}`); return; } if (c && c.server) reloadServer(c.server); if (S.cur.c === p.old.id) route(); else renderSide(); return; }
     const c = p.new, old = S.ch.get(c.id);
     if (!old && !c.server && !S.dm.has(c.id)) return loadDmChannel(c.id);
     S.ch.set(c.id, Object.assign(old || {}, c));
-    if (c.kind === 'post') { if (TK.forumChanged) TK.forumChanged(c.parent); if (c.id === S.cur.c) { renderHeader(); renderComposer(); } return; }
+    if (c.kind === 'post') { if (TK.forumChanged) TK.forumChanged(c.parent); if (c.id === S.cur.c) { renderHeader(); renderComposer(); } if (c.thread_of) { renderSide(); if (TK.threadChanged) TK.threadChanged(S.ch.get(c.id)); } return; }
     if (c.server && (!old || old.parent !== c.parent)) reloadServer(c.server);
     renderSide(); if (c.id === S.cur.c) renderHeader();
   }
@@ -527,8 +529,9 @@
       const item = c => {
         if (!can(c.id, P.VIEW)) return '';
         const u = c.kind === 'forum' ? forumUnread(c.id) : chUnread(c.id), ic = chIc(c), priv = isPrivate(c), curC = S.ch.get(S.cur.c);
-        let h = `<div class="chi${S.cur.c === c.id || (curC && curC.kind === 'post' && curC.parent === c.id) ? ' on' : ''}${u && c.kind !== 'voice' ? ' unread' : ''}" data-ch="${c.id}"><span class="ic">${ic}${priv ? '<sup style="font-size:9px">🔒</sup>' : ''}</span><span class="nm">${esc(c.name)}</span>${u && u.m ? `<span class="badge">${u.m}</span>` : ''}<span class="tools">${can(c.id, P.INVITE) || scan(s.id, P.INVITE) ? `<button data-inv="${c.id}" title="초대하기">👤</button>` : ''}${canManage ? `<button data-set="${c.id}" title="채널 설정">⚙</button>` : ''}</span></div>`;
+        let h = `<div class="chi${S.cur.c === c.id || (curC && curC.kind === 'post' && !curC.thread_of && curC.parent === c.id) ? ' on' : ''}${u && c.kind !== 'voice' ? ' unread' : ''}" data-ch="${c.id}"><span class="ic">${ic}${priv ? '<sup style="font-size:9px">🔒</sup>' : ''}</span><span class="nm">${esc(c.name)}</span>${u && u.m ? `<span class="badge">${u.m}</span>` : ''}<span class="tools">${can(c.id, P.INVITE) || scan(s.id, P.INVITE) ? `<button data-inv="${c.id}" title="초대하기">👤</button>` : ''}${canManage ? `<button data-set="${c.id}" title="채널 설정">⚙</button>` : ''}</span></div>`;
         if (c.kind === 'voice') h += voiceUsers(c.id);
+        else if (TK.sideThreads) h += TK.sideThreads(c);
         return h;
       };
       list.innerHTML = top.map(item).join('') + cats.map(({ cat, list: l }) => {
@@ -607,11 +610,12 @@
     else if (c.kind === 'group') { ic = '👥'; nm = dmTitle(c); }
     else { const o = dmOther(c); ic = av(o, { dot: true, size: 26 }); nm = dmTitle(c); tp = customStatus(o); }
     const fo = c.kind === 'post' && S.ch.get(c.parent);
-    h.innerHTML = `<button class="menu-btn" id="navBtn" aria-label="메뉴">☰</button>${fo ? `<a class="pback" href="#/s/${c.server}/${fo.id}" title="포럼으로">🗂️ ${esc(fo.name)} ›</a>` : ''}<span class="ic">${ic}</span><span class="nm">${esc(nm)}</span>${c.kind === 'post' && TK.postTags ? TK.postTags(c) : ''}<span class="tp" id="topic">${MD.render(tp, mdCtx(c.server)).replace(/<br>/g, ' ')}</span>
-      <div class="acts">${c.kind === 'post' ? '<button id="hPost" title="글 관리">⋯</button>' : ''}${c.kind === 'forum' ? `${c.server ? `<button id="hMem" class="${S.showMembers ? 'on' : ''}" title="멤버 목록">👥</button>` : ''}` : c.kind !== 'voice' ? `${c.server ? '' : `<button id="hCall" title="음성 통화">📞</button><button id="hVid" title="영상 통화">📹</button>`}<button id="hPins" title="고정된 메시지">📌</button>${c.server || c.kind === 'group' ? `<button id="hMem" class="${S.showMembers ? 'on' : ''}" title="멤버 목록">👥</button>` : ''}<input class="srch" id="hSearch" placeholder="🔍 검색" maxlength="100">` : ''}</div>`;
+    h.innerHTML = `<button class="menu-btn" id="navBtn" aria-label="메뉴">☰</button>${fo ? (c.thread_of ? `<a class="pback" href="#/s/${c.server}/${fo.id}/${c.thread_of}" title="채널로">🧵 #${esc(fo.name)} ›</a>` : `<a class="pback" href="#/s/${c.server}/${fo.id}" title="포럼으로">🗂️ ${esc(fo.name)} ›</a>`) : ''}<span class="ic">${c.thread_of ? '🧵' : ic}</span><span class="nm">${esc(nm)}</span>${c.kind === 'post' && TK.postTags ? TK.postTags(c) : ''}<span class="tp" id="topic">${MD.render(tp, mdCtx(c.server)).replace(/<br>/g, ' ')}</span>
+      <div class="acts">${c.kind === 'post' ? '<button id="hPost" title="글 관리">⋯</button>' : ''}${c.kind === 'forum' ? `${c.server ? `<button id="hMem" class="${S.showMembers ? 'on' : ''}" title="멤버 목록">👥</button>` : ''}` : c.kind !== 'voice' ? `${c.server ? '' : `<button id="hCall" title="음성 통화">📞</button><button id="hVid" title="영상 통화">📹</button>`}${c.server && ['text', 'announce'].includes(c.kind) && TK.threadList ? '<button id="hThreads" title="스레드">🧵</button>' : ''}<button id="hPins" title="고정된 메시지">📌</button>${c.server || c.kind === 'group' ? `<button id="hMem" class="${S.showMembers ? 'on' : ''}" title="멤버 목록">👥</button>` : ''}<input class="srch" id="hSearch" placeholder="🔍 검색" maxlength="100">` : ''}</div>`;
     $('#navBtn').onclick = () => document.body.classList.toggle('nav-open');
     const t = $('#topic'); if (t && tp) t.onclick = () => TK.alertBox(nm, `<div style="white-space:normal">${MD.render(tp, mdCtx(c.server))}</div>`);
     if ($('#hPost')) $('#hPost').onclick = e => TK.postMenu && TK.postMenu(c.id, e);
+    if ($('#hThreads')) $('#hThreads').onclick = e => TK.threadList(c.id, e.currentTarget);
     if ($('#hPins')) $('#hPins').onclick = e => TK.pins(c.id, e.currentTarget);
     if ($('#hMem')) $('#hMem').onclick = () => { if (innerWidth <= 860) { document.body.classList.toggle('mem-open'); renderMembers(); return; } S.showMembers = !S.showMembers; localStorage.setItem('tk_members', S.showMembers ? '1' : '0'); renderHeader(); renderMembers(); };
     if ($('#hCall')) $('#hCall').onclick = () => TK.voice && TK.voice.join(c.id);
@@ -691,7 +695,7 @@
   }
 
   /* ---------- 메시지 ---------- */
-  const mdCtx = sid => ({ me: S.uid, user: id => { if (!S.users.has(id)) { needUser(id); return null; } return { name: dn(id, sid) }; }, role: roleById, channel: id => S.ch.get(id), myRoles: sid ? myRoleSet(sid) : new Set() });
+  const mdCtx = sid => ({ me: S.uid, user: id => { if (!S.users.has(id)) { needUser(id); return null; } return { name: dn(id, sid) }; }, role: roleById, channel: id => S.ch.get(id), emoji: id => S.emojis && S.emojis.get(id), myRoles: sid ? myRoleSet(sid) : new Set() });
   TK.mdCtx = mdCtx;
   async function fetchMsgs(cid, before) {
     let q = sb.from('tk_messages').select('*').eq('channel', cid).order('id', { ascending: false }).limit(50);
@@ -706,6 +710,7 @@
     const rx = await sel(sb.from('tk_reactions').select('msg,uid,emoji,created_at').in('msg', ids).order('created_at'));
     const by = new Map(rows.map(m => [m.id, m]));
     for (const r of rx) { const m = by.get(+r.msg); if (!m) continue; if (!m.rx.has(r.emoji)) m.rx.set(r.emoji, new Set()); m.rx.get(r.emoji).add(r.uid); }
+    if (TK.decoratePolls) await TK.decoratePolls(rows).catch(() => { });
     const replies = [...new Set(rows.map(m => m.reply_to && +m.reply_to).filter(id => id && !S.msgIdx.has(id) && !by.has(id)))];
     if (replies.length) for (const m of await sel(sb.from('tk_messages').select('*').in('id', replies))) { m.id = +m.id; m.rx = new Map(); m.ghost = true; S.msgIdx.set(m.id, m); }
     await ensureUsers(rows.map(m => m.author).concat([...S.msgIdx.values()].filter(m => m.ghost).map(m => m.author)));
@@ -757,6 +762,7 @@
       const o = dmOther(c), u = user(o) || {};
       return `<div class="welcome"><div style="margin-bottom:10px">${av(o, { size: 80 })}</div><h2>${esc(u.name || '')}</h2><p style="font-size:18px;margin-bottom:6px">${esc(u.handle || '')}</p><p><b>${esc(u.name || '')}</b>님과 나눈 개인 메시지의 시작이에요.</p></div>`;
     }
+    if (c.kind === 'post' && c.thread_of && TK.threadWelcome) return TK.threadWelcome(c);
     if (c.kind === 'post') { const fo = S.ch.get(c.parent) || {}; return `<div class="welcome post"><div class="pmeta">🗂️ #${esc(fo.name || '')}${c.sticky ? ' · 📌 고정' : ''}${c.closed ? ' · 🔒 닫힘' : ''}</div><h2>${esc(c.name)}</h2>${TK.postTags ? TK.postTags(c) : ''}</div>`; }
     return `<div class="welcome"><div class="big">${chIc(c)}</div><h2>#${esc(c.name)}에 오신 걸 환영합니다!</h2><p>#${esc(c.name)} 채널의 시작이에요.${c.topic ? ' ' + MD.render(c.topic, mdCtx(c.server)) : ''}</p></div>`;
   }
@@ -792,7 +798,7 @@
     const wh = whOf(m), color = wh ? '' : roleColor(m.author, sid), u = user(m.author);
     let rp = '';
     if (m.reply_to) { const r = S.msgIdx.get(+m.reply_to); rp = r ? `<div class="rp" data-jump="${r.id}">${whOf(r) ? av('', { src: whOf(r).avatar || '', name: whOf(r).name }) : av(r.author)}<b style="${roleColor(r.author, sid) ? 'color:' + roleColor(r.author, sid) : ''}">@${esc(whOf(r) ? whOf(r).name : dn(r.author, sid))}</b><span>${esc(MD.plain(r.content, ctx) || (r.attachments && r.attachments.length ? '📎 첨부 파일' : ''))}</span></div>` : `<div class="rp"><span style="margin-left:56px;font-style:italic">원래 메시지가 지워졌어요.</span></div>`; }
-    const body = m.content && m.content !== '\u200b' ? `<div class="ct${MD.jumbo(m.content) ? ' jumbo' : ''}">${MD.render(m.content, ctx)}${m.edited_at ? `<span class="ed" title="${esc(fmtWhen(m.edited_at))}">(수정됨)</span>` : ''}</div>` : '';
+    const body = m.content && m.content !== '\u200b' && !(m.meta && m.meta.poll) ? `<div class="ct${MD.jumbo(m.content) ? ' jumbo' : ''}">${MD.render(m.content, ctx)}${m.edited_at ? `<span class="ed" title="${esc(fmtWhen(m.edited_at))}">(수정됨)</span>` : ''}</div>` : '';
     const left = cont ? `<span class="lt">${fmtTime(m.created_at).replace(/^(오전|오후) /, '')}</span>` : wh ? av('', { src: wh.avatar || '', name: wh.name }) : av(m.author);
     const head = cont ? '' : `<div class="hd">${wh ? `<span class="nm">${esc(wh.name)}</span><span class="tag tagbot${m.meta.src === 'discord' ? ' dc' : ''}" title="${m.meta.src === 'discord' ? '디스코드에서 온 메시지' : '웹훅으로 보낸 메시지'}">${m.meta.src === 'discord' ? '디스코드' : '웹훅'}</span>` : `<span class="nm" data-user="${m.author}" style="${color ? 'color:' + color : ''}">${esc(dn(m.author, sid))}</span>${botTag(u)}`}${u && u.via === 'deokjil' ? '<span class="tag tagdj" title="덕질역 회원">덕질역</span>' : ''}<time datetime="${m.created_at}">${fmtWhen(m.created_at)}</time></div>`;
     return `<div class="msg${cont ? ' cont' : ''}${ment ? ' mentioned' : ''}" data-id="${m.id}">${rp}${left}<div class="bd">${head}${body}${attHtml(m)}${embedHtml(m)}${rxHtml(m)}</div>${actsHtml(m, c)}</div>`;
@@ -814,10 +820,10 @@
     const okUrl = u => /^https?:\/\//.test(u || '');
     return es.map(e => `<div class="emb" style="border-left-color:${typeof e.color === 'number' ? '#' + e.color.toString(16).padStart(6, '0') : 'var(--line2,#555)'}">${e.author ? `<div class="emb-au">${esc(e.author)}</div>` : ''}${e.title ? `<div class="emb-t">${okUrl(e.url) ? `<a href="${esc(e.url)}" target="_blank" rel="noopener nofollow">${esc(e.title)}</a>` : esc(e.title)}</div>` : ''}${e.description ? `<div class="emb-d">${MD.render(e.description, ctx)}</div>` : ''}${Array.isArray(e.fields) && e.fields.length ? `<div class="emb-fs">${e.fields.map(f => `<div class="emb-f${f.inline ? ' in' : ''}"><b>${esc(f.name)}</b><div>${MD.render(f.value || '', ctx)}</div></div>`).join('')}</div>` : ''}${e.footer ? `<div class="emb-ft">${esc(e.footer)}</div>` : ''}</div>`).join('');
   }
-  function embedHtml(m) { const r = richEmbeds(m); const w = TK.wikiCards ? TK.wikiCards(m.content) : ''; if (w) return r + w; const y = MD.youtube(m.content); return r + (y ? `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${y}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>` : ''); }
+  function embedHtml(m) { const r = (TK.msgExtra ? TK.msgExtra(m) : '') + richEmbeds(m); const w = TK.wikiCards ? TK.wikiCards(m.content) : ''; if (w) return r + w; const y = MD.youtube(m.content); return r + (y ? `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${y}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>` : ''); }
   function rxHtml(m) {
     if (!m.rx || !m.rx.size) return '';
-    return `<div class="rxs">${[...m.rx].map(([e, set]) => `<button class="rx${set.has(S.uid) ? ' me' : ''}" data-rx="${esc(e)}" title="${esc([...set].slice(0, 15).map(u => dn(u, (S.ch.get(m.channel) || {}).server)).join(', '))}">${esc(e)}<b>${set.size}</b></button>`).join('')}<button class="rx add" data-rxadd="1" title="반응 추가">😀<b>＋</b></button></div>`;
+    return `<div class="rxs">${[...m.rx].map(([e, set]) => `<button class="rx${set.has(S.uid) ? ' me' : ''}" data-rx="${esc(e)}" title="${esc([...set].slice(0, 15).map(u => dn(u, (S.ch.get(m.channel) || {}).server)).join(', '))}">${TK.emoHtml ? TK.emoHtml(e) : esc(e)}<b>${set.size}</b></button>`).join('')}<button class="rx add" data-rxadd="1" title="반응 추가">😀<b>＋</b></button></div>`;
   }
   function actsHtml(m, c) {
     const mine = m.author === S.uid, cr = can(c.id, P.REACT), cs = can(c.id, P.SEND);
@@ -834,6 +840,7 @@
       const chm = t.closest('[data-channel]'); if (chm) { const c = S.ch.get(chm.dataset.channel); if (c) TK.go(`#/s/${c.server}/${c.id}`); return; }
       const img = t.closest('.att-img'); if (img) return lightbox(img.dataset.full);
       if (!m) return;
+      if (TK.msgClick && TK.msgClick(e, m)) return;
       const q = t.closest('[data-q]'); if (q) return react(m, q.dataset.q);
       const rx = t.closest('[data-rx]'); if (rx) return react(m, rx.dataset.rx);
       if (t.closest('[data-rxadd]')) return TK.emojiPicker(t.closest('[data-rxadd]'), e2 => react(m, e2, true));
@@ -846,7 +853,7 @@
     root.oncontextmenu = e => { const msgEl = e.target.closest('.msg'); if (!msgEl || e.target.closest('a,img,video')) return; const m = S.msgIdx.get(+msgEl.dataset.id); if (!m) return; e.preventDefault(); msgMenu(m, e); };
   }
   function lightbox(url) { const d = document.createElement('div'); d.className = 'lightbox'; d.innerHTML = `<img src="${esc(url)}" alt=""><a href="${esc(url)}" target="_blank" rel="noopener">원본 열기 ↗</a>`; d.onclick = e => { if (e.target.tagName !== 'A') d.remove(); }; document.body.append(d); }
-  TK.lightbox = lightbox;
+  TK.lightbox = lightbox; TK.patchMsg = m => patchMsg(m);
   function appendMsg(m) {
     const inner = $('#msgsIn'); if (!inner) return;
     const c = S.ch.get(m.channel), st = S.msgs.get(m.channel), i = st.list.indexOf(m), prev = i > 0 ? st.list[i - 1] : null;
@@ -871,6 +878,7 @@
   async function react(m, emoji, forceOn) {
     const set = m.rx && m.rx.get(emoji), on = forceOn ? !(set && set.has(S.uid)) || true : !(set && set.has(S.uid));
     if (forceOn && set && set.has(S.uid)) return;
+    if (/^<:/.test(emoji)) { TK.recentEmoji(emoji); emoji = 'c:' + (emoji.match(/([0-9a-f-]{36})>$/) || [])[1]; if (forceOn && m.rx && m.rx.get(emoji) && m.rx.get(emoji).has(S.uid)) return; try { await rpc('tk_react', { p_id: m.id, p_emoji: emoji, p_on: true }); } catch (e) { fail(e); } return; }
     try { await rpc('tk_react', { p_id: m.id, p_emoji: emoji, p_on: on }); TK.recentEmoji(emoji); } catch (e) { fail(e); }
   }
   TK.react = react;
@@ -881,6 +889,7 @@
       can(c.id, P.REACT) && { label: '반응 추가하기', icon: '😀', fn: () => TK.emojiPicker(el ? el.querySelector('.ma') || el : document.body, e2 => react(m, e2, true)) },
       mine && m.kind === 'default' && { label: '메시지 수정하기', icon: '✏️', fn: () => startEdit(m) },
       can(c.id, P.SEND) && { label: '답장', icon: '↩️', fn: () => setReply(m) },
+      TK.threadItem && TK.threadItem(m, c),
       man && m.kind === 'default' && { label: m.pinned ? '고정 해제하기' : '메시지 고정하기', icon: '📌', fn: () => rpc('tk_pin', { p_id: m.id, p_on: !m.pinned }).then(() => toast(m.pinned ? '고정을 풀었어요.' : '고정했어요.')).catch(fail) },
       m.content && { label: '텍스트 복사하기', icon: '📋', fn: () => { navigator.clipboard.writeText(m.content); toast('복사했어요.'); } },
       { label: '메시지 링크 복사하기', icon: '🔗', fn: () => { navigator.clipboard.writeText(`${location.origin}/talk/#/${c.server ? `s/${c.server}` : '@me'}/${c.id}/${m.id}`); toast('링크를 복사했어요.'); } },
@@ -933,11 +942,11 @@
     if (tout || blockedDm || !can(c.id, P.SEND) || (c.kind === 'announce' && !can(c.id, P.MANAGE_MSG))) {
       el.innerHTML = `<div class="cdis">${tout ? `⏳ 타임아웃 중이에요. ${fmtWhen(mem.timeout_until)}까지 메시지를 보낼 수 없어요.` : blockedDm ? '🚫 차단한 사람에게는 메시지를 보낼 수 없어요.' : c.kind === 'announce' ? '📢 공지 채널은 운영진만 쓸 수 있어요.' : c.kind === 'post' && c.closed ? '🔒 닫힌 글이에요. 더는 댓글을 달 수 없어요.' : '🔒 이 채널에서는 메시지를 보낼 권한이 없어요.'}</div>`; return;
     }
-    const ph = c.kind === 'post' ? '💬 댓글 달기' : c.server ? `#${c.name}에 메시지 보내기` : c.kind === 'group' ? `${dmTitle(c)}에 메시지 보내기` : `@${dmTitle(c)}에 메시지 보내기`;
+    const ph = c.kind === 'post' ? (c.thread_of ? `🧵 ${c.name}에 메시지 보내기` : '💬 댓글 달기') : c.server ? `#${c.name}에 메시지 보내기` : c.kind === 'group' ? `${dmTitle(c)}에 메시지 보내기` : `@${dmTitle(c)}에 메시지 보내기`;
     const r = S.reply;
     el.innerHTML = `<div class="cbox">${r ? `<div class="cbar"><span><b>${esc(dn(r.author, c.server))}</b>님에게 답장하는 중</span><button class="x" id="rpX" title="답장 취소">✕</button></div>` : ''}
       ${S.files.length ? `<div class="cfiles">${S.files.map((f, i) => `<div class="cfile">${f.preview ? `<img src="${f.preview}" alt="">` : `<div class="fi">📄</div>`}<div>${esc(f.file.name)}</div>${f.pct != null ? `<div class="pg">${f.pct}%</div>` : ''}<button class="x" data-rm="${i}" title="빼기">✕</button></div>`).join('')}</div>` : ''}
-      <div class="crow">${can(c.id, P.ATTACH) ? '<button id="cAtt" title="파일 올리기">⊕</button>' : '<span style="width:10px"></span>'}<textarea id="cin" rows="1" maxlength="4000" placeholder="${esc(ph)}"></textarea><button id="cEmo" title="이모지">😊</button><input type="file" id="cFile" multiple hidden></div></div>
+      <div class="crow"><button id="cAtt" title="파일 올리기 · 투표">⊕</button><textarea id="cin" rows="1" maxlength="4000" placeholder="${esc(ph)}"></textarea><button id="cEmo" title="이모지">😊</button><input type="file" id="cFile" multiple hidden></div></div>
       <div class="cnote" id="cnote">${c.slowmode && !can(c.id, P.MANAGE_MSG) ? `<span>🐢 슬로우 모드 ${c.slowmode >= 60 ? Math.round(c.slowmode / 60) + '분' : c.slowmode + '초'}</span>` : ''}<span class="spacer"></span><span id="ccount"></span></div>`;
     const ta = $('#cin'); ta.value = val; grow();
     function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, innerHeight * .4) + 'px'; const n = ta.value.length; $('#ccount').innerHTML = n > 3500 ? `<span class="${n > 4000 ? 'warn' : ''}">${4000 - n}</span>` : ''; }
@@ -951,8 +960,8 @@
     ta.onpaste = e => { const fs = [...(e.clipboardData || {}).files || []]; if (fs.length && can(c.id, P.ATTACH)) { e.preventDefault(); addFiles(fs); } };
     ta.onblur = () => setTimeout(closeAc, 150);
     if ($('#rpX')) $('#rpX').onclick = () => { S.reply = null; renderComposer(true); };
-    if ($('#cAtt')) { $('#cAtt').onclick = () => $('#cFile').click(); $('#cFile').onchange = e => { addFiles(e.target.files); e.target.value = ''; }; }
-    $('#cEmo').onclick = e => TK.emojiPicker(e.currentTarget, em => { insertAt(ta, em); TK.recentEmoji(em); }, true);
+    if ($('#cAtt')) { $('#cAtt').onclick = e => TK.menu(e, [can(c.id, P.ATTACH) && { label: '파일 올리기', icon: '📎', fn: () => $('#cFile').click() }, TK.pollCreate && { label: '투표 만들기', icon: '📊', fn: () => TK.pollCreate(c.id) }].filter(Boolean)); $('#cFile').onchange = e => { addFiles(e.target.files); e.target.value = ''; }; }
+    $('#cEmo').onclick = e => TK.emojiPicker(e.currentTarget, em => { if (/^<:/.test(em)) { const lb = ':' + em.slice(2).split(':')[0] + ':'; S.labels.set(lb, em); insertAt(ta, lb + ' '); } else insertAt(ta, em); TK.recentEmoji(em); }, true);
     $$('[data-rm]', el).forEach(b => b.onclick = () => { S.files.splice(+b.dataset.rm, 1); renderComposer(true); });
   }
   TK.renderComposer = renderComposer;
@@ -1037,7 +1046,7 @@
       items = [...S.ch.values()].filter(x => x.server === sid && x.kind !== 'category' && x.kind !== 'post' && can(x.id, P.VIEW) && x.name.toLowerCase().includes(q)).slice(0, 10)
         .map(x => ({ html: `<span class="em">${chIc(x)}</span><span>${esc(x.name)}</span><small>${esc((S.ch.get(x.parent) || {}).name || '')}</small>`, label: '#' + x.name, token: '<#' + x.id + '>' }));
     } else {
-      items = Object.entries(MD.EMOJI).filter(([k]) => k.includes(q)).slice(0, 10).map(([k, v]) => ({ html: `<span class="em">${v}</span><span>:${esc(k)}:</span>`, label: v, raw: true }));
+      items = (TK.customEmojiAc ? TK.customEmojiAc(q, sid) : []).concat(Object.entries(MD.EMOJI).filter(([k]) => k.includes(q)).slice(0, 10).map(([k, v]) => ({ html: `<span class="em">${v}</span><span>:${esc(k)}:</span>`, label: v, raw: true }))).slice(0, 12);
     }
     if (!items.length) return closeAc();
     acState = { ta, items, i: 0, start: before.length - m[1].length - m[2].length };

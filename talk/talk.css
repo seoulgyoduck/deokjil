@@ -459,3 +459,38 @@ h3 .tagbot { font-size: 11px !important; vertical-align: 3px; }
 .bt-card { background: var(--bg1); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
 .bt-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .b.red, .b.ghost.red { color: var(--danger); }
+
+/* 😀 서버 이모지 · 📊 투표 · 🧵 스레드 (v65) */
+.cemo { width: 22px; height: 22px; object-fit: contain; vertical-align: -5px; }
+.ct.jumbo .cemo { width: 48px; height: 48px; vertical-align: middle; }
+.rx .cemo, .emp .g button .cemo { width: 20px; height: 20px; vertical-align: middle; }
+.ac .em .cemo { width: 20px; height: 20px; }
+.cemo-x { font-size: 12px; color: var(--ink3); }
+.em-list { display: flex; flex-direction: column; gap: 6px; }
+.em-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--bg1); border-radius: 8px; flex-wrap: wrap; }
+.em-row img { width: 32px; height: 32px; object-fit: contain; }
+.poll { max-width: 460px; margin-top: 6px; padding: 12px 14px; background: var(--bg1); border: 1px solid var(--bg4); border-radius: 10px; }
+.poll-q { font-weight: 700; font-size: 15.5px; } .poll-sub { font-size: 12px; color: var(--ink3); margin: 2px 0 10px; }
+.poll-o { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 6px; padding: 9px 12px; border: 1px solid var(--bg4); border-radius: 8px; background: var(--bg0); color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow: hidden; }
+.poll-o:hover:not([disabled]) { border-color: var(--acc); } .poll-o[disabled] { cursor: default; }
+.poll-o.me { border-color: var(--acc); }
+.poll-bar { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--acc) 18%, transparent); transition: width .3s; }
+.poll-o.win .poll-bar { background: color-mix(in srgb, var(--ok, #23a55a) 26%, transparent); }
+.poll-ck { position: relative; width: 18px; height: 18px; flex: none; border: 2px solid var(--ink3); border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: #fff; }
+.poll-o.me .poll-ck { background: var(--acc); border-color: var(--acc); }
+.poll-t { position: relative; flex: 1; min-width: 0; } .poll-n { position: relative; font-size: 12.5px; color: var(--ink2); white-space: nowrap; }
+.poll-f { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink2); margin-top: 4px; }
+.poll-f .b { margin-left: auto; }
+.thr-chip { display: flex; align-items: center; gap: 8px; max-width: 460px; margin-top: 6px; padding: 8px 12px; background: var(--bg1); border: 1px solid var(--bg4); border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+.thr-chip:hover { border-color: var(--acc); } .thr-chip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thr-chip .muted { font-size: 12.5px; white-space: nowrap; } .thr-chip .go { margin-left: auto; color: var(--ink3); }
+.thr-chip.unread b { color: var(--acc); }
+.chi.thr { padding-left: 30px; position: relative; font-size: 13.5px; }
+.thr-l { position: absolute; left: 17px; top: -4px; width: 10px; height: 50%; border-left: 2px solid var(--bg4); border-bottom: 2px solid var(--bg4); border-bottom-left-radius: 6px; }
+.thr-start { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; background: var(--bg1); border-radius: 8px; cursor: pointer; font-size: 13.5px; max-width: 640px; }
+.thr-start span { color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thr-pop .gh { font-size: 11.5px; font-weight: 700; color: var(--ink3); padding: 8px 6px 4px; }
+.thr-row { padding: 8px 10px; border-radius: 8px; cursor: pointer; } .thr-row:hover { background: var(--bg2, var(--bg1)); }
+.thr-row .t { font-weight: 600; } .thr-row .s { font-size: 12px; color: var(--ink3); display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+.thr-row .s .av { width: 16px !important; height: 16px !important; }
+.welcome { padding: 16px 16px 6px; } .welcome h2 { margin: 6px 0 4px; } .welcome .big { font-size: 40px; } .welcome .pmeta { font-size: 13px; color: var(--ink3); }
