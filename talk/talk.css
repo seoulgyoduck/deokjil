@@ -494,3 +494,9 @@ h3 .tagbot { font-size: 11px !important; vertical-align: 3px; }
 .thr-row .t { font-weight: 600; } .thr-row .s { font-size: 12px; color: var(--ink3); display: flex; align-items: center; gap: 4px; margin-top: 2px; }
 .thr-row .s .av { width: 16px !important; height: 16px !important; }
 .welcome { padding: 16px 16px 6px; } .welcome h2 { margin: 6px 0 4px; } .welcome .big { font-size: 40px; } .welcome .pmeta { font-size: 13px; color: var(--ink3); }
+/* 🔕 알림 설정 (v66) */
+.chi.muted:not(.on) { opacity: .45; } .chi.muted.unread::before { display: none; }
+.nt-sec { margin-bottom: 16px; } .nt-sec > b { display: block; margin-bottom: 6px; } .nt-sec p { margin: 0 0 8px; font-size: 13px; }
+.nt-mute { display: flex; flex-wrap: wrap; gap: 6px; }
+.nt-opt { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; } .nt-opt:hover { background: var(--bg1); }
+.nt-state { font-weight: 700; color: var(--ink3); } .nt-state.on { color: var(--ok, #23a55a); }

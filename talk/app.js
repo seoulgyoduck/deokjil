@@ -9,7 +9,7 @@
   const MAX_FILE = 25 * 1024 * 1024;
   const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 21c0-4.4 3.6-8 8-8h20c4.4 0 8 3.6 8 8v14c0 4.4-3.6 8-8 8H31l-10 8v-8c-3.9-.1-7-3.6-7-8z" fill="currentColor"/><text x="32" y="34.5" text-anchor="middle" font-size="15" font-weight="900" fill="var(--bg0)" font-family="Pretendard,sans-serif">덕</text></svg>`;
   const LOGO_BIG = `<svg class="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="#3d84ff"/><path d="M14 21c0-4.4 3.6-8 8-8h20c4.4 0 8 3.6 8 8v14c0 4.4-3.6 8-8 8H31l-10 8v-8c-3.9-.1-7-3.6-7-8z" fill="#fff"/><text x="32" y="34.5" text-anchor="middle" font-size="15" font-weight="900" fill="#3d84ff" font-family="Pretendard,sans-serif">덕</text></svg>`;
-  const VERSION = '0.1 beta';
+  const VERSION = '1.0';
   const TK = window.TK = { P, ALL, DM_PERMS, $, $$, esc, LOGO, LOGO_BIG, VERSION };
   let sb = null;
   const S = TK.S = {
@@ -128,7 +128,7 @@
     if (code) try { inv = await rpc('tk_invite_info', { p_code: code }); } catch (e) { }
     const head = inv ? `<div class="inv-ic">${inv.icon ? `<img src="${esc(inv.icon)}" style="width:72px;height:72px;border-radius:22px;object-fit:cover">` : `<div class="av" style="width:72px;height:72px;border-radius:22px;font-size:26px;background:${hashColor(inv.server)}"><span class="ini" style="border-radius:22px">${esc(initials(inv.name))}</span></div>`}</div>
       <p style="margin:14px 0 2px">${esc(inv.inviter || '누군가')}님이 초대했어요</p><h1 style="margin-top:0">${esc(inv.name)}</h1><p>👥 멤버 ${inv.members}명${inv.description ? '<br>' + esc(inv.description) : ''}</p>`
-      : `${LOGO_BIG}<h1>덕톡에 오신 걸 환영해요 <small style="font-size:12px;background:var(--acc);color:#fff;border-radius:6px;padding:2px 7px;vertical-align:4px">0.1 beta</small></h1><p>철도·버스·항공, 무슨 덕질이든 다 같이 🚆🚌✈️<br>서버·채널·음성 통화·화면 공유까지 모두 무료예요.</p>`;
+      : `${LOGO_BIG}<h1>덕톡에 오신 걸 환영해요</h1><p>철도·버스·항공, 무슨 덕질이든 다 같이 🚆🚌✈️<br>서버·채널·음성 통화·화면 공유까지 모두 무료예요.</p>`;
     $('#app').innerHTML = gateCard(`${head}
       <a class="b dj" href="../auth/?client=talk&next=${next}"><img src="../images/logo.png" alt="">덕질역 계정으로 로그인</a>
       <button class="b google" data-p="google"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google로 로그인</button>
@@ -192,6 +192,7 @@
     S.users.set(uid, S.me);
     await ensureUsers([...dms.map(d => d.uid), ...S.friends.keys(), ...S.blocks]);
     if (TK.loadEmojis) await TK.loadEmojis().catch(() => { });
+    if (TK.loadNotif) await TK.loadNotif().catch(() => { });
   }
   async function loadMembers(sid, force) {
     if (S.memLoaded.has(sid) && !force) return;
@@ -300,7 +301,8 @@
       const u = S.unread.get(m.channel) || { n: 0, m: 0 }; u.n++;
       const ment = mentionsMe(m, c); if (ment) u.m++;
       S.unread.set(m.channel, u);
-      if ((ment || !c.server) && m.kind === 'default') notify(m, c);
+      const lv = TK.notifLevel ? TK.notifLevel(c.id) : (c.server ? 'mention' : 'all');
+      if (m.kind === 'default' && (lv === 'all' || (lv === 'mention' && ment))) notify(m, c);
     } else if (viewing) markRead();
     renderRail(); renderSide(); updateTitle();
   }
@@ -423,7 +425,7 @@
   function updateTitle() {
     let n = 0; for (const [cid, u] of S.unread) { const c = S.ch.get(cid); if (c && (u.m || !c.server)) n += c.server ? u.m : u.n; }
     const fr = [...S.friends.values()].filter(f => f.status === 'pending' && f.requester !== S.uid).length;
-    n += fr; document.title = (n ? `(${n}) ` : '') + (S.cur.s === 'wiki' && S.wikiTitle ? S.wikiTitle + ' · 위키백과 · ' : '') + '덕톡 beta';
+    n += fr; document.title = (n ? `(${n}) ` : '') + (S.cur.s === 'wiki' && S.wikiTitle ? S.wikiTitle + ' · 위키백과 · ' : '') + '덕톡';
   }
 
   /* ---------- 길 (주소) ---------- */
@@ -481,7 +483,7 @@
   TK.renderAll = renderAll;
   function forumUnread(fid) { let n = 0, m = 0; for (const [cid, u] of S.unread) { const c = S.ch.get(cid); if (c && c.parent === fid && c.kind === 'post') { n += u.n; m += u.m; } } return n ? { n, m } : null; }
   function chUnread(cid) { const u = S.unread.get(cid); if (!u || !can(cid, P.VIEW)) return null; return u; }
-  function srvUnread(sid) { let n = 0, m = 0; for (const [cid, u] of S.unread) { const c = S.ch.get(cid); if (c && c.server === sid && can(cid, P.VIEW)) { n += u.n; m += u.m; } } return { n, m }; }
+  function srvUnread(sid) { let n = 0, m = 0; if (TK.srvMuted && TK.srvMuted(sid)) return { n, m }; for (const [cid, u] of S.unread) { const c = S.ch.get(cid); if (c && c.server === sid && can(cid, P.VIEW)) { const mu = TK.chMuted && TK.chMuted(cid); if (!mu) n += u.n; if (!mu || TK.notifLevel(cid) !== 'none') m += u.m; } } return { n, m }; }
   function renderRail() {
     const el = $('#rail'); if (!el) return;
     let dmN = 0; for (const [cid, u] of S.unread) { const c = S.ch.get(cid); if (c && !c.server) dmN += u.n; }
@@ -496,9 +498,11 @@
       <div class="ri add"><button title="서버 참여" id="joinSrv" style="font-size:20px">🧭</button></div>
       <div class="ri${S.cur.s === 'wiki' ? ' on' : ''}"><button title="위키백과 읽기" data-go="#/wiki" style="font-size:20px">📖</button></div>
       <div class="rail-sep"></div>
+      ${TK.install && !TK.install.standalone ? '<div class="ri add"><button title="덕톡 앱 설치" id="appInstRail" style="font-size:20px">📲</button></div>' : ''}
       <div class="ri add"><button title="덕질역으로" onclick="location.href='../main.html'" style="font-size:20px">🚉</button></div>`;
     $$('[data-go]', el).forEach(b => b.onclick = () => TK.go(b.dataset.go));
     $$('[data-sid]', el).forEach(d => d.oncontextmenu = e => { e.preventDefault(); TK.serverMenu(d.dataset.sid, e); });
+    if ($('#appInstRail')) $('#appInstRail').onclick = () => TK.install.prompt();
     $('#addSrv').onclick = () => TK.createServer(); $('#joinSrv').onclick = () => TK.joinServer();
   }
   const dmOther = c => { const m = S.dm.get(c.id); if (!m) return null; for (const k of m.keys()) if (k !== S.uid) return k; return S.uid; };
@@ -529,7 +533,7 @@
       const item = c => {
         if (!can(c.id, P.VIEW)) return '';
         const u = c.kind === 'forum' ? forumUnread(c.id) : chUnread(c.id), ic = chIc(c), priv = isPrivate(c), curC = S.ch.get(S.cur.c);
-        let h = `<div class="chi${S.cur.c === c.id || (curC && curC.kind === 'post' && !curC.thread_of && curC.parent === c.id) ? ' on' : ''}${u && c.kind !== 'voice' ? ' unread' : ''}" data-ch="${c.id}"><span class="ic">${ic}${priv ? '<sup style="font-size:9px">🔒</sup>' : ''}</span><span class="nm">${esc(c.name)}</span>${u && u.m ? `<span class="badge">${u.m}</span>` : ''}<span class="tools">${can(c.id, P.INVITE) || scan(s.id, P.INVITE) ? `<button data-inv="${c.id}" title="초대하기">👤</button>` : ''}${canManage ? `<button data-set="${c.id}" title="채널 설정">⚙</button>` : ''}</span></div>`;
+        let h = `<div class="chi${TK.chMuted && TK.chMuted(c.id) ? ' muted' : ''}${S.cur.c === c.id || (curC && curC.kind === 'post' && !curC.thread_of && curC.parent === c.id) ? ' on' : ''}${u && c.kind !== 'voice' ? ' unread' : ''}" data-ch="${c.id}"><span class="ic">${ic}${priv ? '<sup style="font-size:9px">🔒</sup>' : ''}</span><span class="nm">${esc(c.name)}</span>${u && u.m ? `<span class="badge">${u.m}</span>` : ''}<span class="tools">${can(c.id, P.INVITE) || scan(s.id, P.INVITE) ? `<button data-inv="${c.id}" title="초대하기">👤</button>` : ''}${canManage ? `<button data-set="${c.id}" title="채널 설정">⚙</button>` : ''}</span></div>`;
         if (c.kind === 'voice') h += voiceUsers(c.id);
         else if (TK.sideThreads) h += TK.sideThreads(c);
         return h;

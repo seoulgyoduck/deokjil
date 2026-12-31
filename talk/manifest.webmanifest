@@ -1,0 +1,24 @@
+{
+  "id": "/talk/",
+  "name": "덕톡 — 덕질역 채팅·음성",
+  "short_name": "덕톡",
+  "description": "철도·버스·항공 덕후 누구나 쓰는 채팅·음성 커뮤니티. 서버·채널·음성·화면 공유까지 모두 무료.",
+  "lang": "ko",
+  "start_url": "/talk/?src=pwa",
+  "scope": "/talk/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#14171c",
+  "theme_color": "#14171c",
+  "categories": ["social", "travel"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "개인 메시지", "url": "/talk/#/@me", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "위키백과 읽기", "url": "/talk/#/wiki", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

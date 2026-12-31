@@ -299,6 +299,7 @@
     const owner = s.owner === S.uid;
     TK.menu(e, [
       TK.scan(sid, P.INVITE) && { label: '친구 초대하기', icon: '👤', fn: () => TK.invite(sid) },
+      TK.notifMenuItem && TK.notifMenuItem(sid),
       (TK.scan(sid, P.MANAGE_SERVER) || TK.scan(sid, P.MANAGE_ROLES) || TK.scan(sid, P.BAN) || TK.scan(sid, P.KICK)) && { label: '서버 설정', icon: '⚙️', fn: () => TK.serverSettings(sid) },
       TK.scan(sid, P.MANAGE_CH) && { label: '채널 만들기', icon: '➕', fn: () => TK.createChannel(sid) },
       TK.scan(sid, P.MANAGE_CH) && { label: '카테고리 만들기', icon: '📁', fn: () => TK.createChannel(sid, null, 'category') },
@@ -316,6 +317,7 @@
     const sib = [...S.ch.values()].filter(x => x.server === c.server && (c.kind === 'category' ? x.kind === 'category' : x.kind !== 'category' && (x.parent || null) === (c.parent || null))).sort((a, b) => a.pos - b.pos);
     const move = async d => { const i = sib.indexOf(c), j = i + d; if (j < 0 || j >= sib.length) return; [sib[i], sib[j]] = [sib[j], sib[i]]; try { await rpc('tk_channel_order', { p_server: c.server, items: sib.map((x, k) => ({ id: x.id, parent: x.parent, pos: k })) }); sib.forEach((x, k) => x.pos = k); TK.renderSide(); } catch (x) { fail(x); } };
     TK.menu(e, [
+      TK.notifMenuItem && TK.notifMenuItem(cid),
       c.kind !== 'category' && S.unread.has(cid) && { label: '읽음으로 표시', icon: '✔️', fn: () => { S.unread.delete(cid); rpc('tk_read', { p_ch: cid, p_last: +c.last_msg }).catch(() => { }); TK.renderAll(true); } },
       c.kind !== 'category' && TK.scan(c.server, P.INVITE) && { label: '초대하기', icon: '👤', fn: () => TK.invite(c.server, cid) },
       c.kind !== 'category' && { label: '링크 복사하기', icon: '🔗', fn: () => { navigator.clipboard.writeText(`${location.origin}/talk/#/s/${c.server}/${cid}`); toast('복사했어요.'); } },
@@ -585,11 +587,12 @@
   function usVoice(body) { if (TK.voice) TK.voice.settings(body); else body.innerHTML = '<h2>음성·영상</h2><p>음성 기능을 불러오지 못했어요.</p>'; }
   function usNotif(body) {
     const perm = 'Notification' in window ? Notification.permission : 'unsupported';
-    body.innerHTML = `<h2>알림</h2><label class="perm"><div class="tx"><b>데스크톱 알림</b><small>창을 보고 있지 않을 때 개인 메시지와 나를 부른 메시지를 알려 줘요. ${perm === 'denied' ? '<br><span style="color:var(--danger)">브라우저에서 알림이 막혀 있어요. 주소창 왼쪽 자물쇠에서 허용해 주세요.</span>' : perm === 'unsupported' ? '<br>이 브라우저는 알림을 지원하지 않아요.' : ''}</small></div><span class="sw"><input type="checkbox" id="nOn" ${S.prefs.notif && perm === 'granted' ? 'checked' : ''}><span></span></span></label>
-      <label class="perm"><div class="tx"><b>알림 소리</b><small>새 개인 메시지·멘션이 오면 소리를 내요. (방해 금지면 안 남)</small></div><span class="sw"><input type="checkbox" id="nSnd" ${S.prefs.sound ? 'checked' : ''}><span></span></span></label><button class="b gray sm" id="nTest" style="margin-top:12px">소리 들어 보기</button>`;
+    body.innerHTML = `<h2>알림</h2><label class="perm"><div class="tx"><b>데스크톱 알림</b><small>덕톡 창이 열려 있는데 보고 있지 않을 때 알려 줘요 (무엇을 받을지는 🔔 알림 설정대로). ${perm === 'denied' ? '<br><span style="color:var(--danger)">브라우저에서 알림이 막혀 있어요. 주소창 왼쪽 자물쇠에서 허용해 주세요.</span>' : perm === 'unsupported' ? '<br>이 브라우저는 알림을 지원하지 않아요.' : ''}</small></div><span class="sw"><input type="checkbox" id="nOn" ${S.prefs.notif && perm === 'granted' ? 'checked' : ''}><span></span></span></label>
+      <label class="perm"><div class="tx"><b>알림 소리</b><small>새 개인 메시지·멘션이 오면 소리를 내요. (방해 금지면 안 남)</small></div><span class="sw"><input type="checkbox" id="nSnd" ${S.prefs.sound ? 'checked' : ''}><span></span></span></label><button class="b gray sm" id="nTest" style="margin-top:12px">소리 들어 보기</button>${TK.pushSettingsHtml ? TK.pushSettingsHtml() : ''}`;
     $('#nOn').onchange = async e => { if (e.target.checked && 'Notification' in window && Notification.permission !== 'granted') { const r = await Notification.requestPermission(); if (r !== 'granted') { e.target.checked = false; return toast('알림을 허용하지 않았어요.', true); } } S.prefs.notif = e.target.checked; TK.savePrefs(); };
     $('#nSnd').onchange = e => { S.prefs.sound = e.target.checked; TK.savePrefs(); };
     $('#nTest').onclick = () => { const o = S.prefs.sound; S.prefs.sound = true; TK.blip(); S.prefs.sound = o; };
+    if (TK.pushSettingsBind) TK.pushSettingsBind();
   }
   function usKeys(body) {
     body.innerHTML = `<h2>단축키</h2><table class="tbl">${[['Ctrl+K', '빠른 이동 (채널·친구 찾기)'], ['Alt+↑ / Alt+↓', '이전·다음 채널'], ['Alt+Shift+↑ / ↓', '안 읽은 채널로'], ['↑ (빈 입력창)', '내 마지막 메시지 고치기'], ['Shift+Enter', '줄바꿈'], ['Esc', '답장 취소 · 창 닫기'], ['Shift+🗑️', '확인 없이 메시지 지우기'], ['@ · # · :', '멤버·채널·이모지 자동 완성'], ['/shrug /tableflip /me /spoiler /nick', '빗금 명령']].map(([k, d]) => `<tr><td><code class="md-code">${esc(k)}</code></td><td>${esc(d)}</td></tr>`).join('')}</table>
