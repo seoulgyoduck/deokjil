@@ -1,5 +1,5 @@
 /* 덕톡 서비스 워커 (/talk/ 전용): 화면 파일은 네트워크 먼저·안 되면 캐시, 📱 푸시 알림 보여 주기 */
-const VER = 'deoktalk-v2';
+const VER = 'deoktalk-v3';
 const SHELL = ['./', 'index.html', 'talk.css', 'md.js', 'app.js', 'dialogs.js', 'voice.js', 'forum.js', 'wiki.js', 'import.js', 'bots.js', 'extras.js', 'notif.js', 'mod.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/badge-96.png', '../js/config.js', '../images/logo.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VER).then(c => Promise.allSettled(SHELL.map(u => c.add(u)))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('deoktalk-') && k !== VER).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

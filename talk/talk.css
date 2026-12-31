@@ -508,3 +508,12 @@ h3 .tagbot { font-size: 11px !important; vertical-align: 3px; }
 .sc-card { margin: 0 16px 16px; padding: 14px 16px; background: var(--bg1); border: 1px solid var(--bg4); border-radius: 12px; }
 .sc-card p { margin: 6px 0; color: var(--ink2); font-size: 14px; }
 .sc-rules { max-height: 34vh; overflow: auto; margin-top: 8px; padding: 10px 12px; background: var(--bg0); border-radius: 8px; font-size: 14px; }
+/* 아이폰 홈 화면 앱(black-translucent): 시계·배터리 줄 밑으로 화면이 들어가지 않게 */
+:root { --sat: env(safe-area-inset-top, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px); }
+#app { box-sizing: border-box; padding-top: var(--sat); padding-left: var(--sal); padding-right: var(--sar); }
+.mdl-bg { padding-top: max(16px, var(--sat)); }
+.mdl-bg.fullbg { padding: var(--sat) 0 0; }
+.lightbox { padding-top: var(--sat); }
+@media (max-width: 860px) {
+  .rail, .side, .mems { top: var(--sat); }
+}
