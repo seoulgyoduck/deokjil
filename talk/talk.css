@@ -500,3 +500,11 @@ h3 .tagbot { font-size: 11px !important; vertical-align: 3px; }
 .nt-mute { display: flex; flex-wrap: wrap; gap: 6px; }
 .nt-opt { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; } .nt-opt:hover { background: var(--bg1); }
 .nt-state { font-weight: 700; color: var(--ink3); } .nt-state.on { color: var(--ok, #23a55a); }
+/* 🛡 자동 관리 · 🚪 가입 심사 (v67) */
+.am-ex { display: flex; flex-wrap: wrap; gap: 6px; } .am-ex .chip { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.am-ex .chip i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.st-in h3 { margin: 22px 0 8px; }
+.tag.tagpend { background: #c27c0e; color: #fff; }
+.sc-card { margin: 0 16px 16px; padding: 14px 16px; background: var(--bg1); border: 1px solid var(--bg4); border-radius: 12px; }
+.sc-card p { margin: 6px 0; color: var(--ink2); font-size: 14px; }
+.sc-rules { max-height: 34vh; overflow: auto; margin-top: 8px; padding: 10px 12px; background: var(--bg0); border-radius: 8px; font-size: 14px; }

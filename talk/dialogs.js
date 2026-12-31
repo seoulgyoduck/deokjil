@@ -128,6 +128,7 @@
       inVoice && { label: TK.voice.isLocalMuted(uid) ? '음소거 풀기' : '나만 음소거', icon: '🔇', fn: () => TK.voice.localMute(uid) },
       { sep: true },
       sid && (me ? TK.scan(sid, P.NICK) || TK.scan(sid, P.MANAGE_NICK) : above && TK.scan(sid, P.MANAGE_NICK)) && { label: me ? '내 별명 바꾸기' : '별명 바꾸기', icon: '🏷️', fn: async () => { const v = await TK.promptBox('별명 바꾸기', '별명 (비우면 원래 이름)', (TK.memberOf(sid, uid) || {}).nick || '', { max: 32 }); if (v != null) rpc('tk_nick', { p_server: sid, p_uid: uid, p_nick: v }).catch(fail); } },
+      sid && (TK.memberOf(sid, uid) || {}).pending && (TK.scan(sid, P.KICK) || TK.scan(sid, P.MANAGE_SERVER)) && { label: '가입 승인하기', icon: '✅', fn: () => rpc('tk_screen_approve', { p_server: sid, p_uid: uid }).then(() => toast('승인했어요.')).catch(fail) },
       above && TK.scan(sid, P.TIMEOUT) && { label: '타임아웃', icon: '⏳', fn: () => timeoutDlg(sid, uid) },
       above && TK.scan(sid, P.KICK) && { label: `${u.name} 추방하기`, icon: '👢', red: true, fn: async () => { if (await TK.confirmBox(`'${u.name}' 추방하기`, `정말 ${esc(u.name)}님을 서버에서 내보낼까요? 초대를 받으면 다시 들어올 수 있어요.`, '추방', true)) rpc('tk_kick', { p_server: sid, p_uid: uid }).then(() => toast('추방했어요.')).catch(fail); } },
       above && TK.scan(sid, P.BAN) && { label: `${u.name} 차단하기`, icon: '🔨', red: true, fn: () => banDlg(sid, uid) },
@@ -381,12 +382,14 @@
   TK.serverSettings = (sid, first) => {
     const s = S.servers.get(sid); if (!s) return;
     const owner = s.owner === S.uid;
-    const nav = `<div class="h">${esc(s.name)}</div>${TK.scan(sid, P.MANAGE_SERVER) ? '<button data-tab="ov">개요</button>' : ''}${TK.scan(sid, P.MANAGE_ROLES) ? '<button data-tab="roles">역할</button>' : ''}<div class="h">사용자 관리</div><button data-tab="mem">멤버</button>${TK.scan(sid, P.MANAGE_SERVER) || TK.scan(sid, P.INVITE) ? '<button data-tab="inv">초대</button>' : ''}${TK.scan(sid, P.BAN) ? '<button data-tab="bans">차단</button>' : ''}${TK.scan(sid, P.MANAGE_SERVER) && TK.emojiTab ? '<button data-tab="emoji">😀 이모지</button>' : ''}${TK.scan(sid, P.MANAGE_SERVER) && TK.bots ? '<div class="h">연동</div><button data-tab="bots">🤖 봇</button>' : ''}${owner ? '<hr><button data-act="del" class="red">서버 삭제하기</button>' : ''}`;
+    const nav = `<div class="h">${esc(s.name)}</div>${TK.scan(sid, P.MANAGE_SERVER) ? '<button data-tab="ov">개요</button>' : ''}${TK.scan(sid, P.MANAGE_ROLES) ? '<button data-tab="roles">역할</button>' : ''}<div class="h">사용자 관리</div><button data-tab="mem">멤버</button>${TK.scan(sid, P.MANAGE_SERVER) || TK.scan(sid, P.INVITE) ? '<button data-tab="inv">초대</button>' : ''}${TK.scan(sid, P.BAN) ? '<button data-tab="bans">차단</button>' : ''}${TK.scan(sid, P.MANAGE_SERVER) && TK.emojiTab ? '<button data-tab="emoji">😀 이모지</button>' : ''}${TK.mod && TK.scan(sid, P.MANAGE_SERVER) ? '<div class="h">관리</div><button data-tab="automod">🛡 자동 관리</button>' : ''}${TK.mod && (TK.scan(sid, P.MANAGE_SERVER) || TK.scan(sid, P.KICK)) ? `${TK.scan(sid, P.MANAGE_SERVER) ? '' : '<div class="h">관리</div>'}<button data-tab="screen">🚪 가입 심사</button>` : ''}${TK.scan(sid, P.MANAGE_SERVER) && TK.bots ? '<div class="h">연동</div><button data-tab="bots">🤖 봇</button>' : ''}${owner ? '<hr><button data-act="del" class="red">서버 삭제하기</button>' : ''}`;
     TK.loadMembers(sid).catch(() => { });
     settingsShell(nav, (t, body, close) => {
       if (t === 'del') return delServer(sid, close);
       if (t === 'bots') return TK.bots.serverTab(sid, body);
       if (t === 'emoji') return TK.emojiTab(sid, body);
+      if (t === 'automod') return TK.mod.automodTab(sid, body);
+      if (t === 'screen') return TK.mod.screenTab(sid, body);
       ({ ov: ssOverview, roles: ssRoles, mem: ssMembers, inv: ssInvites, bans: ssBans }[t] || ssMembers)(sid, body);
     }, first || (TK.scan(sid, P.MANAGE_SERVER) ? 'ov' : TK.scan(sid, P.MANAGE_ROLES) ? 'roles' : 'mem'));
   };

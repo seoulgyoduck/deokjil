@@ -59,6 +59,7 @@
     if (s.owner === uid) return ALL;
     const m = memberOf(sid, uid); if (!m) return 0;
     let p = 0; for (const r of S.roles.get(sid) || []) if (r.everyone || m.roles.has(r.id)) p |= Number(r.perms);
+    if (m.pending) return p & 1;
     return p & P.ADMIN ? ALL : p;
   }
   function chPerms(cid, uid = S.uid) {
@@ -347,7 +348,7 @@
     if (r.uid === S.uid) {
       if (p.eventType === 'DELETE') { if (S.servers.has(r.server)) { const s = S.servers.get(r.server); S.servers.delete(r.server); if (TK.voice) TK.voice.serverGone(r.server); toast(`'${s.name}' 서버에서 나왔어요.`); if (S.cur.s === r.server) location.hash = '#/@me'; renderAll(); } return; }
       if (p.eventType === 'INSERT' && !S.servers.has(r.server)) return addServer(r.server);
-      const m = memberOf(r.server, S.uid); if (m) { Object.assign(m, r, { roles: m.roles }); renderAll(true); }
+      const m = memberOf(r.server, S.uid); if (m) { Object.assign(m, r, { roles: m.roles }); renderAll(true); renderComposer(true); }
       return;
     }
     const map = S.mem.get(r.server); if (!map || !S.memLoaded.has(r.server)) return;
@@ -600,7 +601,7 @@
     if (bots.length) groups.push(['봇', bots.sort(byName)]);
     if (offline.length) groups.push(['오프라인', offline.sort(byName), true]);
     const s = sid && S.servers.get(sid);
-    el.innerHTML = groups.map(([t, l, off]) => `<div class="grp">${esc(t)} — ${l.length}</div>${l.slice(0, 300).map(u => `<div class="mi${off ? ' off' : ''}" data-u="${u}">${av(u, { dot: !off && !(user(u) || {}).bot })}<div class="tx"><b style="${roleColor(u, sid) ? 'color:' + roleColor(u, sid) : ''}">${esc(dn(u, sid))}${s && s.owner === u ? '<span class="crown" title="서버 주인">👑</span>' : ''}${botTag(user(u))}</b>${!off && customStatus(u) && (user(u) || {}).custom_status ? `<small>${esc(user(u).custom_status)}</small>` : ''}</div></div>`).join('')}`).join('');
+    el.innerHTML = groups.map(([t, l, off]) => `<div class="grp">${esc(t)} — ${l.length}</div>${l.slice(0, 300).map(u => `<div class="mi${off ? ' off' : ''}" data-u="${u}">${av(u, { dot: !off && !(user(u) || {}).bot })}<div class="tx"><b style="${roleColor(u, sid) ? 'color:' + roleColor(u, sid) : ''}">${esc(dn(u, sid))}${s && s.owner === u ? '<span class="crown" title="서버 주인">👑</span>' : ''}${botTag(user(u))}${sid && (memberOf(sid, u) || {}).pending ? '<span class="tag tagpend" title="가입 심사 중">심사 중</span>' : ''}</b>${!off && customStatus(u) && (user(u) || {}).custom_status ? `<small>${esc(user(u).custom_status)}</small>` : ''}</div></div>`).join('')}`).join('');
     $$('.mi', el).forEach(d => { d.onclick = () => TK.profile(d.dataset.u, d, sid, 'left'); d.oncontextmenu = e => { e.preventDefault(); TK.userMenu(d.dataset.u, e, sid); }; });
   }
   TK.renderMembers = renderMembers;
@@ -943,6 +944,7 @@
     const mem = c.server && memberOf(c.server, S.uid);
     const tout = mem && mem.timeout_until && new Date(mem.timeout_until) > new Date();
     const blockedDm = c.kind === 'dm' && S.blocks.has(dmOther(c));
+    const pn = TK.pendingNote && TK.pendingNote(c); if (pn) { el.innerHTML = pn; TK.bindPending(c, el); return; }
     if (tout || blockedDm || !can(c.id, P.SEND) || (c.kind === 'announce' && !can(c.id, P.MANAGE_MSG))) {
       el.innerHTML = `<div class="cdis">${tout ? `⏳ 타임아웃 중이에요. ${fmtWhen(mem.timeout_until)}까지 메시지를 보낼 수 없어요.` : blockedDm ? '🚫 차단한 사람에게는 메시지를 보낼 수 없어요.' : c.kind === 'announce' ? '📢 공지 채널은 운영진만 쓸 수 있어요.' : c.kind === 'post' && c.closed ? '🔒 닫힌 글이에요. 더는 댓글을 달 수 없어요.' : '🔒 이 채널에서는 메시지를 보낼 권한이 없어요.'}</div>`; return;
     }
