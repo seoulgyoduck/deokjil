@@ -146,7 +146,7 @@ ${same.length ? `<section class="card"><h2>${esc(b.name)}의 다른 글</h2><ul 
   // sitemap
   const last = posts[0] ? ymd(posts[0].updated_at || posts[0].created_at) : ymd(new Date().toISOString());
   const urls = [[SITE + '/', null], [SITE + '/main', null], [SITE + '/p/', last], ...used.map(b => [`${SITE}/p/b/${encodeURIComponent(b.id)}.html`, last]),
-    ...posts.map(p => [`${SITE}/p/${p.id}.html`, ymd(p.updated_at || p.created_at)]), [SITE + '/talk/', null], [SITE + '/about/ansh/', null], [SITE + '/privacy.html', null]];
+    ...posts.map(p => [`${SITE}/p/${p.id}.html`, ymd(p.updated_at || p.created_at)]), [SITE + '/talk/', null], [SITE + '/privacy.html', null]];
   out.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, d]) => `<url><loc>${esc(u)}</loc>${d ? `<lastmod>${d}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`);
   return out;
 }
