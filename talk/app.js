@@ -80,7 +80,7 @@
   TK.chIc = chIc;
   const can = (cid, p) => (chPerms(cid) & p) === p, scan = (sid, p) => (srvPerms(sid) & p) === p;
   const topPos = (sid, uid) => { const s = S.servers.get(sid); if (s && s.owner === uid) return 1e6; return Math.max(0, ...memberRoles(sid, uid).map(r => r.pos)); };
-  const status = uid => { if (uid === S.uid) return S.me.status === 'invisible' ? 'invisible' : (S.idle && S.me.status === 'online' ? 'idle' : S.me.status); const p = S.pres.get(uid); return p ? (p.s || 'online') : 'offline'; };
+  const status = uid => { if (uid === S.uid) return S.me.status === 'invisible' ? 'invisible' : (S.idle && S.me.status === 'online' ? 'idle' : S.me.status); const p = S.pres.get(uid); if (p) return p.s || 'online'; const u = S.users.get(uid); return u && u.bot && u.seen_at && Date.now() - new Date(u.seen_at) < 90000 ? 'online' : 'offline'; };
   const STATUS_KO = { online: '온라인', idle: '자리 비움', dnd: '방해 금지', offline: '오프라인', invisible: '오프라인 표시' };
   function av(uid, opt = {}) {
     const u = user(uid) || {}, nm = opt.name || u.name || '?';
@@ -274,6 +274,12 @@
     return onlineCh.track(Object.assign({ s, t: Date.now() }, S.vstate || {}));
   };
   const track = TK.track;
+  // 봇은 presence가 없어서 seen_at(봇 API 부른 때)으로 온라인을 봄 — 1분마다 아는 봇만 다시 읽음
+  setInterval(async () => {
+    if (document.hidden || !S.uid) return; const ids = [...S.users.values()].filter(u => u.bot).map(u => u.id); if (!ids.length) return;
+    try { const { data } = await sb.from('tk_users').select('id,seen_at').in('id', ids.slice(0, 200)); let ch = false;
+      for (const r of data || []) { const u = S.users.get(r.id); if (u && u.seen_at !== r.seen_at) { u.seen_at = r.seen_at; ch = true; } } if (ch) renderPresence(); } catch (_) {}
+  }, 60000);
   const renderPresence = debounce(() => { renderMembers(); renderSide(); renderUserBar(); if (S.cur.s === '@me' && !S.cur.c) renderMain(); else renderHeader(); }, 120);
   TK.renderPresence = renderPresence;
   function setupIdle() {

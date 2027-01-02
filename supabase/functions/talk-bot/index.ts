@@ -61,8 +61,15 @@ async function botOf(req: Request) {
 }
 const doBot = (bot: string, action: string, a: Record<string, unknown> = {}) => rpc("tk_bot_do", { p_bot: bot, p_action: action, a });
 
+// 봇 온라인 표시: 부를 때마다(같은 봇은 30초에 한 번) tk_users.seen_at
+const seenAt = new Map<string, number>();
+function markSeen(bot: string) {
+  const now = Date.now(); if (now - (seenAt.get(bot) || 0) < 30000) return; seenAt.set(bot, now);
+  fetch(`${SB}/rest/v1/tk_users?id=eq.${bot}`, { method: "PATCH", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify({ seen_at: new Date().toISOString() }) }).catch(() => {});
+}
 async function api(req: Request, parts: string[], url: URL) {
   const bot = await botOf(req), M = req.method;
+  markSeen(bot);
   const body = ["POST", "PATCH", "PUT"].includes(M) ? await req.json().catch(() => ({})) : {};
   const [a, b, c, d] = parts;
   if (a === "me" && M === "GET") return doBot(bot, "me");
